@@ -16,7 +16,7 @@ uint32_t protection_map[16] = {
 /*
  * Find a memory region = return first VMA which satisfies addr < vm_end.
  */
-struct vm_area *find_vma(struct mm_struct *mm, uint32_t addr)
+struct vm_area *find_vma(struct mm_struct *mm, unsigned long addr)
 {
 	struct vm_area *vma, *tree = mm->mmap_avl;
 
@@ -59,7 +59,7 @@ out:
 /*
  * Find previous memory region.
  */
-static struct vm_area *find_vma_prev(struct mm_struct *mm, uint32_t addr, struct vm_area **pprev)
+static struct vm_area *find_vma_prev(struct mm_struct *mm, unsigned long addr, struct vm_area **pprev)
 {
 	struct vm_area *prev = NULL, *vma = NULL, *tree = mm->mmap_avl, *last_turn_right = NULL;
 
@@ -113,7 +113,7 @@ static struct vm_area *find_vma_prev(struct mm_struct *mm, uint32_t addr, struct
 /*
  * Find first vm intersecting start <-> end.
  */
-struct vm_area *find_vma_intersection(struct mm_struct *mm, uint32_t start, uint32_t end)
+struct vm_area *find_vma_intersection(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	struct vm_area *vma = find_vma(mm, start);
 
@@ -182,10 +182,10 @@ void remove_shared_vma(struct vm_area *vma)
 /*
  * Try to merge segments.
  */
-static void merge_segments(struct mm_struct *mm, uint32_t start_addr, uint32_t end_addr)
+static void merge_segments(struct mm_struct *mm, unsigned long start_addr, unsigned long end_addr)
 {
 	struct vm_area *vma, *prev, *next;
-	uint32_t off;
+	unsigned long off;
 
 	/* find memory area */
 	vma = find_vma_prev(mm, start_addr, &prev);
@@ -243,7 +243,7 @@ static void merge_segments(struct mm_struct *mm, uint32_t start_addr, uint32_t e
 /*
  * Get one page table entry.
  */
-static pte_t *get_one_pte(struct mm_struct *mm, uint32_t address)
+static pte_t *get_one_pte(struct mm_struct *mm, unsigned long address)
 {
 	pgd_t *pgd;
 	pmd_t *pmd;
@@ -268,7 +268,7 @@ static pte_t *get_one_pte(struct mm_struct *mm, uint32_t address)
 /*
  * Allocate one page table entry.
  */
-static pte_t *alloc_one_pte(struct mm_struct *mm, uint32_t address)
+static pte_t *alloc_one_pte(struct mm_struct *mm, unsigned long address)
 {
 	pgd_t *pgd;
 	pmd_t *pmd;
@@ -316,7 +316,7 @@ static int copy_one_pte(pte_t *src, pte_t *dst)
 /*
  * Move one page.
  */
-static int move_one_page(struct mm_struct *mm, uint32_t old_address, uint32_t new_address)
+static int move_one_page(struct mm_struct *mm, unsigned long old_address, unsigned long new_address)
 {
 	pte_t *src, *dst;
 
@@ -335,9 +335,9 @@ static int move_one_page(struct mm_struct *mm, uint32_t old_address, uint32_t ne
 /*
  * Move page tables.
  */
-static int move_page_tables(struct mm_struct *mm, uint32_t new_address, uint32_t old_address, size_t len)
+static int move_page_tables(struct mm_struct *mm, unsigned long new_address, unsigned long old_address, size_t len)
 {
-	uint32_t offset = len;
+	unsigned long offset = len;
 
 	/* move page one by one */
 	while (offset) {
@@ -359,7 +359,7 @@ err:
 /*
  * Move a memory region.
  */
-static uint32_t move_vma(struct vm_area *vma, uint32_t old_address, size_t old_size, uint32_t new_address, size_t new_size)
+static unsigned long move_vma(struct vm_area *vma, unsigned long old_address, size_t old_size, unsigned long new_address, size_t new_size)
 {
 	struct vm_area *vma_new;
 	int ret;
@@ -399,7 +399,7 @@ static uint32_t move_vma(struct vm_area *vma, uint32_t old_address, size_t old_s
 /*
  * Get an unmapped area.
  */
-static int get_unmapped_area(uint32_t *addr, size_t len, int flags)
+static int get_unmapped_area(unsigned long *addr, size_t len, int flags)
 {
 	struct vm_area *vma, *vma_prev = NULL, *vma_next = NULL;
 
@@ -441,7 +441,7 @@ static int get_unmapped_area(uint32_t *addr, size_t len, int flags)
 /*
  * Memory map system call.
  */
-uint32_t do_mmap(struct file *filp, uint32_t addr, size_t len, int prot, int flags, off_t offset)
+unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int prot, int flags, off_t offset)
 {
 	struct vm_area *vma;
 	int ret;
@@ -520,9 +520,9 @@ err:
 /*
  * Unmap a region (create a hole if needed).
  */
-static struct vm_area *unmap_fixup(struct vm_area *vma, uint32_t addr, size_t len, struct vm_area *extra)
+static struct vm_area *unmap_fixup(struct vm_area *vma, unsigned long addr, size_t len, struct vm_area *extra)
 {
-	uint32_t end = addr + len;
+	unsigned long end = addr + len;
 	struct vm_area *vma_new;
 
 	/* unmap the whole area */
@@ -580,11 +580,11 @@ static struct vm_area *unmap_fixup(struct vm_area *vma, uint32_t addr, size_t le
 /*
  * Memory unmap system call.
  */
-int do_munmap(uint32_t addr, size_t len)
+int do_munmap(unsigned long addr, size_t len)
 {
 	struct vm_area *mpnt, *prev, **npp, *free, *extra;
 	struct mm_struct *mm = current->mm;
-	uint32_t start, end, nr;
+	unsigned long start, end, nr;
 
 	/* add must be page aligned */
 	if (addr & ~PAGE_MASK)
@@ -659,7 +659,7 @@ int do_munmap(uint32_t addr, size_t len)
 /*
  * Memory region remap system call.
  */
-static uint32_t do_mremap(uint32_t old_address, size_t old_size, size_t new_size, int flags, uint32_t new_address)
+static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
 	struct vm_area *vma, *vma_next;
 	int ret = -EINVAL;
@@ -769,7 +769,7 @@ static int mprotect_fixup_all(struct vm_area *vma, uint16_t newflags, uint32_t n
 /*
  * Change memory protection (start of vma).
  */
-static int mprotect_fixup_start(struct vm_area *vma, uint32_t end, uint16_t newflags, uint32_t newprot)
+static int mprotect_fixup_start(struct vm_area *vma, unsigned long end, uint16_t newflags, uint32_t newprot)
 {
 	struct vm_area *vma_new;
 
@@ -799,7 +799,7 @@ static int mprotect_fixup_start(struct vm_area *vma, uint32_t end, uint16_t newf
 /*
  * Change memory protection (end of vma).
  */
-static int mprotect_fixup_end(struct vm_area *vma, uint32_t start, uint16_t newflags, uint32_t newprot)
+static int mprotect_fixup_end(struct vm_area *vma, unsigned long start, uint16_t newflags, uint32_t newprot)
 {
 	struct vm_area *vma_new;
 
@@ -829,7 +829,7 @@ static int mprotect_fixup_end(struct vm_area *vma, uint32_t start, uint16_t newf
 /*
  * Change memory protection (middle of vma).
  */
-static int mprotect_fixup_middle(struct vm_area *vma, uint32_t start, uint32_t end, uint16_t newflags, uint32_t newprot)
+static int mprotect_fixup_middle(struct vm_area *vma, unsigned long start, unsigned long end, uint16_t newflags, uint32_t newprot)
 {
 	struct vm_area *left, *right;
 
@@ -881,7 +881,7 @@ static int mprotect_fixup_middle(struct vm_area *vma, uint32_t start, uint32_t e
 /*
  * Change memory protection (split memory region if needed).
  */
-static int mprotect_fixup(struct vm_area *vma, uint32_t start, uint32_t end, uint16_t newflags)
+static int mprotect_fixup(struct vm_area *vma, unsigned long start, unsigned long end, uint16_t newflags)
 {
 	uint32_t newprot;
 	int ret;
@@ -909,10 +909,10 @@ static int mprotect_fixup(struct vm_area *vma, uint32_t start, uint32_t end, uin
 /*
  * Memory region protect system call.
  */
-int do_mprotect(uint32_t start, size_t size, int prot)
+int do_mprotect(unsigned long start, size_t size, int prot)
 {
+	unsigned long nstart, end, tmp;
 	struct vm_area *vma, *next;
-	uint32_t nstart, end, tmp;
 	uint16_t newflags;
 	int ret = 0;
 
@@ -981,8 +981,8 @@ int do_mprotect(uint32_t start, size_t size, int prot)
  */
 void vmtruncate(struct inode *inode, off_t offset)
 {
+	unsigned long start, end;
 	struct vm_area *vma;
-	uint32_t start, end;
 	size_t len, diff;
 
 	/* truncate inode pages */
@@ -1044,7 +1044,7 @@ int old_mmap(struct mmap_arg_struct *arg)
 /*
  * Memory map 2 system call.
  */
-int sys_mmap2(uint32_t addr, size_t length, int prot, int flags, int fd, off_t pgoffset)
+int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, off_t pgoffset)
 {
 	struct file *filp = NULL;
 	int ret;
@@ -1069,7 +1069,7 @@ int sys_mmap2(uint32_t addr, size_t length, int prot, int flags, int fd, off_t p
 /*
  * Memory unmap system call.
  */
-int sys_munmap(uint32_t addr, size_t length)
+int sys_munmap(unsigned long addr, size_t length)
 {
 	return do_munmap(addr, length);
 }
@@ -1077,7 +1077,7 @@ int sys_munmap(uint32_t addr, size_t length)
 /*
  * Memory region remap system call.
  */
-int sys_mremap(uint32_t old_address, size_t old_size, size_t new_size, int flags, uint32_t new_address)
+int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
 	return do_mremap(old_address, old_size, new_size, flags, new_address);
 }
@@ -1085,7 +1085,7 @@ int sys_mremap(uint32_t old_address, size_t old_size, size_t new_size, int flags
 /*
  * Madvise system call.
  */
-int sys_madvise(uint32_t addr, size_t length, int advice)
+int sys_madvise(unsigned long addr, size_t length, int advice)
 {
 	UNUSED(addr);
 	UNUSED(length);
@@ -1096,7 +1096,7 @@ int sys_madvise(uint32_t addr, size_t length, int advice)
 /*
  * Mprotect system call.
  */
-int sys_mprotect(uint32_t addr, size_t len, int prot)
+int sys_mprotect(unsigned long addr, size_t len, int prot)
 {
 	return do_mprotect(addr, len, prot);
 }
@@ -1104,9 +1104,9 @@ int sys_mprotect(uint32_t addr, size_t len, int prot)
 /*
  * Change data segment end address.
  */
-uint32_t sys_brk(uint32_t brk)
+unsigned long sys_brk(unsigned long brk)
 {
-	uint32_t newbrk, oldbrk;
+	unsigned long newbrk, oldbrk;
 
 	/* current brk is asked */
 	if (brk < current->mm->end_code)
@@ -1141,7 +1141,7 @@ out:
 /*
  * Determine wether pages are resident in memory.
  */
-int sys_mincore(uint32_t addr, size_t len, unsigned char *vec)
+int sys_mincore(unsigned long addr, size_t len, unsigned char *vec)
 {
 	UNUSED(addr);
 	UNUSED(len);

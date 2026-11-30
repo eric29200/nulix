@@ -64,7 +64,7 @@ static int send_signal(struct sigpending *pending, int sig, siginfo_t *info)
 		nr_queued_signals++;
 		list_add_tail(&q->list, &pending->list);
 
-		switch ((uint32_t) info) {
+		switch ((unsigned long) info) {
 			case 0:
 				q->info.si_signo = sig;
 				q->info.si_errno = 0;
@@ -258,7 +258,7 @@ static int sigreturn()
  */
 static void handle_signal(struct registers *regs, int sig, struct sigaction *act)
 {
-	uint32_t *esp;
+	unsigned long *esp;
 
 	/* from a system call : return -EINTR */
 	if ((int) regs->orig_eax >= 0 && (int) regs->eax == -ERESTARTSYS)
@@ -269,13 +269,13 @@ static void handle_signal(struct registers *regs, int sig, struct sigaction *act
 	current->sig->in_sig = 1;
 
 	/* prepare a stack for signal handler */
-	esp = (uint32_t *) regs->useresp;
+	esp = (unsigned long *) regs->useresp;
 	*(--esp) = sig;
-	*(--esp) = (uint32_t) sigreturn;
+	*(--esp) = (unsigned long) sigreturn;
 
 	/* changer interrupt registers to return back in signal handler */
-	regs->useresp = (uint32_t) esp;
-	regs->eip = (uint32_t) act->sa_handler;
+	regs->useresp = (unsigned long) esp;
+	regs->eip = (unsigned long) act->sa_handler;
 
 	/* restore sigmask */
 	if (!sigisemptyset(&current->saved_sigmask)) {

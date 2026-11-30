@@ -11,7 +11,7 @@
 #include <string.h>
 
 #define ELF_MIN_ALIGN		PAGE_SIZE
-#define ELF_PAGESTART(_v)	((_v) & ~(uint32_t)(ELF_MIN_ALIGN - 1))
+#define ELF_PAGESTART(_v)	((_v) & ~(unsigned long)(ELF_MIN_ALIGN - 1))
 #define ELF_PAGEOFFSET(_v)	((_v) & (ELF_MIN_ALIGN - 1))
 #define ELF_PAGEALIGN(_v)	(((_v) + ELF_MIN_ALIGN - 1) & ~(ELF_MIN_ALIGN - 1))
 
@@ -49,7 +49,7 @@ static int elf_check(struct elf_header *elf_header)
 /*
  * Map an ELF segment in memory.
  */
-static uint32_t elf_map(struct file *filp, uint32_t addr, struct elf_prog_header *ph, int prot, int type)
+static unsigned long elf_map(struct file *filp, unsigned long addr, struct elf_prog_header *ph, int prot, int type)
 {
 	return do_mmap(filp,
 		ELF_PAGESTART(addr),
@@ -62,7 +62,7 @@ static uint32_t elf_map(struct file *filp, uint32_t addr, struct elf_prog_header
 /*
  * Setup BSS and BRK sections.
  */
-static void set_brk(uint32_t start, uint32_t end)
+static void set_brk(unsigned long start, unsigned long end)
 {
 	/* page align addresses */
 	start = ELF_PAGEALIGN(start);
@@ -77,7 +77,7 @@ static void set_brk(uint32_t start, uint32_t end)
 /*
  * Memzero fractionnal page of bss section.
  */
-static void padzero(uint32_t elf_bss)
+static void padzero(unsigned long elf_bss)
 {
 	size_t nbyte = ELF_PAGEOFFSET(elf_bss);
 
@@ -90,18 +90,18 @@ static void padzero(uint32_t elf_bss)
 /*
  * Create ELF tables and setup stack.
  */
-static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header, uint32_t load_addr, uint32_t load_bias, uint32_t interp_load_addr)
+static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header, unsigned long load_addr, unsigned long load_bias, unsigned long interp_load_addr)
 {
-	uint32_t sp, *csp, start, end;
-	uint32_t args_str;
+	unsigned long sp, *csp, start, end;
+	unsigned long args_str;
 	int i;
 
 	/* setup stack */
 	sp = USTACK_START;
 	sp -= bprm->argv_len + bprm->envp_len;
 	args_str = sp;
-	sp -= 2 * DLINFO_ITEMS * sizeof(uint32_t);
-	sp -= (1 + (bprm->argc + 1) + (bprm->envc + 1)) * sizeof(uint32_t);
+	sp -= 2 * DLINFO_ITEMS * sizeof(unsigned long);
+	sp -= (1 + (bprm->argc + 1) + (bprm->envc + 1)) * sizeof(unsigned long);
 
 	/* map initial stack */
 	start = PAGE_ALIGN_DOWN(sp);
@@ -112,29 +112,29 @@ static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header,
 	memcpy((void *) args_str, bprm->buf_args, bprm->argv_len + bprm->envp_len);
 
 	/* put argc */
-	csp = (uint32_t *) sp;
+	csp = (unsigned long *) sp;
 	*csp++ = bprm->argc;
 
 	/* put argv */
-	current->mm->arg_start = (uint32_t) csp;
+	current->mm->arg_start = (unsigned long) csp;
 	for (i = 0; i < bprm->argc; i++) {
-		*csp++ = (uint32_t) args_str;
+		*csp++ = (unsigned long) args_str;
 		args_str += strlen((char *) args_str) + 1;
 	}
 
 	/* finish argv with NULL pointer */
-	current->mm->arg_end = (uint32_t) csp;
+	current->mm->arg_end = (unsigned long) csp;
 	*csp++ = 0;
 
 	/* put envp */
-	current->mm->env_start = (uint32_t) csp;
+	current->mm->env_start = (unsigned long) csp;
 	for (i = 0; i < bprm->envc; i++) {
-		*csp++ = (uint32_t) args_str;
+		*csp++ = (unsigned long) args_str;
 		args_str += strlen((char *) args_str) + 1;
 	}
 
 	/* finish envp with NULL pointer */
-	current->mm->env_end = (uint32_t) csp;
+	current->mm->env_end = (unsigned long) csp;
 	*csp++ = 0;
 
 #define AUX_ENT(id, val)	*csp++ = id; *csp++ = val;
@@ -157,9 +157,9 @@ static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header,
 /*
  * Load an ELF interpreter in memory.
  */
-static uint32_t elf_load_interpreter(struct elf_header *elf_header, struct dentry *interp_dentry, uint32_t *interp_load_addr)
+static unsigned long elf_load_interpreter(struct elf_header *elf_header, struct dentry *interp_dentry, unsigned long *interp_load_addr)
 {
-	uint32_t i, load_addr = 0, map_addr, k, elf_bss = 0, last_bss = 0, ret = ~0UL;
+	unsigned long i, load_addr = 0, map_addr, k, elf_bss = 0, last_bss = 0, ret = ~0UL;
 	int fd = -1, elf_type, elf_prot, load_addr_set = 0;
 	struct elf_prog_header *ph, *first_ph = NULL;
 	struct file *filp;
@@ -261,8 +261,8 @@ out:
  */
 static int elf_load_binary(struct binprm *bprm)
 {
-	uint32_t elf_entry, elf_bss = 0, elf_brk = 0, start_code = 0, end_code = 0, end_data = 0;
-	uint32_t i, k, sp, load_addr = 0, load_bias = 0, interp_load_addr = 0, map_addr;
+	unsigned long elf_entry, elf_bss = 0, elf_brk = 0, start_code = 0, end_code = 0, end_data = 0;
+	unsigned long i, k, sp, load_addr = 0, load_bias = 0, interp_load_addr = 0, map_addr;
 	struct elf_header elf_header, interp_elf_header = { 0 };
 	int fd, ret, elf_type, elf_prot, load_addr_set = 0;
 	char name[TASK_NAME_LEN], *elf_interpreter = NULL;

@@ -48,10 +48,10 @@ static dev_t root_dev;
 static char root_dev_name[ROOT_DEV_NAME_SIZE] = { 0 };
 static int root_mountflags = MS_RDONLY;
 
-extern uint32_t loader;
-extern uint32_t kernel_stack;
-extern uint32_t kernel_start;
-extern uint32_t kernel_end;
+extern unsigned long loader;
+extern unsigned long kernel_stack;
+extern unsigned long kernel_start;
+extern unsigned long kernel_end;
 
 /* command line */
 char saved_command_line[COMMAND_LINE_SIZE] = { 0 };
@@ -138,7 +138,7 @@ static void parse_command_line(char *line)
 /*
  * Parse multiboot header.
  */
-static int parse_mboot(uint32_t mbi_magic, uint32_t mbi_addr, uint32_t *mem_upper)
+static int parse_mboot(uint32_t mbi_magic, unsigned long mbi_addr, unsigned long *mem_upper)
 {
 	char command_line[COMMAND_LINE_SIZE] = { 0 };
 	struct multiboot_tag *tag;
@@ -334,9 +334,9 @@ static void kinit()
 /*
  * Main nulix function.
  */
-int kmain(uint32_t mbi_magic, uint32_t mbi_addr)
+int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 {
-	uint32_t mem_upper;
+	unsigned long mem_upper;
 	int ret;
 
 	/* disable interrupts */
@@ -363,7 +363,7 @@ int kmain(uint32_t mbi_magic, uint32_t mbi_addr)
 
 	/* init memory */
 	printk("Memory Init\n");
-	init_mem((uint32_t) &kernel_start, (uint32_t) &kernel_end, mem_upper);
+	init_mem((unsigned long) &kernel_start, (unsigned long) &kernel_end, mem_upper);
 
 	/* init cpu */
 	printk("CPU Init\n");

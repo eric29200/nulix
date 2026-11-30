@@ -28,14 +28,14 @@ struct zone {
 
 /* Memory zones */
 static struct zone zones[NR_ZONES];
-uint32_t totalram_pages = 0;
+unsigned long totalram_pages = 0;
 
 /*
  * Get number of free pages.
  */
-uint32_t nr_free_pages()
+unsigned long nr_free_pages()
 {
-	uint32_t ret = 0;
+	unsigned long ret = 0;
 	int i;
 
 	for (i = 0; i < NR_ZONES; i++)
@@ -47,7 +47,7 @@ uint32_t nr_free_pages()
 /*
  * Find suitable node : all pages must fit in node and first page address must be aligned on node size.
  */
-static struct node *find_node(uint32_t address, int priority, size_t count)
+static struct node *find_node(unsigned long address, int priority, size_t count)
 {
 	struct zone *zone = &zones[priority];
 	struct node *node;
@@ -67,10 +67,10 @@ static struct node *find_node(uint32_t address, int priority, size_t count)
  */
 static void __add_to_free_pages(struct page *pages, int priority, size_t count)
 {
-	uint32_t address = (pages - page_array) * PAGE_SIZE;
+	unsigned long address = (pages - page_array) * PAGE_SIZE;
 	struct zone *zone = &zones[priority];
 	struct node *node;
-	uint32_t i;
+	size_t i;
 
 	/* try with max order first */
 	node = &zone->nodes[NR_NODES - 1];
@@ -110,7 +110,7 @@ static void __delete_from_free_pages(struct page *pages)
 /*
  * Find free node for "order" pages allocation.
  */
-static struct node *__find_free_node(int priority, uint32_t order)
+static struct node *__find_free_node(int priority, unsigned long order)
 {
 	struct zone *zone;
 
@@ -136,7 +136,7 @@ static struct node *__find_free_node(int priority, uint32_t order)
 /*
  * Get order of a size.
  */
-int get_order(size_t size)
+unsigned long get_order(size_t size)
 {
 	int order = -1;
 
@@ -191,7 +191,7 @@ done:
 /*
  * Get free pages.
  */
-struct page *__get_free_pages(int priority, uint32_t order)
+struct page *__get_free_pages(int priority, unsigned long order)
 {
 	size_t npages = 1 << order;
 	struct node *node;
@@ -240,7 +240,7 @@ found:
 /*
  * Free pages.
  */
-void __free_pages(struct page *page, uint32_t order)
+void __free_pages(struct page *page, unsigned long order)
 {
 	if (!page || PageReserved(page))
 		return;
@@ -255,7 +255,7 @@ void __free_pages(struct page *page, uint32_t order)
 /*
  * Get a free page.
  */
-void *get_free_pages(uint32_t order)
+void *get_free_pages(unsigned long order)
 {
 	struct page *page;
 
@@ -271,12 +271,12 @@ void *get_free_pages(uint32_t order)
 /*
  * Free a page.
  */
-void free_pages(void *address, uint32_t order)
+void free_pages(void *address, unsigned long order)
 {
-	uint32_t page_idx;
+	unsigned long page_idx;
 
 	/* get page index */
-	page_idx = MAP_NR((uint32_t) address);
+	page_idx = MAP_NR((unsigned long) address);
 
 	/* free page */
 	if (page_idx && page_idx < nr_pages)
@@ -288,7 +288,7 @@ void free_pages(void *address, uint32_t order)
  */
 static void __init_zone(int priority)
 {
-	uint32_t order, start = 0, end = 0, addr, i;
+	unsigned long order, start = 0, end = 0, addr, i;
 	struct zone *zone = &zones[priority];
 	struct page *first_free_page = NULL;
 
@@ -346,7 +346,7 @@ static void __init_zone(int priority)
 /*
  * Init page allocation.
  */
-int init_page_alloc(uint32_t kernel_start, uint32_t kernel_end)
+int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end)
 {
 	int ret;
 

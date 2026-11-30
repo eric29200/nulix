@@ -10,7 +10,7 @@
 #include <stderr.h>
 
 /* global pages */
-uint32_t nr_pages;
+unsigned long nr_pages;
 struct page *page_array;
 
 /* page directories */
@@ -44,7 +44,7 @@ void wait_on_pages(size_t pages_count, struct page **pages)
 /*
  * Flush a Translation Lookaside Buffer entry.
  */
-void flush_tlb_page(pgd_t *pgd, uint32_t address)
+void flush_tlb_page(pgd_t *pgd, unsigned long address)
 {
 	if (pgd == current->mm->pgd)
 		__asm__ __volatile__("invlpg (%0)" :: "r" (address) : "memory");
@@ -62,7 +62,7 @@ void flush_tlb(pgd_t *pgd)
 /*
  * Allocate a new page directory entry.
  */
-pmd_t *pmd_alloc(pgd_t *pgd, uint32_t address)
+pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address)
 {
 	UNUSED(address);
 	return (pmd_t *) pgd;
@@ -71,9 +71,9 @@ pmd_t *pmd_alloc(pgd_t *pgd, uint32_t address)
 /*
  * Allocate a new page table entry.
  */
-pte_t *pte_alloc(pmd_t *pmd, uint32_t address)
+pte_t *pte_alloc(pmd_t *pmd, unsigned long address)
 {
-	uint32_t offset = address = (address >> (PAGE_SHIFT - 2)) & 4 * (PTRS_PER_PTE - 1);
+	unsigned long offset = address = (address >> (PAGE_SHIFT - 2)) & 4 * (PTRS_PER_PTE - 1);
 	pte_t *pte;
 
 	/* page table already allocated */
@@ -130,11 +130,11 @@ static void forget_pte(pte_t pte)
 /*
  * Remap pages.
  */
-static void remap_pte_range(pte_t *pte, uint32_t start, size_t size, uint32_t phys_addr, int pgprot)
+static void remap_pte_range(pte_t *pte, unsigned long start, size_t size, unsigned long phys_addr, int pgprot)
 {
+	unsigned long end;
 	struct page *page;
 	pte_t old_page;
-	uint32_t end;
 
 	/* compute end address */
 	end = start + size;
@@ -163,9 +163,9 @@ static void remap_pte_range(pte_t *pte, uint32_t start, size_t size, uint32_t ph
 /*
  * Remap pages.
  */
-int remap_pmd_range(pmd_t *pmd, uint32_t start, size_t size, uint32_t phys_addr, int pgprot)
+int remap_pmd_range(pmd_t *pmd, unsigned long start, size_t size, unsigned long phys_addr, int pgprot)
 {
-	uint32_t end;
+	unsigned long end;
 	pte_t *pte;
 
 	phys_addr -= start;
@@ -195,9 +195,9 @@ int remap_pmd_range(pmd_t *pmd, uint32_t start, size_t size, uint32_t phys_addr,
 /*
  * Remap pages.
  */
-int remap_page_range(uint32_t start, uint32_t phys_addr, size_t size, int pgprot)
+int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot)
 {
-	uint32_t end = start + size;
+	unsigned long end = start + size;
 	int ret = 0;
 	pmd_t *pmd;
 	pgd_t *dir;
@@ -235,9 +235,9 @@ int remap_page_range(uint32_t start, uint32_t phys_addr, size_t size, int pgprot
 /*
  * Remap pages in kernel address space.
  */
-int ioremap(uint32_t start, uint32_t phys_addr, size_t size, int pgprot)
+int ioremap(unsigned long start, unsigned long phys_addr, size_t size, int pgprot)
 {
-	uint32_t end = start + size;
+	unsigned long end = start + size;
 	int ret = 0;
 	pmd_t *pmd;
 	pgd_t *dir;
@@ -275,9 +275,9 @@ int ioremap(uint32_t start, uint32_t phys_addr, size_t size, int pgprot)
 /*
  * Unmap pages.
  */
-static size_t zap_pte_range(pmd_t *pmd, uint32_t address, size_t size)
+static size_t zap_pte_range(pmd_t *pmd, unsigned long address, size_t size)
 {
-	uint32_t page_idx, end;
+	unsigned long page_idx, end;
 	size_t freed = 0;
 	pte_t *pte;
 
@@ -311,10 +311,10 @@ static size_t zap_pte_range(pmd_t *pmd, uint32_t address, size_t size)
 /*
  * Unmap pages.
  */
-static size_t zap_pmd_range(pgd_t *dir, uint32_t address, size_t size)
+static size_t zap_pmd_range(pgd_t *dir, unsigned long address, size_t size)
 {
+	unsigned long end;
 	size_t freed = 0;
-	uint32_t end;
 	pmd_t *pmd;
 
 	/* get page table */
@@ -338,9 +338,9 @@ static size_t zap_pmd_range(pgd_t *dir, uint32_t address, size_t size)
 /*
  * Unmap pages.
  */
-size_t zap_page_range(pgd_t *pgd, uint32_t address, uint32_t size)
+size_t zap_page_range(pgd_t *pgd, unsigned long address, size_t size)
 {
-	uint32_t end = address + size;
+	unsigned long end = address + size;
 	size_t freed = 0;
 	pgd_t *dir;
 
@@ -389,7 +389,7 @@ static int do_anonymous_page(struct vm_area *vma, pte_t *pte, int write_access)
 /*
  * Handle a no page fault.
  */
-static int do_no_page(struct vm_area *vma, uint32_t address, int write_access, pte_t *pte)
+static int do_no_page(struct vm_area *vma, unsigned long address, int write_access, pte_t *pte)
 {
 	struct page *page, *new_page;
 
@@ -436,7 +436,7 @@ static int do_no_page(struct vm_area *vma, uint32_t address, int write_access, p
 /*
  * Handle a read only page fault.
  */
-static int do_wp_page(struct vm_area *vma, uint32_t address, pte_t *pte)
+static int do_wp_page(struct vm_area *vma, unsigned long address, pte_t *pte)
 {
 	struct page *old_page, *new_page;
 
@@ -474,7 +474,7 @@ static int do_wp_page(struct vm_area *vma, uint32_t address, pte_t *pte)
 /*
  * Expand stack.
  */
-static int expand_stack(struct vm_area *vma, uint32_t addr)
+static int expand_stack(struct vm_area *vma, unsigned long addr)
 {
 	/* page align address */
 	addr &= PAGE_MASK;
@@ -492,7 +492,7 @@ static int expand_stack(struct vm_area *vma, uint32_t addr)
 /*
  * Handle memory fault.
  */
-static int handle_pte_fault(struct vm_area *vma, uint32_t address, int write_access, pte_t *pte)
+static int handle_pte_fault(struct vm_area *vma, unsigned long address, int write_access, pte_t *pte)
 {
 	/* page not present */
 	if (!pte_present(*pte)) {
@@ -511,7 +511,7 @@ static int handle_pte_fault(struct vm_area *vma, uint32_t address, int write_acc
 /*
  * Handle memory fault.
  */
-static int handle_mm_fault(struct vm_area *vma, uint32_t address, int write_access)
+static int handle_mm_fault(struct vm_area *vma, unsigned long address, int write_access)
 {
 	pgd_t *pgd;
 	pmd_t *pmd;
@@ -536,8 +536,8 @@ static int handle_mm_fault(struct vm_area *vma, uint32_t address, int write_acce
 void page_fault_handler(struct registers *regs)
 {
 	int present, write_access, user, reserved, id, ret;
+	unsigned long fault_addr;
 	struct vm_area *vma;
-	uint32_t fault_addr;
 
 	/* faulting address is stored in CR2 register */
 	__asm__ volatile("mov %%cr2, %0" : "=r" (fault_addr));
@@ -603,7 +603,7 @@ bad_area:
  */
 void switch_pgd(pgd_t *pgd)
 {
-	uint32_t cr0;
+	unsigned long cr0;
 
 	/* switch */
 	__asm__ volatile("mov %0, %%cr3" :: "r" (__pa(pgd)));
@@ -637,7 +637,7 @@ pgd_t *create_page_directory()
  */
 int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma)
 {
-	uint32_t address = vma->vm_start, end = vma->vm_end;
+	unsigned long address = vma->vm_start, end = vma->vm_end;
 	pte_t *pte_src, *pte_dst, pte;
 	pmd_t *pmd_src, *pmd_dst;
 	struct page *page;
@@ -717,11 +717,11 @@ next_pte:
 
 				pte_src++;
 				pte_dst++;
-			} while ((uint32_t) pte_src & PTE_TABLE_MASK);
+			} while ((unsigned long) pte_src & PTE_TABLE_MASK);
 
 			pmd_src++;
 			pmd_dst++;
-		} while ((uint32_t) pmd_src & PMD_TABLE_MASK);
+		} while ((unsigned long) pmd_src & PMD_TABLE_MASK);
 	}
 
 out:
@@ -785,9 +785,9 @@ void free_pgd(pgd_t *pgd)
 /*
  * Init paging.
  */
-int init_paging(uint32_t kernel_start, uint32_t kernel_end, uint32_t mem_end)
+int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end)
 {
-	uint32_t addr, i;
+	unsigned long addr, i;
 	pgd_t *pgd;
 	pmd_t *pmd;
 	pte_t *pte;
@@ -799,7 +799,7 @@ int init_paging(uint32_t kernel_start, uint32_t kernel_end, uint32_t mem_end)
 	/* allocate kernel page directory after kernel code */
 	pgd_kernel = (pgd_t *) PAGE_ALIGN_UP(kernel_end);
 	memset(pgd_kernel, 0, PAGE_SIZE);
-	kernel_end = (uint32_t) pgd_kernel + PAGE_SIZE;
+	kernel_end = (unsigned long) pgd_kernel + PAGE_SIZE;
 
 	/* map kernel code pages to low memory */
 	pmd = pmd_offset(pgd_kernel);

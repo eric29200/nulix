@@ -257,7 +257,7 @@ int sys_ipc(uint32_t call, int first, int second, int third, void *ptr, int fift
 {
 	int version = call >> 16, ret;
 	struct ipc_kludge *tmp;
-	uint32_t addr_ret;
+	unsigned long addr_ret;
 
 	/* get call */
 	call &= 0xFFFF;
@@ -293,7 +293,7 @@ int sys_ipc(uint32_t call, int first, int second, int third, void *ptr, int fift
 			if (ret)
 				return ret;
 
-			*((uint32_t *) third) = addr_ret;
+			*((unsigned long *) third) = addr_ret;
 			return 0;
 		case SHMDT:
 			return sys_shmdt((char *) ptr);

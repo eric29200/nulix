@@ -24,7 +24,7 @@ int nr_tasks = 0;
 struct kernel_stat kstat;				/* kernel statistics */
 
 /* switch tasks (defined in scheduler.s) */
-extern void scheduler_do_switch(uint32_t *current_esp, uint32_t next_esp, int enable_int);
+extern void scheduler_do_switch(unsigned long *current_esp, unsigned long next_esp, int enable_int);
 
 /* average run */
 unsigned long avenrun[3] = { 0, 0, 0 };

@@ -398,7 +398,7 @@ static struct inode_operations proc_self_iops = {
 /*
  * Read /<pid>/maps
  */
-static ssize_t proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t *ppos)
+static int proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
 	struct inode *inode = filp->f_dentry->d_inode;
 	char *page, *line, perms[5], *destptr = buf;

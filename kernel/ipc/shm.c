@@ -99,10 +99,10 @@ void shm_close(struct vm_area *vma)
 /*
  * Handle a shared memory page fault.
  */
-static struct page *shm_nopage(struct vm_area *vma, uint32_t address)
+static struct page *shm_nopage(struct vm_area *vma, unsigned long address)
 {
 	struct inode *inode = vma->vm_file->f_dentry->d_inode;
-	uint32_t new_page, offset;
+	unsigned long new_page, offset;
 	struct page *page;
 
 	/* page align address */
@@ -119,7 +119,7 @@ static struct page *shm_nopage(struct vm_area *vma, uint32_t address)
 		return page;
 
 	/* else get a new page */
-	new_page = (uint32_t) get_free_page();
+	new_page = (unsigned long) get_free_page();
 	if (!new_page)
 		return NULL;
 
@@ -343,9 +343,9 @@ int sys_shmget(key_t key, size_t size, int shmflg)
 /*
  * Attach a shared memory segment to current process.
  */
-int sys_shmat(int shmid, char *shmaddr, int shmflg, uint32_t *addr_ret)
+int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 {
-	uint32_t addr, flags, prot, buf;
+	unsigned long addr, flags, prot, buf;
 	struct shmid_kernel *shp;
 	struct file *filp;
 	size_t size;

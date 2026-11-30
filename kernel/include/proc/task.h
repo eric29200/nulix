@@ -31,20 +31,20 @@
 struct mm_struct {
 	int				count;				/* reference counter */
 	pgd_t *				pgd;				/* page directory */
-	uint32_t			start_code;			/* user code segment start */
-	uint32_t			end_code;			/* user code segment end */
-	uint32_t			start_data;			/* user data segment start */
-	uint32_t			end_data;			/* user data segment end */
-	uint32_t			start_brk;			/* user BRK segment start */
-	uint32_t			end_brk;			/* user BRK segment end */
-	uint32_t			arg_start;			/* start argument */
-	uint32_t			arg_end;			/* end argument */
-	uint32_t			env_start;			/* start environ */
-	uint32_t			env_end;			/* end environ */
-	uint32_t			rss;				/* resident memory */
+	unsigned long			start_code;			/* user code segment start */
+	unsigned long			end_code;			/* user code segment end */
+	unsigned long			start_data;			/* user data segment start */
+	unsigned long			end_data;			/* user data segment end */
+	unsigned long			start_brk;			/* user BRK segment start */
+	unsigned long			end_brk;			/* user BRK segment end */
+	unsigned long			arg_start;			/* start argument */
+	unsigned long			arg_end;			/* end argument */
+	unsigned long			env_start;			/* start environ */
+	unsigned long			env_end;			/* end environ */
+	unsigned long			rss;				/* resident memory */
 	struct desc_struct *		ldt;				/* Local Descriptor Table */
 	size_t				ldt_size;			/* Local Descriptor Table size */
-	uint32_t			swap_address;			/* swap address */
+	unsigned long			swap_address;			/* swap address */
 	uint32_t			swap_cnt;			/* swap counter */
 	struct vm_area *		mmap;				/* virtual memory areas sorted list */
 	struct vm_area *		mmap_avl;			/* virtual memory areas AVL tree */
@@ -56,8 +56,8 @@ struct mm_struct {
  */
 struct thread_struct {
 	uint8_t				in_syscall;				/* in system call ? */
-	uint32_t			kernel_stack;				/* kernel stack */
-	uint32_t			esp;					/* kernel stack pointer */
+	unsigned long			kernel_stack;				/* kernel stack */
+	unsigned long			esp;					/* kernel stack pointer */
 	struct desc_struct		tls;					/* Thread Local Storage address */
 	struct registers		regs;					/* saved registers at syscall entry */
 };
@@ -107,7 +107,7 @@ struct task_io_accounting {
  * Kernel task structure.
  */
 struct task {
-	uint32_t			flags;				/* process flags */
+	unsigned long			flags;				/* process flags */
 	pid_t				pid;				/* process id */
 	pid_t				pgrp;				/* process group id */
 	pid_t				session;			/* process session id */
@@ -160,12 +160,12 @@ struct task {
  * Registers structure.
  */
 struct task_registers {
-	uint32_t 			edi, esi, ebp, esp, ebx, edx, ecx, eax;
-	uint32_t 			eip;
-	uint32_t 			return_address;
-	uint32_t 			parameter1;
-	uint32_t 			parameter2;
-	uint32_t 			parameter3;
+	unsigned long 			edi, esi, ebp, esp, ebx, edx, ecx, eax;
+	unsigned long 			eip;
+	unsigned long 			return_address;
+	unsigned long 			parameter1;
+	unsigned long 			parameter2;
+	unsigned long 			parameter3;
 };
 
 /*
@@ -190,8 +190,8 @@ struct binprm {
 
 struct task *create_kinit_task(void (*kinit_func)());
 struct task *create_init_task(struct task *parent);
-int kernel_thread(int (*func)(void *), void *arg, uint32_t flags, const char *name);
-int do_fork(uint32_t clone_flags, uint32_t user_sp);
+int kernel_thread(int (*func)(void *), void *arg, unsigned long flags, const char *name);
+int do_fork(unsigned long clone_flags, unsigned long user_sp);
 void destroy_task(struct task *task);
 struct task *get_task(pid_t pid);
 struct mm_struct *task_alloc_mm();
@@ -214,7 +214,7 @@ int read_exec(struct dentry *dentry, off_t offset, char *addr, size_t count);
 
 pid_t sys_fork();
 pid_t sys_vfork();
-int sys_clone(uint32_t flags, uint32_t newsp);
+int sys_clone(unsigned long flags, unsigned long newsp);
 int sys_execve(const char *path, char *const argv[], char *const envp[]);
 void do_exit(int error_code);
 void sys_exit(int status);

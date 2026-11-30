@@ -10,8 +10,8 @@ typedef short int16_t;
 typedef unsigned char uint8_t;
 typedef char int8_t;
 
-typedef uint32_t size_t;
-typedef int32_t ssize_t;
+typedef unsigned long size_t;
+typedef long ssize_t;
 typedef int64_t off_t;
 typedef int64_t time_t;
 typedef int32_t pid_t;
@@ -26,7 +26,7 @@ typedef int key_t;
 typedef unsigned char cc_t;
 typedef unsigned long tcflag_t;
 
-#define NFD_BITS				(8 * sizeof(uint32_t))
+#define NFD_BITS				(8 * sizeof(unsigned long))
 #define FDSET_SIZE				1024
 #define FDSET_INTS				(FDSET_SIZE / NFD_BITS)
 
@@ -35,7 +35,7 @@ typedef unsigned long tcflag_t;
 #define FD_ISSET(d, s)				!!((s)->fds_bits[(d) / (8 * sizeof(long))] & (1UL << ((d) % (8 * sizeof(long)))))
 
 typedef struct {
-	uint32_t fds_bits[FDSET_SIZE / (8 * sizeof(uint32_t))];
+	unsigned long fds_bits[FDSET_SIZE / (8 * sizeof(unsigned long))];
 } fd_set_t;
 
 #define USHRT_MAX				0xFFFF

@@ -36,11 +36,11 @@ static struct page *grab_cache_page(struct inode *inode, off_t offset)
 /*
  * Handle a page fault = read page from file.
  */
-static struct page *filemap_nopage(struct vm_area *vma, uint32_t address)
+static struct page *filemap_nopage(struct vm_area *vma, unsigned long address)
 {
 	struct inode *inode = vma->vm_file->f_dentry->d_inode;
+	unsigned long offset;
 	struct page *page;
-	uint32_t offset;
 
 	/* page align address */
 	address = PAGE_ALIGN_DOWN(address);
@@ -99,7 +99,7 @@ static int filemap_writepage(struct vm_area *vma, struct page *page)
 /*
  * Synchronize a memory region.
  */
-static int filemap_sync_pte(pte_t *pte, struct vm_area *vma, uint32_t address, uint32_t flags)
+static int filemap_sync_pte(pte_t *pte, struct vm_area *vma, unsigned long address, uint32_t flags)
 {
 	struct page *page;
 	int ret;
@@ -133,9 +133,9 @@ static int filemap_sync_pte(pte_t *pte, struct vm_area *vma, uint32_t address, u
 /*
  * Synchronize a memory region.
  */
-static int filemap_sync_pte_range(pmd_t *pmd, uint32_t address, size_t size, struct vm_area *vma, uint32_t offset, uint32_t flags)
+static int filemap_sync_pte_range(pmd_t *pmd, unsigned long address, size_t size, struct vm_area *vma, unsigned long offset, uint32_t flags)
 {
-	uint32_t end;
+	unsigned long end;
 	int ret = 0;
 	pte_t *pte;
 
@@ -161,9 +161,9 @@ static int filemap_sync_pte_range(pmd_t *pmd, uint32_t address, size_t size, str
 /*
  * Synchronize a memory region.
  */
-static int filemap_sync_pmd_range(pgd_t *pgd, uint32_t address, size_t size, struct vm_area *vma, uint32_t flags)
+static int filemap_sync_pmd_range(pgd_t *pgd, unsigned long address, size_t size, struct vm_area *vma, uint32_t flags)
 {
-	uint32_t offset, end;
+	unsigned long offset, end;
 	int ret = 0;
 	pmd_t *pmd;
 
@@ -186,9 +186,9 @@ static int filemap_sync_pmd_range(pgd_t *pgd, uint32_t address, size_t size, str
 /*
  * Synchronize a memory region.
  */
-static int filemap_sync(struct vm_area *vma, uint32_t address, size_t size, uint32_t flags)
+static int filemap_sync(struct vm_area *vma, unsigned long address, size_t size, uint32_t flags)
 {
-	uint32_t end = address + size;
+	unsigned long end = address + size;
 	int ret = 0;
 	pgd_t *dir;
 
@@ -207,7 +207,7 @@ static int filemap_sync(struct vm_area *vma, uint32_t address, size_t size, uint
 /*
  * Unmap a memory region.
  */
-static void filemap_unmap(struct vm_area *vma, uint32_t start, size_t len)
+static void filemap_unmap(struct vm_area *vma, unsigned long start, size_t len)
 {
 	filemap_sync(vma, start, len, MS_ASYNC);
 }

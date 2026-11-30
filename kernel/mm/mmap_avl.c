@@ -96,7 +96,7 @@ static void avl_insert(struct vm_area *new_node, struct vm_area **ptree)
 {
 	struct vm_area **nodeplace = ptree, **stack[AVL_MAXHEIGHT], *node;
 	struct vm_area ***stack_ptr = &stack[0];
-	uint32_t key = new_node->vm_end;
+	unsigned long key = new_node->vm_end;
 	int stack_count = 0;
 
 	/* find place to insert */
@@ -129,7 +129,7 @@ void avl_insert_neighbours(struct vm_area *new_node, struct vm_area **ptree, str
 {
 	struct vm_area **nodeplace = ptree, **stack[AVL_MAXHEIGHT], *node;
 	struct vm_area ***stack_ptr = &stack[0];
-	uint32_t key = new_node->vm_end;
+	unsigned long key = new_node->vm_end;
 	int stack_count = 0;
 
 	*to_the_left = NULL;
@@ -170,7 +170,7 @@ void avl_remove(struct vm_area *node_to_delete, struct vm_area **ptree)
 {
 	struct vm_area **nodeplace = ptree, **stack[AVL_MAXHEIGHT], **nodeplace_to_delete, *node;
 	struct vm_area ***stack_ptr = &stack[0], ***stack_ptr_to_delete;
-	uint32_t key = node_to_delete->vm_end;
+	unsigned long key = node_to_delete->vm_end;
 	int stack_count = 0;
 
 	/* find place to delete */

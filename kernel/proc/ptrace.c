@@ -72,7 +72,7 @@ struct user {
 /*
  * Get a register value.
  */
-static uint32_t getreg(struct task *child, int regno)
+static unsigned long getreg(struct task *child, int regno)
 {
 	regno >>= 2;
 
@@ -173,7 +173,7 @@ static int ptrace_attach(struct task *child, long request)
 /*
  * Set options.
  */
-static int ptrace_setoptions(struct task *child, uint32_t data)
+static int ptrace_setoptions(struct task *child, unsigned long data)
 {
 	if (data & ~(unsigned long) PTRACE_O_MASK)
 		return -EINVAL;
@@ -199,9 +199,9 @@ static int ptrace_getsiginfo(struct task *child, siginfo_t *info)
 /*
  * Ptrace system call.
  */
-int sys_ptrace(long request, pid_t pid, uint32_t addr, uint32_t data)
+int sys_ptrace(long request, pid_t pid, unsigned long addr, unsigned long data)
 {
-	uint32_t tmp = 0, i;
+	unsigned long tmp = 0, i;
 	struct task *child;
 
 	/* trace current process */
@@ -244,13 +244,13 @@ int sys_ptrace(long request, pid_t pid, uint32_t addr, uint32_t data)
 				return -EIO;
 			}
 
-			*((uint32_t *) data) = tmp;
+			*((unsigned long *) data) = tmp;
 			break;
 		case PTRACE_GETREGS:
 			/* get registers */
-			for (i = 0; i < NR_REGS * sizeof(uint32_t); i += sizeof(uint32_t)) {
-				*((uint32_t *) data) = getreg(child, i);
-				data += sizeof(uint32_t);
+			for (i = 0; i < NR_REGS * sizeof(unsigned long); i += sizeof(unsigned long)) {
+				*((unsigned long *) data) = getreg(child, i);
+				data += sizeof(unsigned long);
 			}
 
 			break;

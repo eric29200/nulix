@@ -9,8 +9,8 @@
  * Bios map structure.
  */
 struct bios_map {
-	uint32_t	start;
-	uint32_t	end;
+	unsigned long	start;
+	unsigned long	end;
 	int 		type;
 };
 
@@ -21,7 +21,7 @@ static size_t nr_entries = 0;
 /*
  * Is an address available ?
  */
-int bios_map_address_available(uint32_t addr)
+int bios_map_address_available(unsigned long addr)
 {
 	int ret = 0;
 	size_t n;
@@ -40,7 +40,7 @@ int bios_map_address_available(uint32_t addr)
 /*
  * Add an entry.
  */
-int bios_map_add_entry(uint32_t start, uint32_t end, int type)
+int bios_map_add_entry(unsigned long start, unsigned long end, int type)
 {
 	/* no available entry */
 	if (nr_entries >= NR_BIOS_MAP_ENTRIES)
@@ -58,7 +58,7 @@ int bios_map_add_entry(uint32_t start, uint32_t end, int type)
 /*
  * Init bios map.
  */
-void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, uint32_t *mem_upper)
+void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_upper)
 {
 	uint32_t start_low, start_high, end_low, end_high;
 	struct multiboot_mmap_entry *entry;

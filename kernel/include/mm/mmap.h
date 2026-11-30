@@ -51,19 +51,19 @@ void build_mmap_avl(struct mm_struct *mm);
 void avl_insert_neighbours(struct vm_area *new_node, struct vm_area **ptree, struct vm_area **to_the_left, struct vm_area **to_the_right);
 void avl_remove(struct vm_area *node_to_delete, struct vm_area **ptree);
 void remove_shared_vma(struct vm_area *vma);
-uint32_t do_mmap(struct file *filp, uint32_t addr, size_t length, int prot, int flags, off_t offset);
-int do_munmap(uint32_t addr, size_t length);
-struct vm_area *find_vma(struct mm_struct *mm, uint32_t addr);
-struct vm_area *find_vma_intersection(struct mm_struct *mm, uint32_t start, uint32_t end);
+unsigned long do_mmap(struct file *filp, unsigned long addr, size_t length, int prot, int flags, off_t offset);
+int do_munmap(unsigned long addr, size_t length);
+struct vm_area *find_vma(struct mm_struct *mm, unsigned long addr);
+struct vm_area *find_vma_intersection(struct mm_struct *mm, unsigned long start, unsigned long end);
 void vmtruncate(struct inode *inode, off_t offset);
 
 int old_mmap(struct mmap_arg_struct *arg);
-int sys_mmap2(uint32_t addr, size_t length, int prot, int flags, int fd, off_t pgoffset);
-int sys_munmap(uint32_t addr, size_t length);
-int sys_mremap(uint32_t old_address, size_t old_size, size_t new_size, int flags, uint32_t new_address);
-int sys_madvise(uint32_t addr, size_t length, int advice);
-int sys_mprotect(uint32_t addr, size_t len, int prot);
-int sys_mincore(uint32_t addr, size_t len, unsigned char *vec);
-uint32_t sys_brk(uint32_t brk);
+int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, off_t pgoffset);
+int sys_munmap(unsigned long addr, size_t length);
+int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address);
+int sys_madvise(unsigned long addr, size_t length, int advice);
+int sys_mprotect(unsigned long addr, size_t len, int prot);
+int sys_mincore(unsigned long addr, size_t len, unsigned char *vec);
+unsigned long sys_brk(unsigned long brk);
 
 #endif

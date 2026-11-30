@@ -4,7 +4,7 @@
 #include <string.h>
 #include <proc/sched.h>
 
-static uint32_t last_pkmap_nr = LAST_PKMAP;
+static unsigned long last_pkmap_nr = LAST_PKMAP;
 static int pkmap_count[LAST_PKMAP];
 struct page *highmem_start_page;
 pte_t *pkmap_page_table;
@@ -46,10 +46,10 @@ static void flush_all_zero_pkmaps()
 /*
  * Create a new virtual mapping.
  */
-static uint32_t map_new_virtual(struct page *page)
+static unsigned long map_new_virtual(struct page *page)
 {
 	int count = LAST_PKMAP;
-	uint32_t vaddr;
+	unsigned long vaddr;
 
 	/* find first free pkmap entry */
 	for (;;) {
@@ -89,14 +89,14 @@ static uint32_t map_new_virtual(struct page *page)
  */
 void *kmap(struct page *page)
 {
-	uint32_t vaddr;
+	unsigned long vaddr;
 
 	/* not a highmem page */
 	if (page < highmem_start_page)
 		return page_address(page);
 
 	/* page already mapped */
-	vaddr = (uint32_t) page->virtual;
+	vaddr = (unsigned long) page->virtual;
 	if (vaddr)
 		goto mapped;
 
@@ -117,10 +117,10 @@ mapped:
  */
 void kunmap(struct page *page)
 {
-	uint32_t vaddr;
+	unsigned long vaddr;
 
 	/* page not mapped */
-	vaddr = (uint32_t) page->virtual;
+	vaddr = (unsigned long) page->virtual;
 	if (!vaddr)
 		return;
 

@@ -145,7 +145,7 @@ void kfree(void *p)
 		return;
 
 	/* get block */
-	block = (struct heap_block *) ((uint32_t) p - sizeof(struct heap_block));
+	block = (struct heap_block *) ((unsigned long) p - sizeof(struct heap_block));
 	page_desc = block->page_desc;
 	bucket = page_desc->bucket;
 
@@ -182,7 +182,7 @@ void kheap_init()
 
 		/* compute number of pages to allocate to get at least one block */
 		npages = PAGE_ALIGN_UP(block_size + sizeof(struct page_descriptor)) / PAGE_SIZE;
-		while (npages > (uint32_t) (1 << buckets[i].pages_order))
+		while (npages > (unsigned long) (1 << buckets[i].pages_order))
 			buckets[i].pages_order++;
 
 		/* compute number of blocks per pages */

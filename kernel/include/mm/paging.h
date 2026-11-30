@@ -83,20 +83,20 @@ typedef uint32_t pte_t;
 #define SetPageSwapCache(page)		set_bit(&(page)->flags, PG_swap_cache)
 #define ClearPageSwapCache(page)	clear_bit(&(page)->flags, PG_swap_cache)
 
-#define __pa(addr)			((uint32_t)(addr) - PAGE_OFFSET)
-#define __va(addr)			((void *)((uint32_t)(addr) + PAGE_OFFSET))
+#define __pa(addr)			((unsigned long)(addr) - PAGE_OFFSET)
+#define __va(addr)			((void *)((unsigned long)(addr) + PAGE_OFFSET))
 #define page_address(page)		((page)->virtual ? (page)->virtual : __va(((page) - page_array) * PAGE_SIZE))
 #define MAP_NR(addr)			(__pa(addr) >> PAGE_SHIFT)
-#define VALID_PAGE(page)		((uint32_t) (page - page_array) < nr_pages)
+#define VALID_PAGE(page)		((unsigned long) (page - page_array) < nr_pages)
 #define virt_to_page(addr)		(&page_array[MAP_NR(addr)])
-#define page_to_phys(page)		(((uint32_t) ((page) - page_array)) << PAGE_SHIFT)
-#define offset_in_page(addr)		((uint32_t) (addr) & ~PAGE_MASK)
+#define page_to_phys(page)		(((unsigned long) ((page) - page_array)) << PAGE_SHIFT)
+#define offset_in_page(addr)		((unsigned long) (addr) & ~PAGE_MASK)
 
 #define __mk_pte(page_nr, prot)		(((page_nr) << PAGE_SHIFT) | (prot))
 #define mk_pte(page, prot)		__mk_pte((page) - page_array, (prot))
 #define mk_pte_phys(phys, prot)		__mk_pte((phys) >> PAGE_SHIFT, prot)
 #define pmd_none(pmd)			(!(pmd))
-#define pte_page(pte)			(page_array + ((uint32_t)(((pte) >> PAGE_SHIFT))))
+#define pte_page(pte)			(page_array + ((unsigned long)(((pte) >> PAGE_SHIFT))))
 #define pte_prot(pte)			((pte) & (PAGE_SIZE - 1))
 #define pte_clear(pte)			(*(pte) = 0)
 #define pte_none(pte)			(!(pte))
@@ -137,11 +137,11 @@ static inline pte_t pte_mkold(pte_t pte)
 
 
 /* defined in paging.c */
-extern uint32_t nr_pages;
+extern unsigned long nr_pages;
 extern struct page *page_array;
 extern pgd_t *pgd_kernel;
-extern uint32_t totalram_pages;
-extern uint32_t page_cache_size;
+extern unsigned long totalram_pages;
+extern unsigned long page_cache_size;
 
 /*
  * Page structure.
@@ -161,31 +161,31 @@ struct page {
 };
 
 /* paging */
-int init_paging(uint32_t kernel_start, uint32_t kernel_end, uint32_t mem_end);
-size_t zap_page_range(pgd_t *pgd, uint32_t start_address, size_t size);
+int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end);
+size_t zap_page_range(pgd_t *pgd, unsigned long start_address, size_t size);
 int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma);
-int remap_page_range(uint32_t start, uint32_t phys_addr, size_t size, int pgprot);
-int ioremap(uint32_t start, uint32_t phys_addr, size_t size, int pgprot);
+int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);
+int ioremap(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);
 void switch_pgd(pgd_t *pgd);
 void page_fault_handler(struct registers *regs);
 pgd_t *create_page_directory();
 void free_pgd(pgd_t *pgd);
-void flush_tlb_page(pgd_t *pgd, uint32_t address);
+void flush_tlb_page(pgd_t *pgd, unsigned long address);
 void flush_tlb(pgd_t *pgd);
 void wait_on_page(struct page *page);
 void wait_on_pages(size_t pages_count, struct page **pages);
-pmd_t *pmd_alloc(pgd_t *pgd, uint32_t address);
-pte_t *pte_alloc(pmd_t *pmd, uint32_t address);
+pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address);
+pte_t *pte_alloc(pmd_t *pmd, unsigned long address);
 void unlock_page(struct page *page);
 
 /* page allocation */
-int init_page_alloc(uint32_t kernel_start, uint32_t kernel_end);
-uint32_t nr_free_pages();
-struct page *__get_free_pages(int priority, uint32_t order);
-void __free_pages(struct page *page, uint32_t order);
-void *get_free_pages(uint32_t order);
-void free_pages(void *address, uint32_t order);
-int get_order(size_t size);
+int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end);
+unsigned long nr_free_pages();
+struct page *__get_free_pages(int priority, unsigned long order);
+void __free_pages(struct page *page, unsigned long order);
+void *get_free_pages(unsigned long order);
+void free_pages(void *address, unsigned long order);
+unsigned long get_order(size_t size);
 
 /* page cache */
 void init_page_cache();
@@ -200,7 +200,7 @@ struct page *read_cache_page(struct inode *inode, off_t offset);
 /*
  * Get page directory offset for an address.
  */
-static inline pgd_t *pgd_offset(pgd_t *pgd, uint32_t address)
+static inline pgd_t *pgd_offset(pgd_t *pgd, unsigned long address)
 {
 	return pgd + (address >> PGDIR_SHIFT);
 }
@@ -216,9 +216,9 @@ static inline pmd_t *pmd_offset(pgd_t *pgd)
 /*
  * Get page table entry.
  */
-static inline uint32_t pmd_page(pmd_t pmd)
+static inline unsigned long pmd_page(pmd_t pmd)
 {
-	return (uint32_t) __va(pmd & PAGE_MASK);
+	return (unsigned long) __va(pmd & PAGE_MASK);
 }
 
 #endif

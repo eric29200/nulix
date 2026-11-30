@@ -22,7 +22,7 @@
 #define PT_PTRACED		0x00000001
 #define PT_TRACESYS		0x00000002
 
-int sys_ptrace(long request, pid_t pid, uint32_t addr, uint32_t data);
+int sys_ptrace(long request, pid_t pid, unsigned long addr, unsigned long data);
 void syscall_trace();
 
 #endif

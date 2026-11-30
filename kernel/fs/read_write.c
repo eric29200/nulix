@@ -159,7 +159,7 @@ static ssize_t do_write(struct file *filp, const char *buf, size_t count, off_t 
  */
 static ssize_t do_readv_writev(int type, struct file *filp, const struct iovec *iovec, size_t iovcnt)
 {
-	typedef ssize_t (*io_fn_t)(struct file *, char *, size_t, off_t *);
+	typedef int (*io_fn_t)(struct file *, char *, size_t, off_t *);
 	struct inode *inode = filp->f_dentry->d_inode;
 	struct iovec iovstack[UIO_FASTIOV];
 	struct iovec *iov = iovstack;

@@ -94,7 +94,7 @@ int get_swaparea_info(char *buf)
 /*
  * Find a swap page in cache.
  */
-static struct page *lookup_swap_cache(uint32_t entry)
+static struct page *lookup_swap_cache(unsigned long entry)
 {
 	struct page *page;
 
@@ -119,7 +119,7 @@ err:
 /*
  * Cache a swap page.
  */
-static int add_to_swap_cache(struct page *page, uint32_t entry)
+static int add_to_swap_cache(struct page *page, unsigned long entry)
 {
 	if (PageSwapCache(page) || page->inode) {
 		printk("swap_cache: replacing non-empty entry %08lx on page %08lx\n", page->offset, page_address(page));
@@ -175,7 +175,7 @@ static int scan_swap_map(struct swap_info *si)
 /*
  * Get a swap page.
  */
-static uint32_t get_swap_page()
+static unsigned long get_swap_page()
 {
 	struct list_head *pos;
 	struct swap_info *si;
@@ -198,7 +198,7 @@ static uint32_t get_swap_page()
 /*
  * Get reference count of a swap entry.
  */
-static int swap_count(uint32_t entry)
+static int swap_count(unsigned long entry)
 {
 	uint32_t offset, type;
 	struct swap_info *si;
@@ -238,7 +238,7 @@ err:
 /*
  * Free a swap entry.
  */
-void swap_free(uint32_t entry)
+void swap_free(unsigned long entry)
 {
 	uint32_t offset, type;
 	struct swap_info *si;
@@ -290,7 +290,7 @@ err_free:
 /*
  * Verify that a swap entry is valid and increment its swap map count.
  */
-int swap_duplicate(uint32_t entry)
+int swap_duplicate(unsigned long entry)
 {
 	static int overflow = 0;
 	uint32_t offset, type;
@@ -337,7 +337,7 @@ err:
 /*
  * Read/write a swap page.
  */
-static void rw_swap_page_base(int rw, uint32_t entry, struct page *page)
+static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 {
 	uint32_t type, offset, block, blocks[PAGE_SIZE / 512];
 	size_t block_size, nr_blocks;
@@ -432,7 +432,7 @@ static void rw_swap_page_base(int rw, uint32_t entry, struct page *page)
 /*
  * Read/write a swap page.
  */
-static void rw_swap_page(int rw, uint32_t entry, char *buffer)
+static void rw_swap_page(int rw, unsigned long entry, char *buffer)
 {
 	struct page *page = virt_to_page(buffer);
 
@@ -455,7 +455,7 @@ static void rw_swap_page(int rw, uint32_t entry, char *buffer)
 /*
  * Read/write a swap page (do not store page in cache).
  */
-static void rw_swap_page_nocache(int rw, uint32_t entry, char *buffer)
+static void rw_swap_page_nocache(int rw, unsigned long entry, char *buffer)
 {
 	struct page *page = virt_to_page(buffer);
 
@@ -483,7 +483,7 @@ static void rw_swap_page_nocache(int rw, uint32_t entry, char *buffer)
 /*
  * Read a page from disk and store it in cache.
  */
-static struct page *read_swap_cache(uint32_t entry)
+static struct page *read_swap_cache(unsigned long entry)
 {
 	struct page *found_page = NULL, *new_page;
 
@@ -545,7 +545,7 @@ static int is_page_shared(struct page *page)
  */
 static void delete_from_swap_cache(struct page *page)
 {
-	uint32_t entry = page->offset;
+	unsigned long entry = page->offset;
 
 	remove_from_swap_cache(page);
 	swap_free(entry);
@@ -566,7 +566,7 @@ void free_page_and_swap_cache(struct page *page)
 /*
  * Swap in a page.
  */
-int swap_in(struct vm_area *vma, pte_t *pte, uint32_t entry, int write_access)
+int swap_in(struct vm_area *vma, pte_t *pte, unsigned long entry, int write_access)
 {
 	struct page *page;
 
@@ -607,10 +607,10 @@ int swap_in(struct vm_area *vma, pte_t *pte, uint32_t entry, int write_access)
 /*
  * Try to swap out a page.
  */
-static int try_to_swap_out(struct vm_area *vma, uint32_t address, pte_t *pte)
+static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pte)
 {
+	unsigned long entry;
 	struct page *page;
-	uint32_t entry;
 
 	/* page not present */
 	if (!pte_present(*pte))
@@ -681,9 +681,9 @@ drop_pte:
 /*
  * Try to swap out a page table.
  */
-static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, uint32_t address, uint32_t end)
+static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, uint32_t end)
 {
-	uint32_t pmd_end;
+	unsigned long pmd_end;
 	pte_t *pte;
 	int ret;
 
@@ -713,9 +713,9 @@ static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, uint32_t address, uint3
 /*
  * Try to swap out a page directory.
  */
-static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, uint32_t address, uint32_t end)
+static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, unsigned long end)
 {
-	uint32_t pgd_end;
+	unsigned long pgd_end;
 	pmd_t *pmd;
 	int ret;
 
@@ -740,9 +740,9 @@ static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, uint32_t address, uint3
 /*
  * Try to swap out a memory region.
  */
-static int swap_out_vma(struct vm_area *vma, uint32_t address)
+static int swap_out_vma(struct vm_area *vma, unsigned long address)
 {
-	uint32_t end;
+	unsigned long end;
 	pgd_t *pgd;
 	int ret;
 
@@ -769,8 +769,8 @@ static int swap_out_vma(struct vm_area *vma, uint32_t address)
  */
 static int swap_out_process(struct task *task)
 {
+	unsigned long address;
 	struct vm_area *vma;
-	uint32_t address;
 	int ret;
 
 	/* start at swap address */

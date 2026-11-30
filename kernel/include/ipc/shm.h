@@ -61,7 +61,7 @@ struct shm_info {
 
 void init_shm();
 int sys_shmget(key_t key, size_t size, int shmflg);
-int sys_shmat(int shmid, char *shmaddr, int shmflg, uint32_t *addr_ret);
+int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret);
 int sys_shmdt(char *shmaddr);
 int sys_shmctl(int shmid, int cmd, struct shmid_ds *buf);
 

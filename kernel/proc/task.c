@@ -14,7 +14,7 @@
 #include <fcntl.h>
 
 /* switch to user mode (defined in x86/scheduler.s) */
-extern void enter_user_mode(uint32_t esp, uint32_t eip, uint32_t return_address);
+extern void enter_user_mode(unsigned long esp, unsigned long eip, unsigned long return_address);
 extern void return_user_mode(struct registers *regs);
 
 /*
@@ -59,9 +59,9 @@ err:
 /*
  * Copy flags.
  */
-static int task_copy_flags(struct task *task, struct task *parent, uint32_t clone_flags)
+static int task_copy_flags(struct task *task, struct task *parent, unsigned long clone_flags)
 {
-	uint32_t new_flags = parent ? parent->flags : 0;
+	unsigned long new_flags = parent ? parent->flags : 0;
 
 	/* clear flags */
 	new_flags &= ~(CLONE_VFORK);
@@ -83,7 +83,7 @@ static int task_copy_flags(struct task *task, struct task *parent, uint32_t clon
 /*
  * Copy signal handlers.
  */
-static int task_copy_signals(struct task *task, struct task *parent, uint32_t clone_flags)
+static int task_copy_signals(struct task *task, struct task *parent, unsigned long clone_flags)
 {
 	/* clone files */
 	if (clone_flags & CLONE_SIGHAND) {
@@ -264,7 +264,7 @@ err:
 /*
  * Copy memory areas.
  */
-static int task_copy_mm(struct task *task, struct task *parent, uint32_t clone_flags)
+static int task_copy_mm(struct task *task, struct task *parent, unsigned long clone_flags)
 {
 	/* clone mm struct */
 	if (clone_flags & CLONE_VM) {
@@ -287,7 +287,7 @@ static int task_copy_mm(struct task *task, struct task *parent, uint32_t clone_f
 /*
  * Copy file system informations.
  */
-static int task_copy_fs(struct task *task, struct task *parent, uint32_t clone_flags)
+static int task_copy_fs(struct task *task, struct task *parent, unsigned long clone_flags)
 {
 	/* clone fs */
 	if (clone_flags & CLONE_FS) {
@@ -327,7 +327,7 @@ static int task_copy_fs(struct task *task, struct task *parent, uint32_t clone_f
 /*
  * Copy files.
  */
-static int task_copy_files(struct task *task, struct task *parent, uint32_t clone_flags)
+static int task_copy_files(struct task *task, struct task *parent, unsigned long clone_flags)
 {
 	int i;
 
@@ -367,7 +367,7 @@ static int task_copy_files(struct task *task, struct task *parent, uint32_t clon
 /*
  * Copy thread.
  */
-static int task_copy_thread(struct task *task, struct task *parent, uint32_t user_sp)
+static int task_copy_thread(struct task *task, struct task *parent, unsigned long user_sp)
 {
 	int ret = 0;
 
@@ -532,7 +532,7 @@ void task_release_mmap(struct task *task)
 /*
  * Create and init a task.
  */
-static struct task *create_task(struct task *parent, uint32_t clone_flags, uint32_t user_sp)
+static struct task *create_task(struct task *parent, unsigned long clone_flags, unsigned long user_sp)
 {
 	struct task *task;
 
@@ -545,7 +545,7 @@ static struct task *create_task(struct task *parent, uint32_t clone_flags, uint3
 	memset(task, 0, PAGE_SIZE);
 
 	/* set stack */
-	task->thread.kernel_stack = (uint32_t) task + 8192 - 4;
+	task->thread.kernel_stack = (unsigned long) task + 8192 - 4;
 	task->thread.esp = task->thread.kernel_stack - sizeof(struct task_registers);
 
 	/* init task */
@@ -614,7 +614,7 @@ err_flags:
 /*
  * Create a kernel thread.
  */
-int kernel_thread(int (*func)(void *), void *arg, uint32_t flags, const char *name)
+int kernel_thread(int (*func)(void *), void *arg, unsigned long flags, const char *name)
 {
 	struct task *task;
 	size_t name_len;
@@ -654,7 +654,7 @@ int kernel_thread(int (*func)(void *), void *arg, uint32_t flags, const char *na
 /*
  * Fork a task.
  */
-int do_fork(uint32_t clone_flags, uint32_t user_sp)
+int do_fork(unsigned long clone_flags, unsigned long user_sp)
 {
 	struct task_registers *regs;
 	struct semaphore sem;
@@ -670,9 +670,9 @@ int do_fork(uint32_t clone_flags, uint32_t user_sp)
 	memset(regs, 0, sizeof(struct task_registers));
 
 	/* set eip to function */
-	regs->parameter1 = (uint32_t) task;
+	regs->parameter1 = (unsigned long) task;
 	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (uint32_t) task_user_entry;
+	regs->eip = (unsigned long) task_user_entry;
 
 	/* add new task */
 	list_add(&task->list, &tasks_list);
@@ -706,9 +706,9 @@ struct task *create_kinit_task(void (*kinit_func)())
 	memset(regs, 0, sizeof(struct task_registers));
 
 	/* set eip to function */
-	regs->parameter1 = (uint32_t) NULL;
+	regs->parameter1 = (unsigned long) NULL;
 	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (uint32_t) kinit_func;
+	regs->eip = (unsigned long) kinit_func;
 
 	return task;
 }
@@ -731,9 +731,9 @@ struct task *create_init_task(struct task *parent)
 	memset(regs, 0, sizeof(struct task_registers));
 
 	/* set eip */
-	regs->parameter1 = (uint32_t) task;
+	regs->parameter1 = (unsigned long) task;
 	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (uint32_t) init_entry;
+	regs->eip = (unsigned long) init_entry;
 
 	/* add task */
 	list_add(&task->list, &tasks_list);
@@ -795,7 +795,7 @@ pid_t sys_vfork()
 /*
  * Clone system call.
  */
-int sys_clone(uint32_t flags, uint32_t newsp)
+int sys_clone(unsigned long flags, unsigned long newsp)
 {
 	return do_fork(flags, newsp);
 }
