@@ -17,7 +17,7 @@ static struct page *sg_page(struct scatterlist *sg)
 /*
  * Return physical address of an sg entry.
  */
-uint32_t sg_phys(struct scatterlist *sg)
+unsigned long sg_phys(struct scatterlist *sg)
 {
 	return page_to_phys(sg_page(sg)) + sg->offset;
 }
@@ -27,16 +27,16 @@ uint32_t sg_phys(struct scatterlist *sg)
  */
 static void sg_assign_page(struct scatterlist *sg, struct page *page)
 {
-	uint32_t page_link = sg->page_link & 0x3;
+	unsigned long page_link = sg->page_link & 0x3;
 
 	/* sanity check */
-	if ((uint32_t) page & 0x03)
+	if ((unsigned long) page & 0x03)
 		panic("sg_assign_page: page is not aligned");
 	if (sg->sg_magic != SG_MAGIC || sg_is_chain(sg))
 		panic("sg_assign_page: bad scatterlist");
 
 	/* assign page */
-	sg->page_link = page_link | (uint32_t) page;
+	sg->page_link = page_link | (unsigned long) page;
 }
 
 /*

@@ -137,7 +137,7 @@ static void vring_init(struct vring *vr, uint32_t num, void *p)
 	vr->num = num;
 	vr->desc = p;
 	vr->avail = p + num * sizeof(struct vring_desc);
-	vr->used = (void *)(((uint32_t) &vr->avail->ring[num] + VIRTIO_QUEUE_ALIGN - 1) & ~(VIRTIO_QUEUE_ALIGN - 1));
+	vr->used = (void *)(((unsigned long) &vr->avail->ring[num] + VIRTIO_QUEUE_ALIGN - 1) & ~(VIRTIO_QUEUE_ALIGN - 1));
 }
 
 /*

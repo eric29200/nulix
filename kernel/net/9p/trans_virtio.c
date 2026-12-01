@@ -121,7 +121,7 @@ static int p9_virtio_cancel(struct p9_client *client, struct p9_request *req)
  */
 static uint32_t rest_of_page(void *data)
 {
-	return PAGE_SIZE - ((uint32_t) data % PAGE_SIZE);
+	return PAGE_SIZE - ((unsigned long) data % PAGE_SIZE);
 }
 
 /*

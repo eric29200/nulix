@@ -61,9 +61,9 @@ uint32_t full_name_hash(const char *name, size_t len)
 /*
  * Compute hash.
  */
-static struct list_head *d_hash(struct dentry * parent, uint32_t hash)
+static struct list_head *d_hash(struct dentry *parent, uint32_t hash)
 {
-	hash += (uint32_t) parent;
+	hash += (unsigned long) parent;
 	hash = hash ^ (hash >> D_HASHBITS) ^ (hash >> D_HASHBITS * 2);
 	return dentry_hashtable + (hash & D_HASHMASK);
 }

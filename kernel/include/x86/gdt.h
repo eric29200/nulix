@@ -5,12 +5,12 @@
 #include <x86/segment.h>
 
 /* defined in x86/descriptor.s */
-extern void gdt_flush(uint32_t);
-extern void tss_flush(uint32_t);
+extern void gdt_flush(unsigned long);
+extern void tss_flush(unsigned long);
 
 void init_gdt();
 void gdt_write_entry(size_t id, struct desc_struct *entry);
 void gdt_read_entry(size_t id, struct desc_struct *entry);
-void load_tss(uint32_t esp0);
+void load_tss(unsigned long esp0);
 
 #endif

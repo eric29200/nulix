@@ -159,11 +159,11 @@ int proc_status_read(struct task *task, char *page)
 /*
  * Statistics on pages.
  */
-static void statm_pte_range(pmd_t *pmd, uint32_t address, size_t size, size_t *pages, size_t *shared, size_t *total)
+static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size_t *pages, size_t *shared, size_t *total)
 {
 	struct page *page;
 	pte_t *ptep, pte;
-	uint32_t end;
+	unsigned long end;
 
 	if (pmd_none(*pmd))
 		return;
@@ -211,9 +211,9 @@ static void statm_pte_range(pmd_t *pmd, uint32_t address, size_t size, size_t *p
 /*
  * Statistics on pages.
  */
-static void statm_pmd_range(pgd_t *pgd, uint32_t address, size_t size, size_t *pages, size_t *shared, size_t *total)
+static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size_t *pages, size_t *shared, size_t *total)
 {
-	uint32_t end;
+	unsigned long end;
 	pmd_t *pmd;
 
 	/* get page table */
@@ -236,7 +236,7 @@ static void statm_pmd_range(pgd_t *pgd, uint32_t address, size_t size, size_t *p
 /*
  * Statistics on pages.
  */
-static void statm_pgd_range(pgd_t *pgd, uint32_t address, uint32_t end, size_t *pages, size_t *shared, size_t *total)
+static void statm_pgd_range(pgd_t *pgd, unsigned long address, unsigned long end, size_t *pages, size_t *shared, size_t *total)
 {
 	/* for each page directory */
 	while (address < end) {
@@ -283,7 +283,7 @@ int proc_statm_read(struct task *task, char *page)
 int proc_cmdline_read(struct task *task, char *page)
 {
 	char *p, *arg_str;
-	uint32_t arg;
+	unsigned long arg;
 
 	/* dead task */
 	if (!task->mm)
@@ -320,7 +320,7 @@ int proc_cmdline_read(struct task *task, char *page)
 int proc_environ_read(struct task *task, char *page)
 {
 	char *p, *environ_str;
-	uint32_t environ;
+	unsigned long environ;
 
 	/* dead task */
 	if (!task->mm)

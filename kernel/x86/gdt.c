@@ -53,7 +53,7 @@ static struct tss_entry tss_entry;
 /*
  * Load Task State Segment.
  */
-void load_tss(uint32_t esp0)
+void load_tss(unsigned long esp0)
 {
 	tss_entry.esp0 = esp0;
 }
@@ -99,15 +99,14 @@ void gdt_read_entry(size_t id, struct desc_struct *entry)
  */
 void init_gdt()
 {
-	uint32_t tss_base;
-	uint32_t tss_limit;
+	unsigned long tss_base, tss_limit;
 
 	/* set gdt */
-	gdt_ptr.base = (uint32_t) &gdt;
+	gdt_ptr.base = (unsigned long) &gdt;
 	gdt_ptr.limit = sizeof(gdt) - 1;
 
 	/* set tss */
-	tss_base = (uint32_t) &tss_entry;
+	tss_base = (unsigned long) &tss_entry;
 	tss_limit = tss_base + sizeof(struct tss_entry);
 
 	/* create kernel and user code/data segments */
@@ -132,7 +131,7 @@ void init_gdt()
 	tss_entry.iomap_base = sizeof(struct tss_entry);
 
 	/* flush gdt */
-	gdt_flush((uint32_t) &gdt_ptr);
+	gdt_flush((unsigned long) &gdt_ptr);
 
 	/* flush tss */
 	tss_flush(SEGMENT_SEL(GDT_ENTRY_TSS, DPL_KERNEL));

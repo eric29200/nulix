@@ -132,7 +132,7 @@ struct framebuffer_ops {
  * Frame buffer structure.
  */
 struct framebuffer {
-	uint32_t				addr;
+	unsigned long				addr;
 	uint16_t				type;
 	uint32_t				pitch;
 	uint32_t				width;

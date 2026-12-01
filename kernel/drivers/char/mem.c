@@ -79,18 +79,18 @@ int random_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 	UNUSED(ppos);
 
 	/* eventually process front unaligned data */
-	if (((iter = ((uint32_t) buf & 0x03))) != 0)
-		random_unaligned((uint8_t *) buf, sizeof(uint32_t) - iter);
+	if (((iter = ((unsigned long) buf & 0x03))) != 0)
+		random_unaligned((uint8_t *) buf, sizeof(unsigned long) - iter);
 
 	/* at this point, buf is be aligned to a uint32_t boundary (safe cast) */
 	iter = (n >> 2);
-	buf32 = (uint32_t *) ALIGN_UP((uint32_t) buf, sizeof(uint32_t));
+	buf32 = (uint32_t *) ALIGN_UP((unsigned long) buf, sizeof(unsigned long));
 	for (i = 0; i < iter; i++)
 		buf32[i] = rand();
 
 	/* eventually process back unaligned data */
 	if ((iter = (n & 0x03)) != 0)
-		random_unaligned((unsigned char *)&buf32[i], iter);
+		random_unaligned((unsigned char *) &buf32[i], iter);
 
 	return n;
 }

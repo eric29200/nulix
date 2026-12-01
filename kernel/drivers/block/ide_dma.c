@@ -6,7 +6,7 @@
 /*
  * Setup dma.
  */
-int ide_setup_dma(struct ide_hwif *hwif, uint32_t dma_base)
+int ide_setup_dma(struct ide_hwif *hwif, unsigned long dma_base)
 {
 	/* set dma base address */
 	hwif->dma_base = dma_base;
@@ -32,7 +32,7 @@ int ide_setup_dma(struct ide_hwif *hwif, uint32_t dma_base)
 static int ide_build_sglist(struct ide_hwif *hwif, struct request *req)
 {
 	struct scatterlist *sg = hwif->sg_table;
-	uint32_t last_data_end = ~0UL;
+	unsigned long last_data_end = ~0UL;
 	struct buffer_head *bh;
 	struct list_head *pos;
 	int nents = 0;
@@ -42,7 +42,7 @@ static int ide_build_sglist(struct ide_hwif *hwif, struct request *req)
 		bh = list_entry(pos, struct buffer_head, b_list_req);
 
 		/* merge with previous entry if possible */
-		if ((uint32_t) bh->b_data == last_data_end) {
+		if ((unsigned long) bh->b_data == last_data_end) {
 			sg[nents - 1].length += bh->b_size;
 			last_data_end += bh->b_size;
 			continue;
@@ -59,7 +59,7 @@ static int ide_build_sglist(struct ide_hwif *hwif, struct request *req)
 		nents++;
 
 		/* save last data address */
-		last_data_end = (uint32_t) bh->b_data + bh->b_size;
+		last_data_end = (unsigned long) bh->b_data + bh->b_size;
 	}
 
 	return nents;
@@ -70,7 +70,7 @@ static int ide_build_sglist(struct ide_hwif *hwif, struct request *req)
  */
 static int ide_build_dmatable(struct ide_hwif *hwif, struct request *req)
 {
-	uint32_t *table = hwif->dma_table, cur_addr, cur_len, bcount;
+	unsigned long *table = hwif->dma_table, cur_addr, cur_len, bcount;
 	struct scatterlist *sg;
 	int nents, count = 0;
 

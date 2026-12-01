@@ -368,7 +368,7 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 		return -EACCES;
 
 	/* compute mapping address */
-	addr = (uint32_t) shmaddr;
+	addr = (unsigned long) shmaddr;
 	if (addr) {
 		if (addr & (SHMLBA - 1)) {
 			if (shmflg & SHM_RND)
@@ -406,7 +406,7 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 		goto out;
 
 	/* set return address */
-	*addr_ret = (uint32_t) buf;
+	*addr_ret = (unsigned long) buf;
 out:
 	/* destroy memory segment ? */
 	if (shp->shm_nattch == 0 && shp->shm_perm.mode & SHM_DEST)
@@ -422,7 +422,7 @@ int sys_shmdt(char *shmaddr)
 {
 	struct vm_area *vma;
 
-	vma = find_vma(current->mm, (uint32_t) shmaddr);
+	vma = find_vma(current->mm, (unsigned long) shmaddr);
 	if (vma && vma->vm_ops == &shm_vm_ops)
 		do_munmap(vma->vm_start, vma->vm_end - vma->vm_start);
 

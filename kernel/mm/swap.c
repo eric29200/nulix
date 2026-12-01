@@ -681,7 +681,7 @@ drop_pte:
 /*
  * Try to swap out a page table.
  */
-static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, uint32_t end)
+static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, unsigned long end)
 {
 	unsigned long pmd_end;
 	pte_t *pte;
@@ -1020,7 +1020,7 @@ int sys_swapon(const char *path, int swap_flags)
 	memset(p->swap_map, 0, p->max * sizeof(short));
 	for (i = 0; i<swap_header->info.nr_badpages; i++) {
 		page = swap_header->info.badpages[i];
-		if (page <= 0 || (uint32_t) page >= swap_header->info.last_page)
+		if (page <= 0 || (unsigned long) page >= swap_header->info.last_page)
 			ret = -EINVAL;
 		else
 			p->swap_map[page] = SWAP_MAP_BAD;
@@ -1079,7 +1079,7 @@ out:
 /*
  * Try to unuse a swap page.
  */
-static void unuse_pte(struct vm_area *vma, pte_t *pte, uint32_t entry, struct page *page)
+static void unuse_pte(struct vm_area *vma, pte_t *pte, unsigned long entry, struct page *page)
 {
 	if (pte_none(*pte))
 		return;
@@ -1103,9 +1103,9 @@ static void unuse_pte(struct vm_area *vma, pte_t *pte, uint32_t entry, struct pa
 /*
  * Try to unuse a swap page.
  */
-static void unuse_pmd(struct vm_area *vma, pmd_t *pmd, uint32_t address, size_t size, uint32_t entry, struct page *page)
+static void unuse_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, size_t size, unsigned long entry, struct page *page)
 {
-	uint32_t end;
+	unsigned long end;
 	pte_t *pte;
 
 	if (pmd_none(*pmd))
@@ -1127,9 +1127,9 @@ static void unuse_pmd(struct vm_area *vma, pmd_t *pmd, uint32_t address, size_t 
 /*
  * Try to unuse a swap page.
  */
-static void unuse_pgd(struct vm_area *vma, pgd_t *pgd, uint32_t address, size_t size, uint32_t entry, struct page *page)
+static void unuse_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, size_t size, unsigned long entry, struct page *page)
 {
-	uint32_t end;
+	unsigned long end;
 	pmd_t *pmd;
 
 	pmd = pmd_offset(pgd);
@@ -1148,9 +1148,9 @@ static void unuse_pgd(struct vm_area *vma, pgd_t *pgd, uint32_t address, size_t 
 /*
  * Try to unuse a swap page.
  */
-static void unuse_vma(struct vm_area *vma, pgd_t *pgd, uint32_t entry, struct page *page)
+static void unuse_vma(struct vm_area *vma, pgd_t *pgd, unsigned long entry, struct page *page)
 {
-	uint32_t start = vma->vm_start, end = vma->vm_end;
+	unsigned long start = vma->vm_start, end = vma->vm_end;
 
 	while (start < end) {
 		unuse_pgd(vma, pgd, start, end - start, entry, page);
@@ -1162,7 +1162,7 @@ static void unuse_vma(struct vm_area *vma, pgd_t *pgd, uint32_t entry, struct pa
 /*
  * Try to unuse a swap page.
  */
-static void unuse_process(struct mm_struct *mm, uint32_t entry, struct page *page)
+static void unuse_process(struct mm_struct *mm, unsigned long entry, struct page *page)
 {
 	struct vm_area *vma;
 	pgd_t *pgd;
@@ -1182,9 +1182,9 @@ static void unuse_process(struct mm_struct *mm, uint32_t entry, struct page *pag
 static int try_to_unuse(struct swap_info *si)
 {
 	struct list_head *pos;
+	unsigned long entry;
 	struct page *page;
 	struct task *task;
-	uint32_t entry;
 	size_t i;
 
 	for (;;) {

@@ -8,9 +8,9 @@
 #include <stddef.h>
 
 /* page directory, page middle directory (= page table) and page table entry */
-typedef uint32_t pgd_t;
-typedef uint32_t pmd_t;
-typedef uint32_t pte_t;
+typedef unsigned long pgd_t;
+typedef unsigned long pmd_t;
+typedef unsigned long pte_t;
 
 #define PAGE_SHIFT			12
 #define PAGE_SIZE			(1 << PAGE_SHIFT)
