@@ -337,7 +337,7 @@ static int task_copy_files(struct task *task, struct task *parent, unsigned long
 			return -EINVAL;
 
 		task->files = parent->files;
-		task->fs->count++;
+		task->files->count++;
 		return 0;
 	}
 
