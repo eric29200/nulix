@@ -185,13 +185,15 @@ static const void *syscalls[] = {
  */
 static void syscall_handler(struct registers *regs)
 {
-	int ret, syscall_nr = regs->eax;
+	unsigned long syscall_nr = regs->eax;
+	int ret;
 
 	/* save system call number */
 	regs->orig_eax = syscall_nr;
 
 	/* system call not handled */
-	if (syscall_nr >= SYSCALLS_NUM || syscalls[syscall_nr] == NULL) {
+	if (syscall_nr >= sizeof(syscalls) / sizeof(syscalls[0]) || syscalls[syscall_nr] == NULL) {
+		regs->eax = -ENOSYS;
 		printk("Unknown system call : %d (process %d @ 0x%x)\n", syscall_nr, current->pid, regs->eip);
 		return;
 	}
