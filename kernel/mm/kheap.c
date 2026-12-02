@@ -92,6 +92,8 @@ void *kmalloc(size_t size)
 
 	/* compute real size */
 	real_size = size + sizeof(struct heap_block);
+	if (real_size < size)
+		return NULL;
 
 	/* find bucket */
 	for (i = 0; i < NR_BUCKETS; i++) {
