@@ -23,6 +23,7 @@ int ext2_readdir(struct file *filp, void *dirent, filldir_t filldir)
 		bh = ext2_bread(inode, block, 0);
 		if (!bh) {
 			filp->f_pos += sb->s_blocksize - offset;
+			offset = 0;
 			continue;
 		}
 

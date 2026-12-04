@@ -109,14 +109,11 @@ void mark_buffer_dirty(struct buffer_head *bh)
 
 			if (next->b_dev > bh->b_dev)
 				break;
-			if (next->b_block == bh->b_block && next->b_block > bh->b_block)
+			if (next->b_dev == bh->b_dev && next->b_block > bh->b_block)
 				break;
 		}
 
-		if (next)
-			list_add_tail(&bh->b_list, &next->b_list);
-		else
-			list_add(&bh->b_list, &dirty_list);
+		list_add_tail(&bh->b_list, pos);
 	}
 }
 

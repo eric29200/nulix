@@ -34,13 +34,13 @@ static int check_msdos_partition(struct gendisk *gd, dev_t dev)
 
 	/* check magic number */
 	if (*((uint16_t *) (bh->b_data + 0x1FE)) != 0xAA55)
-		goto out;
+		goto out_release;
 
 	/* get first partition */
 	partition = (struct msdos_partition *) (bh->b_data + 0x1BE);
 
 	/* check partitions */
-	for (i = 1, minor = minor(dev) + 1; i < 4; i++, minor++, partition++) {
+	for (i = 0, minor = minor(dev) + 1; i < 4; i++, minor++, partition++) {
 		/* empty partition */
 		if (!partition->nr_sects)
 			continue;
@@ -51,6 +51,8 @@ static int check_msdos_partition(struct gendisk *gd, dev_t dev)
 
 	brelse(bh);
 	return 0;
+out_release:
+	brelse(bh);
  out:
 	return -EINVAL;
 }

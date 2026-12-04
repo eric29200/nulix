@@ -555,7 +555,7 @@ int minix_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out;
 
 	/* directory must be empty */
-	ret = -EPERM;
+	ret = -ENOTEMPTY;
 	if (!minix_empty_dir(inode))
 		goto out;
 
@@ -633,6 +633,7 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 			((struct minix3_dir_entry *) new_de)->d_inode = old_inode->i_ino;
 		else
 			new_de->d_inode = old_inode->i_ino;
+		mark_buffer_dirty(new_bh);
 
 		/* update new inode */
 		new_inode->i_nlinks--;

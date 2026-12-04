@@ -48,7 +48,7 @@ struct inode *ext2_new_inode(struct inode *dir, mode_t mode)
 		/* get group descriptor */
 		gdp = ext2_get_group_desc(inode->i_sb, group_no, &gdp_bh);
 		if (!gdp) {
-			iput(inode);
+			clear_inode(inode);
 			return NULL;
 		}
 
@@ -59,7 +59,7 @@ struct inode *ext2_new_inode(struct inode *dir, mode_t mode)
 		/* get group inodes bitmap */
 		bitmap_bh = ext2_read_inode_bitmap(inode->i_sb, group_no);
 		if (!bitmap_bh) {
-			iput(inode);
+			clear_inode(inode);
 			return NULL;
 		}
 
@@ -73,14 +73,14 @@ struct inode *ext2_new_inode(struct inode *dir, mode_t mode)
 	}
 
 	/* release inode */
-	iput(inode);
+	clear_inode(inode);
 	return NULL;
 allocated:
 	/* set inode number */
 	inode->i_ino = group_no * sbi->s_inodes_per_group + i + 1;
 	if (inode->i_ino < sbi->s_first_ino || inode->i_ino > sbi->s_es->s_inodes_count) {
 		brelse(bitmap_bh);
-		iput(inode);
+		clear_inode(inode);
 		return NULL;
 	}
 

@@ -204,7 +204,7 @@ struct inode *get_empty_inode(struct super_block *sb)
 found:
 	/* set inode */
 	inode->i_sb = sb;
-	inode->i_dev = sb->s_dev;
+	inode->i_dev = sb ? sb->s_dev : 0;
 	inode->i_count = 1;
 	inode->i_mmap = NULL;
 	INIT_LIST_HEAD(&inode->i_pages);

@@ -28,7 +28,7 @@ static int dupfd(int oldfd, int newfd)
 		return -EMFILE;
 
 	/* install new file */
-	FD_CLR(oldfd, &current->files->close_on_exec);
+	FD_CLR(newfd, &current->files->close_on_exec);
 	current->files->filp[newfd] = current->files->filp[oldfd];
 	current->files->filp[newfd]->f_count++;
 
@@ -114,6 +114,7 @@ int sys_fcntl(int fd, int cmd, unsigned long arg)
 			break;
 		default:
 			printk("unknown fcntl command %d\n", cmd);
+			ret = -EINVAL;
 			break;
 	}
 

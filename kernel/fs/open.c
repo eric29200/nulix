@@ -25,7 +25,7 @@ static int do_open(int dirfd, const char *pathname, int flags, mode_t mode)
 	/* get an empty file */
 	filp = get_empty_filp();
 	if (!filp)
-		return -EINVAL;
+		return -ENFILE;
 
 	filp->f_flags = flag = flags;
 	filp->f_mode = (flag + 1) & O_ACCMODE;

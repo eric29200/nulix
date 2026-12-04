@@ -127,7 +127,7 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 	/* no readers */
 	if (!PIPE_READERS(inode)) {
 		send_sig(current, SIGPIPE, 0);
-		return -ESPIPE;
+		return -EPIPE;
 	}
 
 	while (count > 0) {

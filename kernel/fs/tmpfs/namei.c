@@ -414,7 +414,7 @@ int tmpfs_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out;
 
 	/* directory must be empty */
-	ret = -EPERM;
+	ret = -ENOTEMPTY;
 	if (!tmpfs_empty_dir(inode))
 		goto out;
 

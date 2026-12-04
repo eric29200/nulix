@@ -30,8 +30,10 @@ static struct buffer_head *ext2_find_entry(struct inode *dir, const char *name, 
 	for (block = 0, offset = 0, pos = 0; pos < dir->i_size; block++) {
 		/* read next block */
 		bh = ext2_bread(dir, block, 0);
-		if (!bh)
+		if (!bh) {
+			pos += dir->i_sb->s_blocksize;
 			continue;
+		}
 
 		/* read all entries in block */
 		while (offset < dir->i_size && offset < dir->i_sb->s_blocksize) {
@@ -231,7 +233,7 @@ static int ext2_empty_dir(struct inode *inode)
 	de = (struct ext2_dir_entry *) ((char *) de1 + de1->d_rec_len);
 	while (offset < inode->i_size) {
 		/* read next block */
-		if ((char *) de >= bh->b_data + inode->i_sb->s_blocksize) {
+		if (!bh || (char *) de >= bh->b_data + inode->i_sb->s_blocksize) {
 			/* release previous block */
 			brelse(bh);
 
@@ -437,7 +439,7 @@ int ext2_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out;
 
 	/* directory must be empty */
-	ret = -EPERM;
+	ret = -ENOTEMPTY;
 	if (!ext2_empty_dir(inode))
 		goto out;
 
@@ -675,6 +677,7 @@ int ext2_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode *
 
 		/* modify new directory entry inode */
 		new_de->d_inode = old_inode->i_ino;
+		mark_buffer_dirty(new_bh);
 
 		/* update new inode */
 		new_inode->i_nlinks--;
@@ -739,6 +742,8 @@ int ext2_mknod(struct inode *dir, struct dentry *dentry, mode_t mode, dev_t dev)
 
 	/* set inode */
 	inode->i_rdev = dev;
+	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))	
+		inode->u.ext2_i.i_data[0] = dev;
 
 	/* set inode operations */
 	if (S_ISREG(inode->i_mode))

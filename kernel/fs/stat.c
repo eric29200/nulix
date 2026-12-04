@@ -22,7 +22,7 @@ static int do_stat64(struct inode *inode, struct stat64 *statbuf)
 	statbuf->st_dev = inode->i_dev;
 	statbuf->st_rdev = inode->i_rdev;
 	statbuf->st_size = inode->i_size;
-	statbuf->st_blksize = inode->i_sb->s_blocksize;
+	statbuf->st_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
 	statbuf->st_blocks = inode->i_blocks;
 	statbuf->st_atime = inode->i_atime;
 	statbuf->st_mtime = inode->i_mtime;
@@ -174,7 +174,7 @@ int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, str
 
 	/* set stat buf */
 	statbuf->stx_mask |= STATX_BASIC_STATS;
-	statbuf->stx_blksize = inode->i_sb->s_blocksize;
+	statbuf->stx_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
 	statbuf->stx_nlink = inode->i_nlinks;
 	statbuf->stx_uid = inode->i_uid;
 	statbuf->stx_gid = inode->i_gid;

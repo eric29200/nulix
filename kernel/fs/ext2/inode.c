@@ -345,6 +345,7 @@ static int ext2_block_getblk(struct inode *inode, struct buffer_head *bh, int bl
 	for (tmp = block_block - 1; tmp >= 0; tmp--) {
 		if (((uint32_t *) bh->b_data)[tmp]) {
 			goal = ((uint32_t *) bh->b_data)[tmp];
+			break;
 		}
 	}
 

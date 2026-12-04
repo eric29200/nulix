@@ -485,6 +485,8 @@ int sys_getcwd(char *buf, size_t size)
 		if (len <= size) {
 			ret = len;
 			memcpy(buf, cwd, len);
+		} else {
+			ret = -ERANGE;
 		}
 	}
 
