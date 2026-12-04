@@ -50,11 +50,11 @@ int sys_get_thread_area(struct user_desc *u_info)
 	int idx = u_info->entry_number;
 
 	/* check entry number */
-	if (idx != 0)
+	if (idx != GDT_ENTRY_TLS)
 		return -EINVAL;
 
 	/* copy TLS */
-	fill_user_desc(u_info, 0, &current->thread.tls);
+	fill_user_desc(u_info, idx, &current->thread.tls);
 
 	return 0;
 }

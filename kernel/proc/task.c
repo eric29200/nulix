@@ -569,7 +569,6 @@ static struct task *create_task(struct task *parent, unsigned long clone_flags, 
 	task->start_time = jiffies;
 	task->vfork_sem = NULL;
 	INIT_LIST_HEAD(&task->list);
-	INIT_LIST_HEAD(&task->real_timer.list);
 	init_waitqueue_head(&task->wait_child_exit);
 
 	/* copy task name and TLS */

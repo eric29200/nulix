@@ -395,7 +395,7 @@ void tty_do_cook(struct tty *tty)
 			}
 
 			if (c == tty->termios.c_cc[VSUSP]) {
-				kill_pg(tty->pgrp, SIGSTOP, 1);
+				kill_pg(tty->pgrp, SIGTSTP, 1);
 				continue;
 			}
 		}
@@ -539,8 +539,8 @@ static void tty_flush_output(struct tty *tty)
 	wake_up(&tty->wait);
 
 	if (tty->link) {
-		tty->link->read_queue.head = tty->read_queue.tail = 0;
-		tty->link->cooked_queue.head = tty->cooked_queue.tail = 0;
+		tty->link->read_queue.head = tty->link->read_queue.tail = 0;
+		tty->link->cooked_queue.head = tty->link->cooked_queue.tail = 0;
 		tty->link->canon_data = tty->link->canon_head = 0;
 	}
 }

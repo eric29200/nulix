@@ -261,6 +261,8 @@ static int loop_set_fd(struct loop_device *lo, dev_t dev, unsigned long arg)
 		lo->lo_backing_file->f_dentry = filp->f_dentry;
 		lo->lo_backing_file->f_op = filp->f_op;
 		lo->lo_backing_file->f_private = filp->f_private;
+	} else {
+		goto out_fput;
 	}
 
 	/* read only ? */

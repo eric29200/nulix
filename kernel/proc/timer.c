@@ -106,7 +106,7 @@ static int do_getitimer(int which, struct itimerval *value)
 	}
 
 	/* get current timer */
-	if (current->real_timer.list.next) {
+	if (timer_pending(&current->real_timer)) {
 		val = current->real_timer.expires - jiffies;
 		if ((long ) val <= 0)
 			val = 1;
@@ -116,7 +116,7 @@ static int do_getitimer(int which, struct itimerval *value)
 	value->it_interval_sec = 0;
 	value->it_interval_usec = 0;
 	value->it_value_sec = val / HZ;
-	value->it_value_usec = (jiffies % HZ) * (1000000 / HZ);
+	value->it_value_usec = (val % HZ) * (1000000 / HZ);
 
 	return 0;
 }

@@ -185,7 +185,7 @@ int remap_pmd_range(pmd_t *pmd, unsigned long start, size_t size, unsigned long 
 		/* remap */
 		remap_pte_range(pte, start, end - start, phys_addr + start, pgprot);
 
-		start += (start + PMD_SIZE) & PMD_MASK;
+		start = (start + PMD_SIZE) & PMD_MASK;
 		pmd++;
 	} while (start < end);
 
@@ -328,7 +328,7 @@ static size_t zap_pmd_range(pgd_t *dir, unsigned long address, size_t size)
 	/* free page table */
 	do {
 		freed += zap_pte_range(pmd, address, end - address);
-		address += (address + PMD_SIZE) & PMD_MASK;
+		address = (address + PMD_SIZE) & PMD_MASK;
 		pmd++;
 	} while (address < end);
 

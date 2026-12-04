@@ -336,7 +336,7 @@ out:
 int sys_pread64(int fd, void *buf, size_t count, off_t offset)
 {
 	struct file *filp;
-	int ret = EBADF;
+	int ret = -EBADF;
 
 	/* get file */
 	filp = fget(fd);
@@ -359,7 +359,7 @@ out:
 int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 {
 	struct file *filp;
-	int ret = EBADF;
+	int ret = -EBADF;
 
 	/* get file */
 	filp = fget(fd);

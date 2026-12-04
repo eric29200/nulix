@@ -472,9 +472,12 @@ int do_signal(struct registers *regs)
 				case SIGCONT:
 				case SIGCHLD:
 				case SIGWINCH:
+				case SIGURG:
 					continue;
 				case SIGSTOP:
 				case SIGTSTP:
+				case SIGTTIN:
+				case SIGTTOU:
 					current->state = TASK_STOPPED;
 					current->exit_code = sig;
 					notify_parent(current, SIGCHLD);
@@ -571,7 +574,8 @@ int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *
 		*oldact = current->sig->action[signum - 1];
 
 	/* set new action */
-	current->sig->action[signum - 1] = *act;
+	if (act)
+		current->sig->action[signum - 1] = *act;
 
 	return 0;
 }

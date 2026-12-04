@@ -393,7 +393,7 @@ static unsigned long move_vma(struct vm_area *vma, unsigned long old_address, si
 	/* unmap old region */
 	do_munmap(old_address, old_size);
 
-	return vma_new->vm_start;
+	return new_address;
 }
 
 /*
@@ -480,16 +480,16 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 	vma->vm_file = NULL;
 	vma->vm_ops = NULL;
 	vma->vm_mm = current->mm;
+	
+	/* shared mapping */
+	if (filp && (flags & MAP_SHARED))
+		vma->vm_flags |= VM_SHARED;
 
 	/* unmap existing pages */
 	do_munmap(addr, len);
 
 	/* map file */
 	if (filp) {
-		/* shared mapping */
-		if (flags & MAP_SHARED)
-			vma->vm_flags |= VM_SHARED;
-
 		/* check inode */
 		ret = -EINVAL;
 		if (!filp->f_dentry || !filp->f_dentry->d_inode)
@@ -790,6 +790,10 @@ static int mprotect_fixup_start(struct vm_area *vma, unsigned long end, uint16_t
 	vma->vm_start = end;
 	vma->vm_offset += vma->vm_start - vma_new->vm_start;
 
+	/* open new memory region */
+	if (vma_new->vm_ops && vma_new->vm_ops->open)
+		vma_new->vm_ops->open(vma_new);
+
 	/* insert new memory region */
 	insert_vma(vma_new);
 
@@ -819,6 +823,10 @@ static int mprotect_fixup_end(struct vm_area *vma, unsigned long start, uint16_t
 	vma->vm_end = start;
 	vma_new->vm_start = start;
 	vma_new->vm_offset += vma_new->vm_start - vma->vm_start;
+
+	/* open new memory region */
+	if (vma_new->vm_ops && vma_new->vm_ops->open)
+		vma_new->vm_ops->open(vma_new);
 
 	/* insert new memory region */
 	insert_vma(vma_new);
