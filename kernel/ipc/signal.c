@@ -335,7 +335,7 @@ static int collect_signal(int sig, struct sigpending *list, siginfo_t *info)
 	if (first) {
 still_pending:
 		list_del(&first->list);
-		memcpy(info, &q->info, sizeof(siginfo_t));
+		memcpy(info, &first->info, sizeof(siginfo_t));
 		kfree(first);
 		nr_queued_signals--;
 		return 1;
@@ -383,8 +383,8 @@ void notify_parent(struct task *task, int sig)
 	info.__si_fields.__si_common.__first.__piduid.si_pid = task->pid;
 
 	/* send signal */
-	send_sig_info(current->parent, sig, &info);
-	wake_up(&current->parent->wait_child_exit);
+	send_sig_info(task->parent, sig, &info);
+	wake_up(&task->parent->wait_child_exit);
 }
 
 /*

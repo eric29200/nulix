@@ -319,7 +319,7 @@ retry:
 		return -EIDRM;
 
 	/* check permissions */
-	if (ipcperms(&msq->q_perm, S_IWUGO))
+	if (ipcperms(&msq->q_perm, S_IRUGO))
 		return -EACCES;
 
 	/* try to find a message */

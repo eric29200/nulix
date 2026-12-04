@@ -125,7 +125,7 @@ int vprintf(const char *fmt, va_list ap)
 	i += sprintf(__buf + i, "[%5llu.%06llu] ", xtimes.tv_sec, xtimes.tv_nsec / 1000);
 
 	/* print message in tmp buf */
-	i += vsnprintf(__buf + i, sizeof(__buf), fmt, ap);
+	i += vsnprintf(__buf + i, sizeof(__buf) - i - 1, fmt, ap);
 	buf_end = __buf + i;
 
 	/* write message to syslog */

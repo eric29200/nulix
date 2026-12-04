@@ -548,7 +548,7 @@ int sys_shmctl(int shmid, int cmd, struct shmid_ds *buf)
 			return shmctl_rmid(shmid);
 		default:
 			printk("sys_shmctl: unknown command %d\n", cmd);
-			return -ENOSYS;
+			return -EINVAL;
 	}
 }
 

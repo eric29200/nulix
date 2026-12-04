@@ -207,7 +207,7 @@ static unsigned long elf_load_interpreter(struct elf_header *elf_header, struct 
 			elf_prot |= PROT_READ;
 		if (ph->p_flags & FLAG_WRITE)
 			elf_prot |= PROT_WRITE;
-		if (ph->p_flags & FLAG_READ)
+		if (ph->p_flags & FLAG_EXEC)
 			elf_prot |= PROT_EXEC;
 
 		/* set mmap type */
@@ -261,7 +261,7 @@ out:
  */
 static int elf_load_binary(struct binprm *bprm)
 {
-	unsigned long elf_entry, elf_bss = 0, elf_brk = 0, start_code = 0, end_code = 0, end_data = 0;
+	unsigned long elf_entry, elf_bss = 0, elf_brk = 0, start_code = ~0UL, end_code = 0, end_data = 0;
 	unsigned long i, k, sp, load_addr = 0, load_bias = 0, interp_load_addr = 0, map_addr;
 	struct elf_header elf_header, interp_elf_header = { 0 };
 	int fd, ret, elf_type, elf_prot, load_addr_set = 0;
@@ -308,6 +308,11 @@ static int elf_load_binary(struct binprm *bprm)
 		if (ph->p_type != PT_INTERP)
 			continue;
 
+		/* only one intepreter */
+		ret = -ENOEXEC;
+		if (elf_interpreter || ph->p_filesz < 2 || ph->p_filesz > PATH_MAX)
+			goto out;
+
 		/* allocate interpreter path */
 		elf_interpreter = (char *) kmalloc(ph->p_filesz);
 		if (!elf_interpreter) {
@@ -319,6 +324,12 @@ static int elf_load_binary(struct binprm *bprm)
 		ret = read_exec(bprm->dentry, ph->p_offset, elf_interpreter, ph->p_filesz);
 		if (ret < 0)
 			goto out;
+
+		/* check interpreter path */
+		if ((size_t) ret != ph->p_filesz || elf_interpreter[ph->p_filesz - 1]) {
+			ret = -ENOEXEC;
+			goto out;
+		}
 
 		/* resolve interpreter path */
 		interp_dentry = open_namei(AT_FDCWD, elf_interpreter, 1, 0);
@@ -368,7 +379,7 @@ static int elf_load_binary(struct binprm *bprm)
 			elf_prot |= PROT_READ;
 		if (ph->p_flags & FLAG_WRITE)
 			elf_prot |= PROT_WRITE;
-		if (ph->p_flags & FLAG_READ)
+		if (ph->p_flags & FLAG_EXEC)
 			elf_prot |= PROT_EXEC;
 
 		/* set mmap type */
@@ -416,6 +427,10 @@ static int elf_load_binary(struct binprm *bprm)
 			elf_brk = k;
 	}
 
+	/* no loadable segment */
+	if (start_code == ~0UL)
+		start_code = 0;
+
 	/* apply load bias */
 	elf_entry += load_bias;
 	elf_bss += load_bias;
@@ -427,8 +442,10 @@ static int elf_load_binary(struct binprm *bprm)
 	/* load ELF interpreter */
 	if (elf_interpreter) {
 		elf_entry = elf_load_interpreter(&interp_elf_header, interp_dentry, &interp_load_addr);
-		if (elf_entry == ~0UL)
+		if (elf_entry == ~0UL) {
+			ret = -ENOEXEC;
 			goto out;
+		}
 	}
 
 	/* setup BSS and BRK sections */
@@ -464,8 +481,11 @@ out:
 		dput(interp_dentry);
 	kfree(elf_interpreter);
 	kfree(first_ph);
-	if (bprm->buf_args)
+	if (bprm->buf_args) {
 		kfree(bprm->buf_args);
+		bprm->buf_args = NULL;
+	}
+
 	return ret;
 }
 

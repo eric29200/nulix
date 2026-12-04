@@ -465,9 +465,6 @@ static int do_wp_page(struct vm_area *vma, unsigned long address, pte_t *pte)
 	/* free old page */
 	__free_page(old_page);
 
-	/* update memory size */
-	vma->vm_mm->rss++;
-
 	return 1;
 }
 

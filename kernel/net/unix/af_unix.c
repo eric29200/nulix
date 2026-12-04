@@ -128,6 +128,9 @@ static unix_socket_t *unix_find_socket_by_name(struct sockaddr_un *sunaddr, size
 	list_for_each(pos, &unix_sockets) {
 		sk = list_entry(pos, unix_socket_t, list);
 
+		if (!sk->protinfo.af_unix.addr)
+			continue;
+
 		if (sk->protinfo.af_unix.addr->len == addrlen && memcmp(&sk->protinfo.af_unix.addr->name, sunaddr, addrlen) == 0 && sk->type == type) {
 			unix_lock(sk);
 			return sk;
@@ -148,7 +151,7 @@ static unix_socket_t *unix_find_other(struct sockaddr_un *sunaddr, size_t addrle
 	/* abstract socket */
 	if (!sunaddr->sun_path[0]) {
 		res = unix_find_socket_by_name(sunaddr, addrlen, type);
-		if (!res) {
+		if (res) {
 			dentry = res->protinfo.af_unix.dentry;
 			if (dentry)
 				update_atime(dentry->d_inode);

@@ -167,7 +167,7 @@ static int mask_and_ack_8259A(uint32_t irq)
  */
 void disable_8259A_irq(uint32_t irq)
 {
-	uint32_t mask = 1 << irq;
+	uint32_t mask = 1 << (irq & 7);
 
 	if (irq & 8)
 		outb(0xA1, inb(0xA1) | mask);

@@ -202,6 +202,10 @@ int sys_reboot(int magic1, int magic2, int cmd, void *arg)
 	/* unused argument */
 	UNUSED(arg);
 
+	/* only root can reboot */
+	if (!suser())
+		return -EPERM;
+
 	/* check magic */
 	if ((uint32_t) magic1 != LINUX_REBOOT_MAGIC1 || (
 		magic2 != LINUX_REBOOT_MAGIC2
@@ -278,8 +282,12 @@ int sys_uname(struct utsname *buf)
  */
 int sys_sethostname(const char *name, size_t len)
 {
+	/* only root can change host name */
+	if (!suser())
+		return -EPERM;
+
 	/* check length */
-	if (len + 1 > UTSNAME_LEN)
+	if (len >= UTSNAME_LEN)
 		return -EINVAL;
 
 	/* set hostname */

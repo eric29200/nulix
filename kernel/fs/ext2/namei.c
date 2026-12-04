@@ -742,7 +742,7 @@ int ext2_mknod(struct inode *dir, struct dentry *dentry, mode_t mode, dev_t dev)
 
 	/* set inode */
 	inode->i_rdev = dev;
-	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))	
+	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))
 		inode->u.ext2_i.i_data[0] = dev;
 
 	/* set inode operations */

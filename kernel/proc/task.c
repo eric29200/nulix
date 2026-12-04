@@ -204,7 +204,7 @@ struct mm_struct *task_dup_mm(struct mm_struct *mm)
 	mm_new->end_data = mm->end_data;
 	mm_new->start_brk = mm->start_brk;
 	mm_new->end_brk = mm->end_brk;
-	mm_new->arg_start = mm->arg_end;
+	mm_new->arg_start = mm->arg_start;
 	mm_new->arg_end = mm->arg_end;
 	mm_new->env_start = mm->env_start;
 	mm_new->env_end = mm->env_end;
@@ -770,7 +770,7 @@ int task_in_group(struct task *task, gid_t gid)
 		return 1;
 
 	for (i = 0; i < task->ngroups; i++)
-		if (current->groups[i] == gid)
+		if (task->groups[i] == gid)
 			return 1;
 
 	return 0;

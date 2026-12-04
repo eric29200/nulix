@@ -286,7 +286,7 @@ repeat:
 				if (n != -1 && len >= n - (str - buf)) {
 					len = n - 1 - (str - buf);
 					if (len <= 0)
-						break;
+						continue;
 					if (len < field_width)
 						field_width = len;
 				}

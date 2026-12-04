@@ -580,7 +580,7 @@ int sys_setresgid(gid_t rgid, gid_t egid, gid_t sgid)
 	if (egid != (gid_t) -1)
 		current->egid = egid;
 
-	current->fsgid = current->fsgid;
+	current->fsgid = current->egid;
 	if (sgid != (gid_t) -1)
 		current->sgid = sgid;
 
@@ -652,7 +652,7 @@ int sys_setgroups(size_t size, const gid_t *list)
 		return -EPERM;
 
 	/* check number of groups */
-	if (size >= NGROUPS)
+	if (size > NGROUPS)
 		return -EPERM;
 
 	/* set groups */

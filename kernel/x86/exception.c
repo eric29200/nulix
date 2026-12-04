@@ -27,7 +27,8 @@ static const char *exception_messages[] = {
 	"Unknown Interrupt Exception",
 	"Coprocessor Fault Exception",
 	"Alignment Check Exception (486+)",
-	"Machine Check Exception (Pentium/586+)"
+	"Machine Check Exception (Pentium/586+)",
+	"SIMD Floating-Point Exception"
 };
 
 /* exception handlers */

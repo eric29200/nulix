@@ -423,8 +423,10 @@ int sys_execve(const char *path, char *const argv[], char *const envp[])
 
 	/* allocate buffer */
 	bprm.buf_args = bprm.p = (char *) kmalloc(bprm.argv_len + bprm.envp_len);
-	if (!bprm.buf_args)
-		return -ENOMEM;
+	if (!bprm.buf_args) {
+		ret = -ENOMEM;
+		goto out;
+	}
 
 	/* copy argv/envp to binary program structure */
 	copy_strings(&bprm, bprm.argc, (char **) argv);

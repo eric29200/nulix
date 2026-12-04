@@ -211,8 +211,12 @@ int ipcperms(struct kern_ipc_perm *ipcp, short flag)
  */
 struct kern_ipc_perm *ipc_get(struct ipc_ids *ids, int id)
 {
-	int lid = id % SEQ_MULTIPLIER;
+	int lid;
 
+	if (id < 0)
+		return NULL;
+
+	lid = id % SEQ_MULTIPLIER;
 	if (lid >= ids->size)
 		return NULL;
 
