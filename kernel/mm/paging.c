@@ -655,10 +655,11 @@ int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma)
 
 		/* for each page table */
 		do {
+			/* no page table : go to next */
 			if (pmd_none(*pmd_src)) {
 				address = (address + PMD_SIZE) & PMD_MASK;
 				if (address >= end)
-					goto out;
+					goto next_pmd;
 			}
 
 			/* allocate a new pmd */
@@ -716,6 +717,7 @@ next_pte:
 				pte_dst++;
 			} while ((unsigned long) pte_src & PTE_TABLE_MASK);
 
+next_pmd:
 			pmd_src++;
 			pmd_dst++;
 		} while ((unsigned long) pmd_src & PMD_TABLE_MASK);
