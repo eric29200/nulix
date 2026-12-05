@@ -54,6 +54,9 @@ static int sem_newary(key_t key, int nsems, int semflg)
 	if (!sma)
 		return -ENOMEM;
 
+	/* clear semaphores array */
+	memset(sma, 0, size);
+
 	/* register semaphores array */
 	id = ipc_addid(&sem_ids, &sma->sem_perm, SEMMNI);
 	if (id == -1) {
@@ -61,8 +64,7 @@ static int sem_newary(key_t key, int nsems, int semflg)
 		return -ENOSPC;
 	}
 
-	/* set semaphires array */
-	memset(sma, 0, size);
+	/* set semaphores array */
 	sma->sem_perm.mode = (semflg & S_IRWXUGO);
 	sma->sem_perm.key = key;
 	sma->sem_base = (struct sem *) &sma[1];
@@ -90,7 +92,7 @@ static void sem_freeary(int id)
 
 	/* clear undos */
 	for (un = sma->undo; un; un = un->id_next)
-		un->semadj = 0;
+		un->semid = -1;
 
 	/* wake up processes */
 	wake_up(&sma->sem_wait);
@@ -450,7 +452,7 @@ static int semctl_main(int semid, int cmd, union semun arg)
 
 			/* reset undos */
 			for (un = sma->undo; un; un = un->id_next)
-				un->semadj = 0;
+				memset(un->semadj, 0, sizeof(short) * sma->sem_nsems);
 
 			/* wake up processes */
 			wake_up(&sma->sem_wait);

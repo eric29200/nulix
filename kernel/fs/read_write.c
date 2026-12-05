@@ -40,6 +40,10 @@ static off_t generic_file_llseek(struct file *filp, off_t offset, int whence)
 			return -EINVAL;
 	}
 
+	/* check new offset */
+	if (new_offset < 0)
+		return -EINVAL;
+
 	/* change offset */
 	filp->f_pos = new_offset;
 	return filp->f_pos;
@@ -50,9 +54,15 @@ static off_t generic_file_llseek(struct file *filp, off_t offset, int whence)
  */
 static off_t do_llseek(struct file *filp, off_t offset, int whence)
 {
+	struct inode *inode = filp->f_dentry ? filp->f_dentry->d_inode : NULL;
+
 	/* specific llseek */
 	if (filp->f_op && filp->f_op->llseek)
 		return filp->f_op->llseek(filp, offset, whence);
+
+	/* pipes, fifos and sockets are not seekable */
+	if (inode && (S_ISFIFO(inode->i_mode) || S_ISSOCK(inode->i_mode)))
+		return -ESPIPE;
 
 	return generic_file_llseek(filp, offset, whence);
 }
@@ -85,7 +95,7 @@ off_t sys_lseek(int fd, off_t offset, int whence)
 int sys_llseek(int fd, uint32_t offset_high, uint32_t offset_low, off_t *result, int whence)
 {
 	struct file *filp;
-	off_t offset;
+	off_t offset, ret;
 
 	/* get file */
 	filp = fget(fd);
@@ -96,11 +106,16 @@ int sys_llseek(int fd, uint32_t offset_high, uint32_t offset_low, off_t *result,
 	offset = ((off_t) offset_high << 32) | offset_low;
 
 	/* seek */
-	*result = do_llseek(filp, offset, whence);
+	ret = do_llseek(filp, offset, whence);
 
 	/* release file */
 	fput(filp);
 
+	/* error : don't write result */
+	if (ret < 0)
+		return ret;
+
+	*result = ret;
 	return 0;
 }
 

@@ -349,6 +349,7 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 	struct shmid_kernel *shp;
 	struct file *filp;
 	size_t size;
+	int ret;
 
 	/* check shared memory id */
 	if (shmid < 0)
@@ -364,7 +365,7 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 		return -EIDRM;
 
 	/* check permissions */
-	if (ipcperms(&shp->shm_perm, S_IWUGO))
+	if (ipcperms(&shp->shm_perm, (shmflg & SHM_RDONLY) ? S_IRUGO : (S_IRUGO | S_IWUGO)))
 		return -EACCES;
 
 	/* compute mapping address */
@@ -402,17 +403,20 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 
 	/* do mmap */
 	buf = do_mmap(shp->shm_file, addr, size, prot, flags, 0);
-	if (!buf)
+	if (IS_ERR((void *) buf)) {
+		ret = PTR_ERR((void *) buf);
 		goto out;
+	}
 
 	/* set return address */
 	*addr_ret = (unsigned long) buf;
+	ret = 0;
 out:
 	/* destroy memory segment ? */
 	if (shp->shm_nattch == 0 && shp->shm_perm.mode & SHM_DEST)
 		shm_destroy(shp);
 
-	return 0;
+	return ret;
 }
 
 /*
@@ -420,13 +424,14 @@ out:
  */
 int sys_shmdt(char *shmaddr)
 {
+	unsigned long addr = (unsigned long) shmaddr;
 	struct vm_area *vma;
 
-	vma = find_vma(current->mm, (unsigned long) shmaddr);
-	if (vma && vma->vm_ops == &shm_vm_ops)
-		do_munmap(vma->vm_start, vma->vm_end - vma->vm_start);
+	vma = find_vma(current->mm, addr);
+	if (!vma || vma->vm_start != addr || vma->vm_ops != &shm_vm_ops)
+		return -EINVAL;
 
-	return 0;
+	return do_munmap(vma->vm_start, vma->vm_end - vma->vm_start);
 }
 
 /*

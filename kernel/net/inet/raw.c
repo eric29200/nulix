@@ -52,8 +52,8 @@ static int raw_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 {
 	struct sockaddr_in *addr_in = (struct sockaddr_in *) msg->msg_name;
 	struct sk_buff *skb;
+	void *buf, *end;
 	size_t copied;
-	void *buf;
 	int err;
 
 	/* receive a packet */
@@ -63,7 +63,10 @@ static int raw_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 
 	/* get message */
 	buf = (void *) skb->nh.raw + sk->msg_position;
-	copied = (void *) skb->end - buf;
+	end = (void *) skb->nh.raw + ntohs(skb->nh.ip_header->length);
+	if (end < buf || end > (void *) skb->end)
+		end = skb->end;
+	copied = end - buf;
 	if (size < copied) {
 		copied = size;
 		msg->msg_flags |= MSG_TRUNC;
@@ -80,7 +83,8 @@ static int raw_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 	}
 
 	/* free message */
-	skb_free(skb);
+	if (!(msg->msg_flags & MSG_PEEK))
+		skb_free(skb);
 
 	return copied;
 }

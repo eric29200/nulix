@@ -352,7 +352,7 @@ int sys_getpriority(int which, int who)
 	struct task *task;
 
 	/* check process selection */
-	if (which < PRIO_PROCESS || which > PRIO_PROCESS)
+	if (which < PRIO_PROCESS || which > PRIO_USER)
 		return -EINVAL;
 
 	/* for each task */
@@ -386,7 +386,7 @@ int sys_setpriority(int which, int who, int niceval)
 	int priority;
 
 	/* check process selection */
-	if (which < PRIO_PROCESS || which > PRIO_PROCESS)
+	if (which < PRIO_PROCESS || which > PRIO_USER)
 		return -EINVAL;
 
 	/* normalize : avoid signed division */

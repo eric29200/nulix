@@ -385,7 +385,8 @@ static int unix_dgram_recvmsg(struct socket *sock, struct msghdr *msg, size_t si
 	scm->creds = *UNIXCREDS(skb);
 
 	/* free packet */
-	skb_free(skb);
+	if (!(msg->msg_flags & MSG_PEEK))
+		skb_free(skb);
 
 	return size;
 }
@@ -491,6 +492,7 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t s
 			skb_free(skb);
 		} else {
 			skb_queue_head(&sk->receive_queue, skb);
+			break;
 		}
 	} while (size);
 
@@ -817,6 +819,8 @@ static int unix_listen(struct socket *sock, int backlog)
 		return -EINVAL;
 	if ((unsigned) backlog > SOMAXCONN)
 		backlog = SOMAXCONN;
+	if (backlog == 0)
+		backlog = 1;
 
 	/* set socket */
 	sk->max_ack_backlog = backlog;
@@ -966,7 +970,7 @@ restart:
 	/* find listening sock */
 	other = unix_find_other(sunaddr, alen, sk->type, &ret);
 	if (!other)
-		return -ECONNREFUSED;
+		return ret;
 
 	/* wait for connection release */
 	while (other->ack_backlog >= other->max_ack_backlog) {

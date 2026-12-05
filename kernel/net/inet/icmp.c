@@ -157,7 +157,8 @@ static int icmp_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 	}
 
 	/* free message */
-	skb_free(skb);
+	if (!(msg->msg_flags & MSG_PEEK))
+		skb_free(skb);
 
 	return copied;
 }

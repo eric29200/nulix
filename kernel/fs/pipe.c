@@ -477,6 +477,15 @@ static int do_pipe(int pipefd[2], int flags)
 	if (!dentry)
 		goto err_release_inode;
 
+	/* close on exec flag */
+	if (flags & O_CLOEXEC) {
+		FD_SET(fd1, &current->files->close_on_exec);
+		FD_SET(fd2, &current->files->close_on_exec);
+	} else {
+		FD_CLR(fd1, &current->files->close_on_exec);
+		FD_CLR(fd2, &current->files->close_on_exec);
+	}
+
 	/* set 1st file descriptor as read channel */
 	f1->f_dentry = dentry;
 	f1->f_pos = 0;
@@ -487,7 +496,7 @@ static int do_pipe(int pipefd[2], int flags)
 
 	/* set 2nd file descriptor as write channel */
 	f2->f_dentry = dentry;
-	f1->f_pos = 0;
+	f2->f_pos = 0;
 	f2->f_flags |= O_WRONLY | flags;
 	f2->f_mode = 2;
 	f2->f_op = &write_pipe_fops;

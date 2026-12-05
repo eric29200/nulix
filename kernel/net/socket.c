@@ -435,11 +435,17 @@ int sys_socket(int domain, int type, int protocol)
 	fd = get_fd(sock);
 	if (fd < 0) {
 		sock_release(sock);
-		return -EINVAL;
+		return fd;
 	}
 
 	/* set socket file */
 	sock->file = current->files->filp[fd];
+
+	/* socket flags */
+	if (type & SOCK_NONBLOCK)
+		sock->file->f_flags |= O_NONBLOCK;
+	if (type & SOCK_CLOEXEC)
+		FD_SET(fd, &current->files->close_on_exec);
 
 	return fd;
 }

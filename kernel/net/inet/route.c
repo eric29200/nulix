@@ -1,6 +1,7 @@
 #include <net/inet/route.h>
 #include <net/inet/in.h>
 #include <net/inet/net.h>
+#include <proc/sched.h>
 #include <mm/mm.h>
 #include <net/if.h>
 #include <stdio.h>
@@ -175,6 +176,8 @@ int ip_rt_ioctl(int cmd, void *arg)
 {
 	switch (cmd) {
 		case SIOCADDRT:
+			if (!suser())
+				return -EPERM;
 			return ip_rt_new((struct rtentry *) arg);
 		default:
 			return -EINVAL;

@@ -56,7 +56,10 @@ static int do_open(int dirfd, const char *pathname, int flags, mode_t mode)
 	}
 
 	/* set file */
-	FD_CLR(fd, &current->files->close_on_exec);
+	if (flags & O_CLOEXEC)
+		FD_SET(fd, &current->files->close_on_exec);
+	else
+		FD_CLR(fd, &current->files->close_on_exec);
 	filp->f_dentry = dentry;
 	filp->f_pos = 0;
 	filp->f_op = inode->i_op->fops;

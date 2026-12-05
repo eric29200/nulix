@@ -1057,8 +1057,8 @@ int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, of
 	struct file *filp = NULL;
 	int ret;
 
-	/* get file */
-	if (fd >= 0) {
+	/* get file (fd is ignored for anonymous mappings) */
+	if (!(flags & MAP_ANONYMOUS)) {
 		filp = fget(fd);
 		if (!filp)
 			return -EBADF;

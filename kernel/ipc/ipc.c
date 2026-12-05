@@ -136,7 +136,7 @@ struct kern_ipc_perm *ipc_rmid(struct ipc_ids *ids, int id)
 			lid--;
 			if (lid == -1)
 				break;
-		} while (ids->entries[lid].p);
+		} while (ids->entries[lid].p == NULL);
 
 		ids->max_id = lid;
 	}

@@ -91,7 +91,7 @@ static uint16_t get_port(struct sock *sk, uint16_t goal)
 
 		/* free port */
 		if (free)
-			return base_port;
+			return free;
 
 		/* no free port */
 		if (base_port == start)
@@ -427,7 +427,7 @@ static int inet_stream_connect(struct socket *sock, const struct sockaddr *addr,
 	int ret;
 
 	/* already connected ? */
-	if (sock->state != SS_UNCONNECTED && sock->state == SS_CONNECTING)
+	if (sock->state != SS_UNCONNECTED && sock->state != SS_CONNECTING)
 		return sock->state == SS_CONNECTED ? -EISCONN : -EINVAL;
 
 	/* if socket is already connecting, wait for connection. otherwise initiate connect. */
@@ -576,6 +576,8 @@ static int devinet_ioctl(int cmd, unsigned long arg)
 			break;
 		case SIOCSIFADDR:
 		case SIOCSIFNETMASK:
+			if (!suser())
+				return -EPERM;
 			if (addr_in->sin_family != AF_INET)
 				return -EINVAL;
 			break;

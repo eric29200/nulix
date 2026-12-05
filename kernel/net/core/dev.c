@@ -123,6 +123,8 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 			ifr->ifr_ifru.ifru_ivalue = dev->tx_queue_len;
 			break;
 		case SIOCSIFFLAGS:
+			if (!suser())
+				return -EPERM;
 			dev->flags = ifr->ifr_ifru.ifru_flags;
 			break;
 		default:

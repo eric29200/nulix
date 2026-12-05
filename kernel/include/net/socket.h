@@ -89,6 +89,8 @@
 #define SYS_RECVMSG		17
 
 #define SOCK_TYPE_MASK		0x0F
+#define SOCK_NONBLOCK		04000
+#define SOCK_CLOEXEC		02000000
 
 #define SOMAXCONN		128
 
