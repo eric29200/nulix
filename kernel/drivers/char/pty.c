@@ -27,6 +27,9 @@ static int pts_open(struct tty *tty)
 
 	clear_bit(&tty->link->flags, TTY_OTHER_CLOSED);
 
+	/* one more slave opener */
+	((struct pty *) tty->driver_data)->p_count++;
+
 	return 0;
 }
 
@@ -72,6 +75,8 @@ static void pty_close(struct tty *tty)
 		if (tty->count > 1)
 			printk("master pty_close : count = %d\n", tty->count);
 	} else {
+		pty->p_count--;
+
 		if (tty->count > 2)
 			return;
 	}

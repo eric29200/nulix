@@ -171,6 +171,10 @@ static int goodness(struct task *task, struct task *prev)
 {
 	int weight = task->counter;
 
+	/* time slice exhausted : wait for counters recalculation */
+	if (!weight)
+		return 0;
+
 	/* give a slight advantage to the current process */
 	if (task == prev)
 		weight++;
@@ -227,6 +231,7 @@ void schedule()
 	prev = current;
 	current->need_resched = 0;
 
+repeat:
 	/* choose next task */
 	next = kinit_task;
 	next_counter = -1000;
@@ -251,6 +256,8 @@ void schedule()
 			task = list_entry(pos, struct task, list);
 			task->counter = (task->counter >> 1) + task->priority;
 		}
+
+		goto repeat;
 	}
 
 	/* switch tasks */

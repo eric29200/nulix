@@ -140,10 +140,11 @@ int sys_pause()
  */
 int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rlimit64 *old_limit)
 {
+	uint32_t cur = 0, max = 0;
 	struct task *task;
 
 	/* check resource */
-	if (resource >= RLIM_NLIMITS)
+	if (resource < 0 || resource >= RLIM_NLIMITS)
 		return -EINVAL;
 
 	/* get task */
@@ -156,6 +157,24 @@ int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rl
 	if (!task)
 		return -ESRCH;
 
+	/* only root can access limits of another user's process */
+	if (task != current
+		&& !suser()
+		&& (task->uid != current->uid || task->euid != current->uid || task->suid != current->uid))
+		return -EPERM;
+
+	/* check new limit (64 bits values are clamped to 32 bits) */
+	if (new_limit) {
+		cur = new_limit->rlim_cur > 0xFFFFFFFFULL ? 0xFFFFFFFF : new_limit->rlim_cur;
+		max = new_limit->rlim_max > 0xFFFFFFFFULL ? 0xFFFFFFFF : new_limit->rlim_max;
+		if (cur > max)
+			return -EINVAL;
+
+		/* only root can raise hard limit */
+		if (max > task->rlim[resource].rlim_max && !suser())
+			return -EPERM;
+	}
+
 	/* get old limit */
 	if (old_limit) {
 		memset(old_limit, 0, sizeof(struct rlimit64));
@@ -165,8 +184,8 @@ int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rl
 
 	/* write new limit */
 	if (new_limit) {
-		task->rlim[resource].rlim_cur = new_limit->rlim_cur;
-		task->rlim[resource].rlim_max = new_limit->rlim_max;
+		task->rlim[resource].rlim_cur = cur;
+		task->rlim[resource].rlim_max = max;
 	}
 
 	return 0;

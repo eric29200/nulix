@@ -480,7 +480,7 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 	vma->vm_file = NULL;
 	vma->vm_ops = NULL;
 	vma->vm_mm = current->mm;
-	
+
 	/* shared mapping */
 	if (filp && (flags & MAP_SHARED))
 		vma->vm_flags |= VM_SHARED;
