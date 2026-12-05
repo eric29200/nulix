@@ -226,28 +226,67 @@ int sys_fchmodat(int dirfd, const char *pathname, mode_t mode, unsigned int flag
 }
 
 /*
- * Chown system call.
+ * Change owner of an inode.
  */
-static int do_chown(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags)
+static int chown_common(struct dentry *dentry, uid_t owner, gid_t group)
 {
-	struct dentry *dentry;
-	struct inode *inode;
+	struct inode *inode = dentry->d_inode;
 
-	/* resolve path */
-	dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
-	if (IS_ERR(dentry))
-		return PTR_ERR(dentry);
+	/* check inode */
+	if (!inode)
+		return -ENOENT;
 
-	/* get inode */
-	inode = dentry->d_inode;
+	/* read only file system */
+	if (IS_RDONLY(inode))
+		return -EROFS;
+
+	/* -1 = don't change */
+	if (owner == (uid_t) -1)
+		owner = inode->i_uid;
+	if (group == (gid_t) -1)
+		group = inode->i_gid;
+
+	/* only root can change owner, owner can only change group to one of its groups */
+	if (!suser()) {
+		if (owner != inode->i_uid || current->fsuid != inode->i_uid)
+			return -EPERM;
+		if (group != inode->i_gid && !task_in_group(current, group))
+			return -EPERM;
+	}
+
+	/* clear set user/group id bits */
+	if (!S_ISDIR(inode->i_mode)) {
+		inode->i_mode &= ~S_ISUID;
+		if (inode->i_mode & S_IXGRP)
+			inode->i_mode &= ~S_ISGID;
+	}
 
 	/* update inode */
 	inode->i_uid = owner;
 	inode->i_gid = group;
 	mark_inode_dirty(inode);
 
-	dput(dentry);
 	return 0;
+}
+
+/*
+ * Chown system call.
+ */
+static int do_chown(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags)
+{
+	struct dentry *dentry;
+	int ret;
+
+	/* resolve path */
+	dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
+	if (IS_ERR(dentry))
+		return PTR_ERR(dentry);
+
+	/* update inode */
+	ret = chown_common(dentry, owner, group);
+	dput(dentry);
+
+	return ret;
 }
 
 /*
@@ -279,7 +318,7 @@ static int do_fchown(int fd, uid_t owner, gid_t group)
 	/* get file */
 	filp = fget(fd);
 	if (!filp)
-		return -EINVAL;
+		return -EBADF;
 
 	/* get dentry */
 	ret = -ENOENT;
@@ -293,10 +332,7 @@ static int do_fchown(int fd, uid_t owner, gid_t group)
 		goto out;
 
 	/* update inode */
-	inode->i_uid = owner;
-	inode->i_gid = group;
-	mark_inode_dirty(inode);
-	ret = 0;
+	ret = chown_common(dentry, owner, group);
 out:
 	fput(filp);
 	return ret;
