@@ -56,6 +56,7 @@ struct mm_struct {
  */
 struct thread_struct {
 	uint8_t				in_syscall;				/* in system call ? */
+	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
 	unsigned long			esp;					/* kernel stack pointer */
 	struct desc_struct		tls;					/* Thread Local Storage address */

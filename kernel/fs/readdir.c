@@ -1,5 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <stderr.h>
 #include <string.h>
 
@@ -87,6 +88,11 @@ int sys_getdents64(int fd, void *dirp, size_t count)
 	/* readdir not implemented */
 	ret = -ENOTDIR;
 	if (!filp->f_op || !filp->f_op->readdir)
+		goto out_fput;
+
+	/* check user buffer */
+	ret = verify_area(VERIFY_WRITE, dirp, count);
+	if (ret)
 		goto out_fput;
 
 	/* do readdir */

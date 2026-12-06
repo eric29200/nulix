@@ -60,6 +60,12 @@ struct task *find_task(pid_t pid)
  */
 static void switch_to(struct task *prev, struct task *next)
 {
+	static unsigned long boot_esp;
+	unsigned long *prev_esp;
+
+	/* get previous stack pointer */
+	prev_esp = prev ? &prev->thread.esp : &boot_esp;
+
 	/* load current task */
 	switch_ldt(prev, next);
 	load_tss(next->thread.kernel_stack);
@@ -67,7 +73,7 @@ static void switch_to(struct task *prev, struct task *next)
 	switch_pgd(next->mm->pgd);
 
 	/* switch to next task and reenable interrupt if next task is not in a system call */
-	scheduler_do_switch(&prev->thread.esp, next->thread.esp, !next->thread.in_syscall);
+	scheduler_do_switch(prev_esp, next->thread.esp, !next->thread.in_syscall);
 }
 
 /*

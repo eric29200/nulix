@@ -1,6 +1,7 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
 #include <mm/mm.h>
+#include <x86/uaccess.h>
 #include <stderr.h>
 #include <fcntl.h>
 
@@ -522,7 +523,7 @@ err:
  */
 int sys_pipe(int pipefd[2])
 {
-	return do_pipe(pipefd, 0);
+	return sys_pipe2(pipefd, 0);
 }
 
 /*
@@ -530,5 +531,19 @@ int sys_pipe(int pipefd[2])
  */
 int sys_pipe2(int pipefd[2], int flags)
 {
-	return do_pipe(pipefd, flags);
+	int fd[2], ret;
+
+	/* create pipe */
+	ret = do_pipe(fd, flags);
+	if (ret)
+		return ret;
+
+	/* copy file descriptors to user space */
+	if (copy_to_user(pipefd, fd, sizeof(fd))) {
+		sys_close(fd[0]);
+		sys_close(fd[1]);
+		return -EFAULT;
+	}
+
+	return 0;
 }

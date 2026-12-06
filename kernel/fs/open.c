@@ -2,6 +2,7 @@
 #include <mm/mm.h>
 #include <drivers/char/tty.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -85,7 +86,20 @@ err_cleanup_file:
  */
 int sys_open(const char *pathname, int flags, mode_t mode)
 {
-	return do_open(AT_FDCWD, pathname, flags, mode);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do open */
+	ret = do_open(AT_FDCWD, kpathname, flags, mode);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -93,7 +107,20 @@ int sys_open(const char *pathname, int flags, mode_t mode)
  */
 int sys_creat(const char *pathname, mode_t mode)
 {
-	return do_open(AT_FDCWD, pathname, O_CREAT | O_TRUNC, mode);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do open */
+	ret = do_open(AT_FDCWD, kpathname, O_CREAT | O_TRUNC, mode);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -101,7 +128,20 @@ int sys_creat(const char *pathname, mode_t mode)
  */
 int sys_openat(int dirfd, const char *pathname, int flags, mode_t mode)
 {
-	return do_open(dirfd, pathname, flags, mode);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do open */
+	ret = do_open(dirfd, kpathname, flags, mode);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -169,7 +209,20 @@ static int do_chmod(int dirfd, const char *pathname, mode_t mode)
  */
 int sys_chmod(const char *pathname, mode_t mode)
 {
-	return do_chmod(AT_FDCWD, pathname, mode);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do chmod */
+	ret = do_chmod(AT_FDCWD, kpathname, mode);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -224,8 +277,22 @@ int sys_fchmod(int fd, mode_t mode)
  */
 int sys_fchmodat(int dirfd, const char *pathname, mode_t mode, unsigned int flags)
 {
+	char *kpathname;
+	int ret;
+
 	UNUSED(flags);
-	return do_chmod(dirfd, pathname, mode);
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do chmod */
+	ret = do_chmod(dirfd, kpathname, mode);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -297,7 +364,20 @@ static int do_chown(int dirfd, const char *pathname, uid_t owner, gid_t group, u
  */
 int sys_chown(const char *pathname, uid_t owner, gid_t group)
 {
-	return do_chown(AT_FDCWD, pathname, owner, group, 0);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do chown */
+	ret = do_chown(AT_FDCWD, kpathname, owner, group, 0);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -305,7 +385,20 @@ int sys_chown(const char *pathname, uid_t owner, gid_t group)
  */
 int sys_lchown(const char *pathname, uid_t owner, gid_t group)
 {
-	return do_chown(AT_FDCWD, pathname, owner, group, AT_SYMLINK_NO_FOLLOW);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do chown */
+	ret = do_chown(AT_FDCWD, kpathname, owner, group, AT_SYMLINK_NO_FOLLOW);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -354,7 +447,20 @@ int sys_fchown(int fd, uid_t owner, gid_t group)
  */
 int sys_fchownat(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags)
 {
-	return do_chown(dirfd, pathname, owner, group, flags);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do chown */
+	ret = do_chown(dirfd, kpathname, owner, group, flags);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -398,14 +504,33 @@ out:
 int sys_utimensat(int dirfd, const char *pathname, struct timespec *times, int flags)
 {
 	struct kernel_timeval ktimes[2];
+	struct timespec utimes[2];
+	char *kpathname = NULL;
+	int ret;
 
 	/* convert times to kernel timevals */
 	if (times) {
+		if (copy_from_user(utimes, times, sizeof(utimes)))
+			return -EFAULT;
+
 		timespec_to_kernel_timeval(&times[0], &ktimes[0]);
 		timespec_to_kernel_timeval(&times[1], &ktimes[1]);
 	}
 
-	return do_utimensat(dirfd, pathname, times ? ktimes : NULL, flags);
+	/* copy path from user space */
+	if (pathname) {
+		kpathname = getname(pathname);
+		if (IS_ERR(kpathname))
+			return PTR_ERR(kpathname);
+	}
+
+	/* do utimensat */
+	ret = do_utimensat(dirfd, pathname, times ? ktimes : NULL, flags);
+
+	if (kpathname)
+		putname(kpathname);
+
+	return ret;
 }
 
 /*
@@ -418,7 +543,7 @@ int sys_chroot(const char *path)
 	int ret;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, path, 1);
+	dentry = user_namei(AT_FDCWD, path, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 

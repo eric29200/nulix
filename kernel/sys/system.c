@@ -5,6 +5,7 @@
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
 #include <x86/io.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <resource.h>
@@ -31,57 +32,63 @@ struct utsname system_utsname = {
 /*
  * Get time system call.
  */
-int sys_clock_gettime64(clockid_t clockid, struct timespec *tp)
+int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
 {
+	struct timespec ktp;
+
 	switch (clockid) {
 		case CLOCK_REALTIME:
-			tp->tv_sec = startup_time + xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = startup_time + xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		case CLOCK_MONOTONIC:
 		case CLOCK_MONOTONIC_RAW:
-			tp->tv_sec = xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		case CLOCK_BOOTTIME:
-			tp->tv_sec = xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		case CLOCK_PROCESS_CPUTIME_ID:
-			jiffies_to_timespec(current->utime + current->stime, tp);
+			jiffies_to_timespec(current->utime + current->stime, &ktp);
 			break;
 		default:
 			printk("clock_gettime64 not implement on clockid=%d\n", clockid);
 			return -ENOSYS;
 	}
 
-	return 0;
+	/* copy to user space */
+	return copy_to_user(utp, &ktp, sizeof(struct timespec)) ? -EFAULT : 0;
 }
 
 /*
  * Get time system call.
  */
-int sys_clock_gettime32(clockid_t clockid, struct old_timespec *tp)
+int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
 {
+	struct old_timespec ktp;
+
 	switch (clockid) {
 		case CLOCK_REALTIME:
-			tp->tv_sec = startup_time + xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = startup_time + xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		case CLOCK_MONOTONIC:
-			tp->tv_sec = xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		case CLOCK_BOOTTIME:
-			tp->tv_sec = xtimes.tv_sec;
-			tp->tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = xtimes.tv_sec;
+			ktp.tv_nsec = xtimes.tv_nsec;
 			break;
 		default:
 			printk("clock_gettime32 not implement on clockid=%d\n", clockid);
 			return -ENOSYS;
 	}
 
-	return 0;
+	/* copy to user space */
+	return copy_to_user(utp, &ktp, sizeof(struct old_timespec)) ? -EFAULT : 0;
 }
 
 /*
@@ -91,8 +98,8 @@ int sys_time(int *tloc)
 {
 	time_t ret = xtimes.tv_sec;
 
-	if (tloc)
-		*tloc = ret;
+	if (tloc && put_user((int) ret, tloc))
+		return -EFAULT;
 
 	return ret;
 }
@@ -253,7 +260,7 @@ int sys_reboot(int magic1, int magic2, int cmd, void *arg)
 /*
  * System info system call.
  */
-int sys_sysinfo(struct sysinfo *info)
+void do_sysinfo(struct sysinfo *info)
 {
 	/* clear info */
 	memset(info, 0, sizeof(struct sysinfo));
@@ -265,8 +272,20 @@ int sys_sysinfo(struct sysinfo *info)
 	/* get memory informations */
 	si_meminfo(info);
 	si_swapinfo(info);
+}
 
-	return 0;
+/*
+ * System info system call.
+ */
+int sys_sysinfo(struct sysinfo *uinfo)
+{
+	struct sysinfo kinfo;
+
+	/* do sysinfo */
+	do_sysinfo(&kinfo);
+
+	/* copy result to user space */
+	return copy_to_user(uinfo, &kinfo, sizeof(struct sysinfo)) ? -EFAULT : 0;
 }
 
 /*
@@ -287,13 +306,7 @@ int sys_uname(struct utsname *buf)
 	if (!buf)
 		return -EINVAL;
 
-	memcpy(buf->sysname, system_utsname.sysname, sizeof(system_utsname.sysname));
-	memcpy(buf->nodename, system_utsname.nodename, sizeof(system_utsname.nodename));
-	memcpy(buf->release, system_utsname.release, sizeof(system_utsname.release));
-	memcpy(buf->version, system_utsname.version, sizeof(system_utsname.version));
-	memcpy(buf->machine, system_utsname.machine, sizeof(system_utsname.machine));
-
-	return 0;
+	return copy_to_user(buf, &system_utsname, sizeof(struct utsname)) ? -EFAULT : 0;
 }
 
 /*

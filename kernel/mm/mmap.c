@@ -1,9 +1,9 @@
 #include <mm/mmap.h>
 #include <mm/mm.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
-#include <fcntl.h>
 
 /*
  * Page protection.
@@ -403,15 +403,17 @@ static int get_unmapped_area(unsigned long *addr, size_t len, int flags)
 {
 	struct vm_area *vma, *vma_prev = NULL, *vma_next = NULL;
 
-	/* fixed address */
+	/* fixed address (must be in user address space) */
 	if (flags & MAP_FIXED) {
 		if (*addr & ~PAGE_MASK)
 			return -EINVAL;
+		if (!user_range_ok(*addr, len))
+			return -ENOMEM;
 		return 0;
 	}
 
 	/* try to use addr */
-	if (*addr) {
+	if (*addr && user_range_ok(PAGE_ALIGN_UP(*addr), len)) {
 		*addr = PAGE_ALIGN_UP(*addr);
 
 		/* find previous and next vm */
@@ -678,8 +680,10 @@ static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_
 	new_size = PAGE_ALIGN_UP(new_size);
 
 	if (flags & MREMAP_FIXED) {
-		/* new address must be page aligned and movable */
+		/* new address must be page aligned, in user space and movable */
 		if (new_address & ~PAGE_MASK)
+			goto err;
+		if (!user_range_ok(new_address, new_size))
 			goto err;
 		if (!(flags & MREMAP_MAYMOVE))
 			goto err;

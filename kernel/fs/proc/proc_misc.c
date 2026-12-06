@@ -84,7 +84,7 @@ static int meminfo_read_proc(char *page, char **start, off_t off, size_t count, 
 	size_t len;
 
 	/* get informations */
-	sys_sysinfo(&info);
+	do_sysinfo(&info);
 
 	/* print meminfo */
 	len = sprintf(page,

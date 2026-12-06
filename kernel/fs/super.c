@@ -5,6 +5,7 @@
 #include <proc/sched.h>
 #include <drivers/block/blk_dev.h>
 #include <mm/mm.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <string.h>
@@ -484,7 +485,7 @@ err:
 /*
  * Mount system call.
  */
-int sys_mount(char *dev_name, char *dir_name, char *type, unsigned long flags, void *data)
+static int do_sys_mount(char *dev_name, char *dir_name, char *type, unsigned long flags, void *data)
 {
 	struct file_system_type *fs;
 	struct dentry *dentry;
@@ -530,6 +531,74 @@ int sys_mount(char *dev_name, char *dir_name, char *type, unsigned long flags, v
 	}
 
 	return do_mount(dev, dev_name, dir_name, type, flags, data);
+}
+
+/*
+ * Mount system call.
+ */
+int sys_mount(char *udev_name, char *udir_name, char *utype, unsigned long flags, void *udata)
+{
+	char *kdev_name = NULL, *kdir_name = NULL, *ktype = NULL, *kdata = NULL;
+	long len;
+	int ret;
+
+	/* copy device name from user space */
+	if (udev_name) {
+		kdev_name = getname(udev_name);
+		ret = PTR_ERR(kdev_name);
+		if (IS_ERR(kdev_name)) {
+			kdev_name = NULL;
+			goto out;
+		}
+	}
+
+	/* copy mount point from user space */
+	kdir_name = getname(udir_name);
+	ret = PTR_ERR(kdir_name);
+	if (IS_ERR(kdir_name)) {
+		kdir_name = NULL;
+		goto out;
+	}
+
+	/* copy file system type from user space */
+	if (utype) {
+		ktype = getname(utype);
+		ret = PTR_ERR(ktype);
+		if (IS_ERR(ktype)) {
+			ktype = NULL;
+			goto out;
+		}
+	}
+
+	/* copy options from user space */
+	if (udata) {
+		ret = -ENOMEM;
+		kdata = get_free_page();
+		if (!kdata)
+			goto out;
+
+		ret = -EFAULT;
+		len = strncpy_from_user(kdata, udata, PAGE_SIZE);
+		if (len < 0)
+			goto out;
+
+		ret = -EINVAL;
+		if (len >= PAGE_SIZE)
+			goto out;
+	}
+
+	/* do mount */
+	ret = do_sys_mount(kdev_name, kdir_name, ktype, flags, kdata);
+out:
+	if (kdev_name)
+		putname(kdev_name);
+	if (kdir_name)
+		putname(kdir_name);
+	if (ktype)
+		putname(ktype);
+	if (kdata)
+		free_page(kdata);
+	return ret;
 }
 
 /*
@@ -664,7 +733,7 @@ int sys_umount2(const char *target, int flags)
 		return -EPERM;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, target, 1);
+	dentry = user_namei(AT_FDCWD, target, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 

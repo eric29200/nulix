@@ -1,5 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -14,7 +15,7 @@ int sys_chdir(const char *path)
 	int ret;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, path, 1);
+	dentry = user_namei(AT_FDCWD, path, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 

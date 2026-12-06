@@ -5,6 +5,7 @@
 #include <mm/highmem.h>
 #include <mm/swap.h>
 #include <sys/syscall.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <string.h>
 #include <stderr.h>
@@ -590,6 +591,13 @@ bad_area:
 	/* user mode : exit process */
 	if (user)
 		do_exit(SIGKILL);
+
+	/* fault on a user address */
+	if (user_range_ok(fault_addr, 1) && current->pid > 1) {
+		printk("Process %d (%s) : bad pointer 0x%x given to system call %d, killed\n",
+			current->pid, current->name, fault_addr, (int) current->thread.regs.orig_eax);
+		do_exit(SIGSEGV);
+	}
 
 	/* otherwise panic */
 	panic("");

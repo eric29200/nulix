@@ -2,6 +2,7 @@
 #include <proc/sched.h>
 #include <mm/mm.h>
 #include <mm/highmem.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -274,6 +275,26 @@ struct dentry *namei(int dirfd, const char *pathname, int follow_link)
 }
 
 /*
+ * Resolve a user space path.
+ */
+struct dentry *user_namei(int dirfd, const char *upathname, int follow_link)
+{
+	struct dentry *dentry;
+	char *pathname;
+
+	/* copy path from user space */
+	pathname = getname(upathname);
+	if (IS_ERR(pathname))
+		return (struct dentry *) pathname;
+
+	/* resolve path */
+	dentry = namei(dirfd, pathname, follow_link);
+	putname(pathname);
+
+	return dentry;
+}
+
+/*
  * Resolve and open a path name.
  */
 struct dentry *open_namei(int dirfd, const char *pathname, int flags, mode_t mode)
@@ -404,7 +425,20 @@ out:
  */
 int sys_mkdir(const char *filename, mode_t mode)
 {
-	return do_mkdir(AT_FDCWD, filename, mode);
+	char *kfilename;
+	int ret;
+
+	/* copy path from user space */
+	kfilename = getname(filename);
+	ret = PTR_ERR(kfilename);
+	if (IS_ERR(kfilename))
+		goto out;
+
+	/* do mkdir */
+	ret = do_mkdir(AT_FDCWD, kfilename, mode);
+	putname(kfilename);
+out:
+	return ret;
 }
 
 /*
@@ -412,7 +446,20 @@ int sys_mkdir(const char *filename, mode_t mode)
  */
 int sys_mkdirat(int dirfd, const char *pathname, mode_t mode)
 {
-	return do_mkdir(dirfd, pathname, mode);
+	char *kfilename;
+	int ret;
+
+	/* copy path from user space */
+	kfilename = getname(pathname);
+	ret = PTR_ERR(kfilename);
+	if (IS_ERR(kfilename))
+		goto out;
+
+	/* do mkdir */
+	ret = do_mkdir(dirfd, kfilename, mode);
+	putname(kfilename);
+out:
+	return ret;
 }
 
 /*
@@ -478,7 +525,28 @@ out_release_old:
  */
 int sys_link(const char *oldpath, const char *newpath)
 {
-	return do_link(AT_FDCWD, oldpath, AT_FDCWD, newpath);
+	char *koldpath, *knewpath;
+	int ret;
+
+	/* copy old path from user space */
+	koldpath = getname(oldpath);
+	ret = PTR_ERR(koldpath);
+	if (IS_ERR(koldpath))
+		goto out;
+
+	/* copy new path from user space */
+	knewpath = getname(newpath);
+	ret = PTR_ERR(knewpath);
+	if (IS_ERR(knewpath))
+		goto out_put_oldpath;
+
+	/* do link */
+	ret = do_link(AT_FDCWD, koldpath, AT_FDCWD, knewpath);
+	putname(knewpath);
+out_put_oldpath:
+	putname(koldpath);
+out:
+	return ret;
 }
 
 /*
@@ -486,8 +554,30 @@ int sys_link(const char *oldpath, const char *newpath)
  */
 int sys_linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, int flags)
 {
+	char *koldpath, *knewpath;
+	int ret;
+
 	UNUSED(flags);
-	return do_link(olddirfd, oldpath, newdirfd, newpath);
+
+	/* copy old path from user space */
+	koldpath = getname(oldpath);
+	ret = PTR_ERR(koldpath);
+	if (IS_ERR(koldpath))
+		goto out;
+
+	/* copy new path from user space */
+	knewpath = getname(newpath);
+	ret = PTR_ERR(knewpath);
+	if (IS_ERR(knewpath))
+		goto out_put_oldpath;
+
+	/* do link */
+	ret = do_link(olddirfd, koldpath, newdirfd, knewpath);
+	putname(knewpath);
+out_put_oldpath:
+	putname(koldpath);
+out:
+	return ret;
 }
 
 /*
@@ -539,7 +629,28 @@ out:
  */
 int sys_symlink(const char *target, const char *linkpath)
 {
-	return do_symlink(target, AT_FDCWD, linkpath);
+	char *ktarget, *klinkpath;
+	int ret;
+
+	/* copy target from user space */
+	ktarget = getname(target);
+	ret = PTR_ERR(ktarget);
+	if (IS_ERR(ktarget))
+		goto out;
+
+	/* copy linkpath from user space */
+	klinkpath = getname(linkpath);
+	ret = PTR_ERR(klinkpath);
+	if (IS_ERR(linkpath))
+		goto out_put_target;
+
+	/* do symlink */
+	ret = do_symlink(ktarget, AT_FDCWD, klinkpath);
+	putname(klinkpath);
+out_put_target:
+	putname(ktarget);
+out:
+	return ret;
 }
 
 /*
@@ -547,7 +658,28 @@ int sys_symlink(const char *target, const char *linkpath)
  */
 int sys_symlinkat(const char *target, int newdirfd, const char *linkpath)
 {
-	return do_symlink(target, newdirfd, linkpath);
+	char *ktarget, *klinkpath;
+	int ret;
+
+	/* copy target from user space */
+	ktarget = getname(target);
+	ret = PTR_ERR(ktarget);
+	if (IS_ERR(ktarget))
+		goto out;
+
+	/* copy linkpath from user space */
+	klinkpath = getname(linkpath);
+	ret = PTR_ERR(klinkpath);
+	if (IS_ERR(linkpath))
+		goto out_put_target;
+
+	/* do symlink */
+	ret = do_symlink(ktarget, newdirfd, klinkpath);
+	putname(klinkpath);
+out_put_target:
+	putname(ktarget);
+out:
+	return ret;
 }
 
 /*
@@ -606,7 +738,20 @@ out:
  */
 int sys_rmdir(const char *pathname)
 {
-	return do_rmdir(AT_FDCWD, pathname);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do rmdir */
+	ret = do_rmdir(AT_FDCWD, kpathname);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -658,7 +803,20 @@ out:
  */
 int sys_unlink(const char *pathname)
 {
-	return do_unlink(AT_FDCWD, pathname);
+	char *kpathname;
+	int ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do rmdir */
+	ret = do_unlink(AT_FDCWD, kpathname);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -666,10 +824,21 @@ int sys_unlink(const char *pathname)
  */
 int sys_unlinkat(int dirfd, const char *pathname, int flags)
 {
-	if (flags & AT_REMOVEDIR)
-		return do_rmdir(dirfd, pathname);
+	char *kpathname;
+	int ret;
 
-	return do_unlink(dirfd, pathname);
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	if (IS_ERR(kpathname))
+		return PTR_ERR(kpathname);
+
+	if (flags & AT_REMOVEDIR)
+		ret = do_rmdir(dirfd, kpathname);
+	else
+		ret = do_unlink(dirfd, kpathname);
+
+	putname(kpathname);
+	return ret;
 }
 
 /*
@@ -694,6 +863,11 @@ static ssize_t do_readlink(int dirfd, const char *pathname, char *buf, size_t bu
 	if (!inode->i_op || !inode->i_op->readlink)
 		goto out;
 
+	/* check user buffer */
+	ret = verify_area(VERIFY_WRITE, buf, bufsize);
+	if (ret)
+		goto out;
+
 	/* read link */
 	ret = inode->i_op->readlink(dentry, buf, bufsize);
 out:
@@ -706,7 +880,20 @@ out:
  */
 ssize_t sys_readlink(const char *pathname, char *buf, size_t bufsize)
 {
-	return do_readlink(AT_FDCWD, pathname, buf, bufsize);
+	char *kpathname;
+	ssize_t ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do readlink */
+	ret = do_readlink(AT_FDCWD, kpathname, buf, bufsize);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -714,7 +901,20 @@ ssize_t sys_readlink(const char *pathname, char *buf, size_t bufsize)
  */
 ssize_t sys_readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsize)
 {
-	return do_readlink(dirfd, pathname, buf, bufsize);
+	char *kpathname;
+	ssize_t ret;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	ret = PTR_ERR(kpathname);
+	if (IS_ERR(kpathname))
+		goto out;
+
+	/* do readlink */
+	ret = do_readlink(dirfd, kpathname, buf, bufsize);
+	putname(kpathname);
+out:
+	return ret;
 }
 
 /*
@@ -788,7 +988,28 @@ out_release_old:
  */
 int sys_rename(const char *oldpath, const char *newpath)
 {
-	return do_rename(AT_FDCWD, oldpath, AT_FDCWD, newpath, 0);
+	char *koldpath, *knewpath;
+	int ret;
+
+	/* copy old path from user space */
+	koldpath = getname(oldpath);
+	ret = PTR_ERR(koldpath);
+	if (IS_ERR(koldpath))
+		goto out;
+
+	/* copy new path from user space */
+	knewpath = getname(newpath);
+	ret = PTR_ERR(knewpath);
+	if (IS_ERR(knewpath))
+		goto out_put_oldpath;
+
+	/* do rename */
+	ret = do_rename(AT_FDCWD, koldpath, AT_FDCWD, knewpath, 0);
+	putname(knewpath);
+out_put_oldpath:
+	putname(koldpath);
+out:
+	return ret;
 }
 
 /*
@@ -796,7 +1017,28 @@ int sys_rename(const char *oldpath, const char *newpath)
  */
 int sys_renameat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath)
 {
-	return do_rename(olddirfd, oldpath, newdirfd, newpath, 0);
+	char *koldpath, *knewpath;
+	int ret;
+
+	/* copy old path from user space */
+	koldpath = getname(oldpath);
+	ret = PTR_ERR(koldpath);
+	if (IS_ERR(koldpath))
+		goto out;
+
+	/* copy new path from user space */
+	knewpath = getname(newpath);
+	ret = PTR_ERR(knewpath);
+	if (IS_ERR(knewpath))
+		goto out_put_oldpath;
+
+	/* do rename */
+	ret = do_rename(olddirfd, koldpath, newdirfd, knewpath, 0);
+	putname(knewpath);
+out_put_oldpath:
+	putname(koldpath);
+out:
+	return ret;
 }
 
 /*
@@ -804,7 +1046,28 @@ int sys_renameat(int olddirfd, const char *oldpath, int newdirfd, const char *ne
  */
 int sys_renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, unsigned int flags)
 {
-	return do_rename(olddirfd, oldpath, newdirfd, newpath, flags);
+	char *koldpath, *knewpath;
+	int ret;
+
+	/* copy old path from user space */
+	koldpath = getname(oldpath);
+	ret = PTR_ERR(koldpath);
+	if (IS_ERR(koldpath))
+		goto out;
+
+	/* copy new path from user space */
+	knewpath = getname(newpath);
+	ret = PTR_ERR(knewpath);
+	if (IS_ERR(knewpath))
+		goto out_put_oldpath;
+
+	/* do rename */
+	ret = do_rename(olddirfd, koldpath, newdirfd, knewpath, flags);
+	putname(knewpath);
+out_put_oldpath:
+	putname(koldpath);
+out:
+	return ret;
 }
 
 /*
@@ -861,9 +1124,16 @@ err:
 int sys_mknod(const char *pathname, mode_t mode, dev_t dev)
 {
 	struct dentry *res;
+	char *kpathname;
+
+	/* copy path from user space */
+	kpathname = getname(pathname);
+	if (IS_ERR(kpathname))
+		return PTR_ERR(kpathname);
 
 	/* make node */
 	res = do_mknod(AT_FDCWD, pathname, mode, dev);
+	putname(kpathname);
 	if (IS_ERR(res))
 		return PTR_ERR(res);
 

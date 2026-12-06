@@ -1,5 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <mm/mm.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -115,8 +116,8 @@ int sys_llseek(int fd, uint32_t offset_high, uint32_t offset_low, off_t *result,
 	if (ret < 0)
 		return ret;
 
-	*result = ret;
-	return 0;
+	/* set result */
+	return copy_to_user(result, &ret, sizeof(off_t)) ? -EFAULT : 0;
 }
 
 /*
@@ -198,12 +199,21 @@ static ssize_t do_readv_writev(int type, struct file *filp, const struct iovec *
 	}
 
 	/* copy vectors from user space */
-	memcpy(iov, iovec, sizeof(struct iovec) * iovcnt);
+	ret = -EFAULT;
+	if (copy_from_user(iov, iovec, sizeof(struct iovec) * iovcnt))
+		goto out;
+
+	/* check user buffers */
+	for (i = 0; i < iovcnt; i++) {
+		ret = verify_area(type == READ ? VERIFY_WRITE : VERIFY_READ, iov[i].iov_base, iov[i].iov_len);
+		if (ret)
+			goto out;
+	}
 
 	/* socket read/write */
 	if (inode->i_sock) {
 		for (i = 0; i < iovcnt; i++)
-			total_len += iovec[i].iov_len;
+			total_len += iov[i].iov_len;
 		ret = sock_readv_writev(type, filp, iov, iovcnt, total_len);
 		goto out;
 	}
@@ -260,10 +270,14 @@ int sys_read(int fd, char *buf, int count)
 	if (!filp)
 		goto out;
 
+	/* check user buffer */
+	ret = verify_area(VERIFY_WRITE, buf, count);
+	if (ret)
+		goto out_fput;
+
 	/* do read */
 	ret = do_read(filp, buf, count, &filp->f_pos);
-
-	/* release file */
+out_fput:
 	fput(filp);
 out:
 	current->ioac.syscr++;
@@ -283,10 +297,14 @@ int sys_write(int fd, const char *buf, int count)
 	if (!filp)
 		goto out;
 
+	/* check user buffer */
+	ret = verify_area(VERIFY_READ, buf, count);
+	if (ret)
+		goto out_fput;
+
 	/* do write */
 	ret = do_write(filp, buf, count, &filp->f_pos);
-
-	/* release file */
+out_fput:
 	fput(filp);
 out:
 	current->ioac.syscw++;
@@ -358,10 +376,14 @@ int sys_pread64(int fd, void *buf, size_t count, off_t offset)
 	if (!filp)
 		goto out;
 
+	/* check user buffer */
+	ret = verify_area(VERIFY_WRITE, buf, count);
+	if (ret)
+		goto out_fput;
+
 	/* do read */
 	ret = do_read(filp, buf, count, &offset);
-
-	/* release file */
+out_fput:
 	fput(filp);
 out:
 	current->ioac.syscr++;
@@ -381,10 +403,14 @@ int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 	if (!filp)
 		goto out;
 
+	/* check user buffer */
+	ret = verify_area(VERIFY_READ, buf, count);
+	if (ret)
+		goto out_fput;
+
 	/* do write */
 	ret = do_write(filp, buf, count, &offset);
-
-	/* release file */
+out_fput:
 	fput(filp);
 out:
 	current->ioac.syscr++;
@@ -398,7 +424,7 @@ ssize_t sys_sendfile64(int fd_out, int fd_in, off_t *offset, size_t count)
 {
 	struct file *filp_in, *filp_out;
 	ssize_t n = 0, tot = 0;
-	off_t *f_pos;
+	off_t *f_pos, pos;
 	int buf_len;
 	void *buf;
 
@@ -423,7 +449,14 @@ ssize_t sys_sendfile64(int fd_out, int fd_in, off_t *offset, size_t count)
 	}
 
 	/* get input file position */
-	f_pos = offset ? offset : &filp_in->f_pos;
+	f_pos = &filp_in->f_pos;
+	if (offset) {
+		if (copy_from_user(&pos, offset, sizeof(off_t))) {
+			n = -EFAULT;
+			goto out;
+		}
+		f_pos = &pos;
+	}
 
 	/* send */
 	while (count > 0) {
@@ -443,6 +476,11 @@ ssize_t sys_sendfile64(int fd_out, int fd_in, off_t *offset, size_t count)
 		tot += n;
 	}
 
+	/* update user offset */
+	if (offset && copy_to_user(offset, &pos, sizeof(off_t)))
+		n = -EFAULT;
+
+out:
 	/* release files */
 	fput(filp_in);
 	fput(filp_out);

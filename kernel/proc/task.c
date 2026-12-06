@@ -1,6 +1,7 @@
 #include <x86/interrupt.h>
 #include <x86/gdt.h>
 #include <x86/ldt.h>
+#include <x86/uaccess.h>
 #include <mm/paging.h>
 #include <proc/task.h>
 #include <proc/sched.h>
@@ -35,6 +36,9 @@ static void init_entry(struct task *task)
 	char *argv[] = { "init", NULL };
 	int ret;
 
+	/* kernel mode */
+	set_fs(KERNEL_DS);
+
 	/* open console */
 	ret = sys_open("/dev/console", O_RDWR, 0);
 	if (ret < 0)
@@ -48,6 +52,9 @@ static void init_entry(struct task *task)
 	ret = sys_execve("/sbin/init", argv, NULL);
 	if (ret)
 		goto err;
+
+	/* from now on, init is a regular user process */
+	set_fs(USER_DS);
 
 	/* enter user mode */
 	enter_user_mode(task->thread.regs.useresp, task->thread.regs.eip, TASK_RETURN_ADDRESS);
@@ -378,8 +385,12 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 
 		/* duplicate TLS */
 		memcpy(&task->thread.tls, &parent->thread.tls, sizeof(struct desc_struct));
+
+		/* duplicate address limit */
+		task->thread.addr_limit = parent->thread.addr_limit;
 	} else {
 		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.tls);
+		task->thread.addr_limit = KERNEL_DS;
 	}
 
 	/* set user stack */

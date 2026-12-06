@@ -1,19 +1,28 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <fcntl.h>
 #include <stderr.h>
 
 /*
  * Get statistics on file system.
  */
-static int do_statfs64(struct inode *inode, struct statfs64 *buf)
+static int do_statfs64(struct inode *inode, struct statfs64 *ubuf)
 {
+	struct statfs64 kbuf = { 0 };
+	int ret;
+
 	/* check if statfs is implemented */
 	if (!inode || !inode->i_sb || !inode->i_sb->s_op || !inode->i_sb->s_op->statfs)
 		return -ENOSYS;
 
 	/* do statfs */
-	return inode->i_sb->s_op->statfs(inode->i_sb, buf);
+	ret = inode->i_sb->s_op->statfs(inode->i_sb, &kbuf);
+	if (ret)
+		return ret;
+
+	/* copy to user space */
+	return copy_to_user(ubuf, &kbuf, sizeof(struct statfs64)) ? -EFAULT : 0;
 }
 
 /*
@@ -29,7 +38,7 @@ int sys_statfs64(const char *path, size_t size, struct statfs64 *buf)
 		return -EINVAL;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, path, 1);
+	dentry = user_namei(AT_FDCWD, path, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 

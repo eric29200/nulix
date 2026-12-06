@@ -1,6 +1,7 @@
 #include <fs/fs.h>
 #include <mm/mm.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <stderr.h>
 #include <string.h>
 #include <fcntl.h>
@@ -9,52 +10,52 @@
 /*
  * Stat64 system call.
  */
-static int do_stat64(struct inode *inode, struct stat64 *statbuf)
+static int do_stat64(struct inode *inode, struct stat64 *ustatbuf)
 {
-	/* memzero statbuf */
-	memset(statbuf, 0, sizeof(struct stat64));
+	struct stat64 kstatbuf = { 0 };
 
 	/* fill in statbuf */
-	statbuf->__st_ino = inode->i_ino;
-	statbuf->st_mode = inode->i_mode;
-	statbuf->st_uid = inode->i_uid;
-	statbuf->st_gid = inode->i_gid;
-	statbuf->st_dev = inode->i_dev;
-	statbuf->st_rdev = inode->i_rdev;
-	statbuf->st_size = inode->i_size;
-	statbuf->st_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
-	statbuf->st_blocks = inode->i_blocks;
-	statbuf->st_atime = inode->i_atime;
-	statbuf->st_mtime = inode->i_mtime;
-	statbuf->st_ctime = inode->i_ctime;
-	statbuf->st_ino = inode->i_ino;
+	kstatbuf.__st_ino = inode->i_ino;
+	kstatbuf.st_mode = inode->i_mode;
+	kstatbuf.st_uid = inode->i_uid;
+	kstatbuf.st_gid = inode->i_gid;
+	kstatbuf.st_dev = inode->i_dev;
+	kstatbuf.st_rdev = inode->i_rdev;
+	kstatbuf.st_size = inode->i_size;
+	kstatbuf.st_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
+	kstatbuf.st_blocks = inode->i_blocks;
+	kstatbuf.st_atime = inode->i_atime;
+	kstatbuf.st_mtime = inode->i_mtime;
+	kstatbuf.st_ctime = inode->i_ctime;
+	kstatbuf.st_ino = inode->i_ino;
 
-	return 0;
+	/* copy to user space */
+	return copy_to_user(ustatbuf, &kstatbuf, sizeof(struct stat64)) ? -EFAULT : 0;
 }
 
 /*
  * Stat system call.
  */
-static int do_stat(struct inode *inode, struct old_stat *statbuf)
+static int do_stat(struct inode *inode, struct old_stat *ustatbuf)
 {
-	/* memzero statbuf */
-	memset(statbuf, 0, sizeof(struct old_stat));
+	struct old_stat kstatbuf = { 0 };
 
 	/* fill in statbuf */
-	statbuf->st_dev = inode->i_dev;
-	statbuf->st_ino = inode->i_ino;
-	statbuf->st_mode = inode->i_mode;
-	statbuf->st_nlink = inode->i_nlinks;
-	statbuf->st_uid = inode->i_uid;
-	statbuf->st_gid = inode->i_gid;
-	statbuf->st_rdev = inode->i_rdev;
-	statbuf->st_size = inode->i_size;
-	statbuf->st_atime = inode->i_atime;
-	statbuf->st_mtime = inode->i_mtime;
-	statbuf->st_ctime = inode->i_ctime;
-	statbuf->st_ino = inode->i_ino;
+	kstatbuf.st_dev = inode->i_dev;
+	kstatbuf.st_ino = inode->i_ino;
+	kstatbuf.st_mode = inode->i_mode;
+	kstatbuf.st_nlink = inode->i_nlinks;
+	kstatbuf.st_uid = inode->i_uid;
+	kstatbuf.st_gid = inode->i_gid;
+	kstatbuf.st_rdev = inode->i_rdev;
+	kstatbuf.st_size = inode->i_size;
+	kstatbuf.st_atime = inode->i_atime;
+	kstatbuf.st_mtime = inode->i_mtime;
+	kstatbuf.st_ctime = inode->i_ctime;
+	kstatbuf.st_ino = inode->i_ino;
 
-	return 0;
+	/* copy to user space */
+	return copy_to_user(ustatbuf, &kstatbuf, sizeof(struct old_stat)) ? -EFAULT : 0;
 }
 
 /*
@@ -66,7 +67,7 @@ int sys_stat64(const char *pathname, struct stat64 *statbuf)
 	int ret;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, pathname, 1);
+	dentry = user_namei(AT_FDCWD, pathname, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
@@ -86,7 +87,7 @@ int sys_lstat64(const char *pathname, struct stat64 *statbuf)
 	int ret;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, pathname, 0);
+	dentry = user_namei(AT_FDCWD, pathname, 0);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
@@ -139,7 +140,7 @@ int sys_fstatat64(int dirfd, const char *pathname, struct stat64 *statbuf, int f
 	int ret;
 
 	/* get inode */
-	dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
+	dentry = user_namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
@@ -153,8 +154,9 @@ int sys_fstatat64(int dirfd, const char *pathname, struct stat64 *statbuf, int f
 /*
  * Statx system call.
  */
-int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct statx *statbuf)
+int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct statx *ustatbuf)
 {
+	struct statx kstatbuf = { 0 };
 	struct dentry *dentry;
 	struct inode *inode;
 
@@ -162,41 +164,40 @@ int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, str
 	UNUSED(mask);
 
 	/* resolve path */
-	dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
+	dentry = user_namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
 	/* get inode */
 	inode = dentry->d_inode;
 
-	/* reset stat buf */
-	memset(statbuf, 0, sizeof(struct statx));
-
 	/* set stat buf */
-	statbuf->stx_mask |= STATX_BASIC_STATS;
-	statbuf->stx_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
-	statbuf->stx_nlink = inode->i_nlinks;
-	statbuf->stx_uid = inode->i_uid;
-	statbuf->stx_gid = inode->i_gid;
-	statbuf->stx_mode = inode->i_mode;
-	statbuf->stx_ino = inode->i_ino;
-	statbuf->stx_size = inode->i_size;
-	statbuf->stx_blocks = inode->i_size / 512;
-	statbuf->stx_atime.tv_sec = inode->i_atime;
-	statbuf->stx_btime.tv_sec = inode->i_atime;
-	statbuf->stx_ctime.tv_sec = inode->i_ctime;
-	statbuf->stx_mtime.tv_sec = inode->i_mtime;
-	statbuf->stx_dev_major = major(inode->i_dev);
-	statbuf->stx_dev_minor = minor(inode->i_dev);
+	kstatbuf.stx_mask |= STATX_BASIC_STATS;
+	kstatbuf.stx_blksize = inode->i_sb ? inode->i_sb->s_blocksize : PAGE_SIZE;
+	kstatbuf.stx_nlink = inode->i_nlinks;
+	kstatbuf.stx_uid = inode->i_uid;
+	kstatbuf.stx_gid = inode->i_gid;
+	kstatbuf.stx_mode = inode->i_mode;
+	kstatbuf.stx_ino = inode->i_ino;
+	kstatbuf.stx_size = inode->i_size;
+	kstatbuf.stx_blocks = inode->i_size / 512;
+	kstatbuf.stx_atime.tv_sec = inode->i_atime;
+	kstatbuf.stx_btime.tv_sec = inode->i_atime;
+	kstatbuf.stx_ctime.tv_sec = inode->i_ctime;
+	kstatbuf.stx_mtime.tv_sec = inode->i_mtime;
+	kstatbuf.stx_dev_major = major(inode->i_dev);
+	kstatbuf.stx_dev_minor = minor(inode->i_dev);
 
 	/* set minor/major */
 	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode)) {
-		statbuf->stx_rdev_major = major(inode->i_rdev);
-		statbuf->stx_rdev_minor = minor(inode->i_rdev);
+		kstatbuf.stx_rdev_major = major(inode->i_rdev);
+		kstatbuf.stx_rdev_minor = minor(inode->i_rdev);
 	}
 
 	dput(dentry);
-	return 0;
+
+	/* copy to user space */
+	return copy_to_user(ustatbuf, &kstatbuf, sizeof(struct statx)) ? -EFAULT : 0;
 }
 
 /*
@@ -208,7 +209,7 @@ int sys_stat(const char *pathname, struct old_stat *statbuf)
 	int ret;
 
 	/* resolve path */
-	dentry = namei(AT_FDCWD, pathname, 1);
+	dentry = user_namei(AT_FDCWD, pathname, 1);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 

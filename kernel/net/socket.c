@@ -3,6 +3,7 @@
 #include <proc/sched.h>
 #include <net/inet/net.h>
 #include <sys/syscall.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <string.h>
@@ -451,12 +452,51 @@ int sys_socket(int domain, int type, int protocol)
 }
 
 /*
+ * Copy a socket address from user space.
+ */
+static int move_addr_to_kernel(const void *uaddr, size_t ulen, void *kaddr)
+{
+	if (ulen > MAX_SOCK_ADDR)
+		return -EINVAL;
+
+	if (ulen && copy_from_user(kaddr, uaddr, ulen))
+		return -EFAULT;
+
+	return 0;
+}
+
+/*
+ * Copy a socket address to user space.
+ */
+static int move_addr_to_user(const void *kaddr, size_t klen, void *uaddr, size_t *ulen)
+{
+	size_t len;
+
+	if (get_user(len, ulen))
+		return -EFAULT;
+
+	if (len > klen)
+		len = klen;
+	if (len && copy_to_user(uaddr, kaddr, len))
+		return -EFAULT;
+
+	return put_user(klen, ulen);
+}
+
+/*
  * Bind system call (attach an address to a socket).
  */
-int sys_bind(int sockfd, const struct sockaddr *addr, size_t addrlen)
+int sys_bind(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 {
+	char address[MAX_SOCK_ADDR];
+	struct sockaddr *kaddr = (struct sockaddr *) address;
 	struct socket *sock;
 	int ret;
+
+	/* copy address from user space */
+	ret = move_addr_to_kernel(uaddr, addrlen, address);
+	if (ret)
+		return ret;
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -468,7 +508,7 @@ int sys_bind(int sockfd, const struct sockaddr *addr, size_t addrlen)
 	if (!sock->ops || !sock->ops->bind)
 		goto out;
 
-	ret = sock->ops->bind(sock, addr, addrlen);
+	ret = sock->ops->bind(sock, kaddr, addrlen);
 out:
 	sockfd_put(sock);
 	return ret;
@@ -477,10 +517,17 @@ out:
 /*
  * Connect system call.
  */
-int sys_connect(int sockfd, const struct sockaddr *addr, size_t addrlen)
+int sys_connect(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 {
+	char address[MAX_SOCK_ADDR];
+	struct sockaddr *kaddr = (struct sockaddr *) address;
 	struct socket *sock;
 	int ret;
+
+	/* copy address from user space */
+	ret = move_addr_to_kernel(uaddr, addrlen, address);
+	if (ret)
+		return ret;
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -492,7 +539,7 @@ int sys_connect(int sockfd, const struct sockaddr *addr, size_t addrlen)
 	if (!sock->ops || !sock->ops->connect)
 		goto out;
 
-	ret = sock->ops->connect(sock, addr, addrlen, sock->file->f_flags);
+	ret = sock->ops->connect(sock, kaddr, addrlen, sock->file->f_flags);
 out:
 	sockfd_put(sock);
 	return ret;
@@ -525,15 +572,12 @@ out:
 /*
  * Accept system call.
  */
-int sys_accept(int sockfd, struct sockaddr *addr, size_t *addrlen)
+int sys_accept(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
 	struct socket *sock, *new_sock;
 	char address[MAX_SOCK_ADDR];
 	size_t len;
 	int ret;
-
-	/* unused address length */
-	UNUSED(addrlen);
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -573,14 +617,18 @@ restart:
 	new_sock->file = current->files->filp[ret];
 
 	/* get address */
-	if (addr) {
+	if (uaddr) {
+		len = MAX_SOCK_ADDR;
 		if (new_sock->ops->getname(new_sock, (struct sockaddr *) address, &len, 1) < 0) {
 			sys_close(ret);
 			goto restart;
 		}
 
-		memcpy(addr, address, len < *addrlen ? len : *addrlen);
-		*addrlen = len;
+		/* copy address to user space */
+		if (move_addr_to_user(address, len, uaddr, addrlen)) {
+			sys_close(ret);
+			ret = -EFAULT;
+		}
 	}
 out_put:
 	sockfd_put(sock);
@@ -604,13 +652,23 @@ int sys_send(int sockfd, const void *buf, size_t len, int flags)
  */
 int sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen)
 {
+	char address[MAX_SOCK_ADDR];
 	struct socket *sock;
 	struct iovec iovec;
 	struct msghdr msg;
 	int ret;
 
-	/* unused address length */
-	UNUSED(addrlen);
+	/* check user buffer */
+	ret = verify_area(VERIFY_READ, buf, len);
+	if (ret)
+		return ret;
+
+	/* copy destination address from user space */
+	if (dest_addr) {
+		ret = move_addr_to_kernel(dest_addr, addrlen, address);
+		if (ret)
+			return ret;
+	}
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -630,7 +688,7 @@ int sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct 
 	msg.msg_controllen = 0;
 	msg.msg_flags = flags;
 	if (dest_addr)
-		msg.msg_name = (void *) dest_addr;
+		msg.msg_name = address;
 
 	if (sock->file->f_flags & O_NONBLOCK)
 		msg.msg_flags |= MSG_DONTWAIT;
@@ -709,13 +767,16 @@ int sys_recv(int sockfd, void *buf, size_t size, int flags)
  */
 int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen)
 {
+	char address[MAX_SOCK_ADDR] = { 0 };
 	struct socket *sock;
 	struct iovec iovec;
 	struct msghdr msg;
 	int ret;
 
-	/* unused address length */
-	UNUSED(addrlen);
+	/* check user buffer */
+	ret = verify_area(VERIFY_WRITE, buf, len);
+	if (ret)
+		return ret;
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -727,7 +788,7 @@ int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sock
 	iovec.iov_len = len;
 
 	/* build message */
-	msg.msg_name = (void *) src_addr;
+	msg.msg_name = src_addr ? address : NULL;
 	msg.msg_namelen = sizeof(struct sockaddr);
 	msg.msg_iov = &iovec;
 	msg.msg_iovlen = 1;
@@ -737,7 +798,12 @@ int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sock
 	if (sock->file->f_flags & O_NONBLOCK)
 		msg.msg_flags |= MSG_DONTWAIT;
 
+	/* receive message */
 	ret = sock_recvmsg(sock, &msg, len);
+
+	/* copy source address to user space */
+	if (ret >= 0 && src_addr && move_addr_to_user(address, msg.msg_namelen, src_addr, addrlen))
+		ret = -EFAULT;
 
 	sockfd_put(sock);
 	return ret;
@@ -824,8 +890,10 @@ out:
 /*
  * Get peer name system call.
  */
-int sys_getpeername(int sockfd, struct sockaddr *addr, size_t *addrlen)
+int sys_getpeername(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
+	char address[MAX_SOCK_ADDR];
+	size_t len = MAX_SOCK_ADDR;
 	struct socket *sock;
 	int ret;
 
@@ -839,7 +907,13 @@ int sys_getpeername(int sockfd, struct sockaddr *addr, size_t *addrlen)
 	if (!sock->ops || !sock->ops->getname)
 		goto out;
 
-	ret = sock->ops->getname(sock, addr, addrlen, 1);
+	/* get name */
+	ret = sock->ops->getname(sock, (struct sockaddr *) address, &len, 1);
+	if (ret)
+		goto out;
+
+	/* copy address to user space */
+	ret = move_addr_to_user(address, len, uaddr, addrlen);
 out:
 	sockfd_put(sock);
 	return ret;
@@ -848,8 +922,10 @@ out:
 /*
  * Get sock name system call.
  */
-int sys_getsockname(int sockfd, struct sockaddr *addr, size_t *addrlen)
+int sys_getsockname(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
+	char address[MAX_SOCK_ADDR];
+	size_t len = MAX_SOCK_ADDR;
 	struct socket *sock;
 	int ret;
 
@@ -863,7 +939,13 @@ int sys_getsockname(int sockfd, struct sockaddr *addr, size_t *addrlen)
 	if (!sock->ops || !sock->ops->getname)
 		goto out;
 
-	ret = sock->ops->getname(sock, addr, addrlen, 0);
+	/* get name */
+	ret = sock->ops->getname(sock, (struct sockaddr *) address, &len, 0);
+	if (ret)
+		goto out;
+
+	/* copy address to user space */
+	ret = move_addr_to_user(address, len, uaddr, addrlen);
 out:
 	sockfd_put(sock);
 	return ret;
@@ -1054,62 +1136,69 @@ out:
 /*
  * Socketcall system call.
  */
-int sys_socketcall(int call, unsigned long *args)
+int sys_socketcall(int call, unsigned long *uargs)
 {
+	/* number of arguments of each call */
+	static const uint8_t nargs[SYS_RECVMSG + 1] = { 0, 3, 3, 3, 2, 3, 3, 3, 4, 4, 4, 6, 6, 2, 5, 5, 3, 3 };
+	unsigned long kargs[6];
 	int ret;
 
 	/* check call */
 	if (call < 1 || call > SYS_RECVMSG)
 		return -EINVAL;
 
+	/* copy arguments from user space */
+	if (copy_from_user(kargs, uargs, nargs[call] * sizeof(unsigned long)))
+		return -EFAULT;
+
 	switch(call) {
 		case SYS_SOCKET:
-			ret = sys_socket(args[0], args[1], args[2]);
+			ret = sys_socket(kargs[0], kargs[1], kargs[2]);
 			break;
 		case SYS_BIND:
-			ret = sys_bind(args[0], (struct sockaddr *) args[1], args[2]);
+			ret = sys_bind(kargs[0], (struct sockaddr *) kargs[1], kargs[2]);
 			break;
 		case SYS_CONNECT:
-			ret = sys_connect(args[0], (struct sockaddr *) args[1], args[2]);
+			ret = sys_connect(kargs[0], (struct sockaddr *) kargs[1], kargs[2]);
 			break;
 		case SYS_LISTEN:
-			ret = sys_listen(args[0], args[1]);
+			ret = sys_listen(kargs[0], kargs[1]);
 			break;
 		case SYS_ACCEPT:
-			ret = sys_accept(args[0], (struct sockaddr *) args[1], (size_t *) args[2]);
+			ret = sys_accept(kargs[0], (struct sockaddr *) kargs[1], (size_t *) kargs[2]);
 			break;
 		case SYS_GETSOCKNAME:
-			ret = sys_getsockname(args[0],(struct sockaddr *) args[1], (size_t *) args[2]);
+			ret = sys_getsockname(kargs[0],(struct sockaddr *) kargs[1], (size_t *) kargs[2]);
 			break;
 		case SYS_GETPEERNAME:
-			ret = sys_getpeername(args[0], (struct sockaddr *) args[1], (size_t *) args[2]);
+			ret = sys_getpeername(kargs[0], (struct sockaddr *) kargs[1], (size_t *) kargs[2]);
 			break;
 		case SYS_SEND:
-			ret = sys_send(args[0], (void *) args[1], args[2], args[3]);
+			ret = sys_send(kargs[0], (void *) kargs[1], kargs[2], kargs[3]);
 			break;
 		case SYS_SENDTO:
-			ret = sys_sendto(args[0],(void *) args[1], args[2], args[3], (struct sockaddr *) args[4], args[5]);
+			ret = sys_sendto(kargs[0],(void *) kargs[1], kargs[2], kargs[3], (struct sockaddr *) kargs[4], kargs[5]);
 			break;
 		case SYS_RECV:
-			ret = sys_recv(args[0], (void *) args[1], args[2], args[3]);
+			ret = sys_recv(kargs[0], (void *) kargs[1], kargs[2], kargs[3]);
 			break;
 		case SYS_RECVFROM:
-			ret = sys_recvfrom(args[0], (void *) args[1], args[2], args[3], (struct sockaddr *) args[4], (size_t *) args[5]);
+			ret = sys_recvfrom(kargs[0], (void *) kargs[1], kargs[2], kargs[3], (struct sockaddr *) kargs[4], (size_t *) kargs[5]);
 			break;
 		case SYS_SHUTDOWN:
-			ret = sys_shutdown(args[0], args[1]);
+			ret = sys_shutdown(kargs[0], kargs[1]);
 			break;
 		case SYS_SETSOCKOPT:
-			ret = sys_setsockopt(args[0], args[1], args[2], (char *) args[3], args[4]);
+			ret = sys_setsockopt(kargs[0], kargs[1], kargs[2], (char *) kargs[3], kargs[4]);
 			break;
 		case SYS_GETSOCKOPT:
-			ret = sys_getsockopt(args[0], args[1], args[2], (char *) args[3], (size_t *) args[4]);
+			ret = sys_getsockopt(kargs[0], kargs[1], kargs[2], (char *) kargs[3], (size_t *) kargs[4]);
 			break;
 		case SYS_SENDMSG:
-			ret = sys_sendmsg(args[0], (struct msghdr *) args[1], args[2]);
+			ret = sys_sendmsg(kargs[0], (struct msghdr *) kargs[1], kargs[2]);
 			break;
 		case SYS_RECVMSG:
-			ret = sys_recvmsg(args[0], (struct msghdr *) args[1], args[2]);
+			ret = sys_recvmsg(kargs[0], (struct msghdr *) kargs[1], kargs[2]);
 			break;
 		default:
 			ret = -EINVAL;

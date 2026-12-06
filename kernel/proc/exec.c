@@ -3,9 +3,13 @@
 #include <proc/ptrace.h>
 #include <proc/elf.h>
 #include <x86/ldt.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
+
+#define MAX_ARG_STRLEN			(16 * PAGE_SIZE)
+#define MAX_ARG_TOTAL			(24 * PAGE_SIZE)
 
 /* binary formats */
 static LIST_HEAD(formats);
@@ -28,6 +32,70 @@ void copy_strings(struct binprm *bprm, int argc, char **argv)
 
 	/* update program position */
 	bprm->p = p;
+}
+
+/*
+ * Count user strings and their total length.
+ */
+static int count_user_strings(char *const argv[], int *count, int *len)
+{
+	const char *str;
+	long n;
+	int i;
+
+	*count = *len = 0;
+	if (!argv)
+		return 0;
+
+	for (i = 0;; i++) {
+		/* get string pointer */
+		if (get_user(str, &argv[i]))
+			return -EFAULT;
+		if (!str)
+			break;
+
+		/* get string length */
+		n = strnlen_user(str, MAX_ARG_STRLEN);
+		if (!n)
+			return -EFAULT;
+
+		/* check length */
+		if (n > MAX_ARG_STRLEN || *len + n > MAX_ARG_TOTAL)
+			return -E2BIG;
+
+		*len += n;
+	}
+
+	*count = i;
+	return 0;
+}
+
+/*
+ * Copy using strings to binary program struct.
+ */
+static int copy_user_strings(struct binprm *bprm, int argc, char *const argv[], size_t room)
+{
+	const char *str;
+	long n;
+	int i;
+
+	for (i = 0; i < argc; i++) {
+		/* get string pointer */
+		if (get_user(str, &argv[i]) || !str)
+			return -EFAULT;
+
+		/* copy string */
+		n = strncpy_from_user(bprm->p, str, room);
+		if (n < 0)
+			return -EFAULT;
+		if ((size_t) n >= room)
+			return -E2BIG;
+
+		bprm->p += n + 1;
+		room -= n + 1;
+	}
+
+	return 0;
 }
 
 /*
@@ -387,21 +455,28 @@ int search_binary_handler(struct binprm *bprm)
 /*
  * Execve system call.
  */
-int sys_execve(const char *path, char *const argv[], char *const envp[])
+int sys_execve(const char *upath, char *const argv[], char *const envp[])
 {
 	struct dentry *dentry;
 	int ret, was_dumpable;
 	struct binprm bprm;
-	size_t i;
+	char *kpath;
+
+	/* copy path from user space */
+	kpath = getname(upath);
+	if (IS_ERR(kpath))
+		return PTR_ERR(kpath);
 
 	/* resolve path */
-	dentry = open_namei(AT_FDCWD, path, 0, 0);
-	if (IS_ERR(dentry))
+	dentry = open_namei(AT_FDCWD, kpath, 0, 0);
+	if (IS_ERR(dentry)) {
+		putname(kpath);
 		return PTR_ERR(dentry);
+	}
 
 	/* reset barg */
 	memset(&bprm, 0, sizeof(struct binprm));
-	bprm.filename = path;
+	bprm.filename = kpath;
 	bprm.dentry = dentry;
 	was_dumpable = current->dumpable;
 	current->dumpable = 0;
@@ -412,14 +487,14 @@ int sys_execve(const char *path, char *const argv[], char *const envp[])
 		goto out;
 
 	/* get argc */
-	for (i = 0; argv && argv[i]; i++)
-		bprm.argv_len += strlen(argv[i]) + 1;
-	bprm.argc = i;
+	ret = count_user_strings(argv, &bprm.argc, &bprm.argv_len);
+	if (ret)
+		goto out;
 
 	/* get envc */
-	for (i = 0; envp && envp[i]; i++)
-		bprm.envp_len += strlen(envp[i]) + 1;
-	bprm.envc = i;
+	ret = count_user_strings(envp, &bprm.envc, &bprm.envp_len);
+	if (ret)
+		goto out;
 
 	/* allocate buffer */
 	bprm.buf_args = bprm.p = (char *) kmalloc(bprm.argv_len + bprm.envp_len);
@@ -429,8 +504,12 @@ int sys_execve(const char *path, char *const argv[], char *const envp[])
 	}
 
 	/* copy argv/envp to binary program structure */
-	copy_strings(&bprm, bprm.argc, (char **) argv);
-	copy_strings(&bprm, bprm.envc, (char **) envp);
+	ret = copy_user_strings(&bprm, bprm.argc, argv, bprm.argv_len);
+	if (ret)
+		goto out;
+	ret = copy_user_strings(&bprm, bprm.envc, envp, bprm.envp_len);
+	if (ret)
+		goto out;
 
 	/* load binary */
 	ret = search_binary_handler(&bprm);
@@ -438,6 +517,7 @@ int sys_execve(const char *path, char *const argv[], char *const envp[])
 	/* handle success */
 	if (ret >= 0) {
 		current->dumpable = bprm.dumpable;
+		putname(kpath);
 		return ret;
 	}
 out:
@@ -445,6 +525,7 @@ out:
 	if (bprm.dentry)
 		dput(bprm.dentry);
 	kfree(bprm.buf_args);
+	putname(kpath);
 	current->dumpable = was_dumpable;
 	return ret;
 }

@@ -1,5 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -484,7 +485,8 @@ int sys_getcwd(char *buf, size_t size)
 		len = PAGE_SIZE + page - cwd;
 		if (len <= size) {
 			ret = len;
-			memcpy(buf, cwd, len);
+			if (copy_to_user(buf, cwd, len))
+				ret = -EFAULT;
 		} else {
 			ret = -ERANGE;
 		}

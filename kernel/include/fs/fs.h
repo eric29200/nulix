@@ -385,6 +385,7 @@ int init_private_file(struct file *filp, struct dentry *dentry, mode_t mode);
 int permission(struct inode *inode, int mask);
 struct dentry *lookup_dentry(int dirfd, struct dentry *base, const char *pathname, int follow_link);
 struct dentry *namei(int dirfd, const char *pathname, int follow_link);
+struct dentry *user_namei(int dirfd, const char *upathname, int follow_link);
 struct dentry *open_namei(int dirfd, const char *pathname, int flags, mode_t mode);
 char *page_getlink(struct dentry *dentry, struct page **ppage);
 int vfs_readlink(char *buf, size_t bufsize, const char *link);

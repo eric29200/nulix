@@ -1,8 +1,8 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <stderr.h>
 
 /*
  * Faccessat system call.
@@ -29,7 +29,20 @@ static int do_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
  */
 int sys_access(const char *filename, mode_t mode)
 {
-	return do_faccessat(AT_FDCWD, filename, mode, 0);
+	char *kfilename;
+	int ret;
+
+	/* copy path from user space */
+	kfilename = getname(filename);
+	ret = PTR_ERR(kfilename);
+	if (IS_ERR(kfilename))
+		goto out;
+
+	/* do access */
+	ret = do_faccessat(AT_FDCWD, kfilename, mode, 0);
+	putname(kfilename);
+out:
+	return ret;
 }
 
 /*
@@ -37,7 +50,20 @@ int sys_access(const char *filename, mode_t mode)
  */
 int sys_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
 {
-	return do_faccessat(dirfd, pathname, mode, flags);
+	char *kfilename;
+	int ret;
+
+	/* copy path from user space */
+	kfilename = getname(pathname);
+	ret = PTR_ERR(kfilename);
+	if (IS_ERR(kfilename))
+		goto out;
+
+	/* do access */
+	ret = do_faccessat(dirfd, kfilename, mode, flags);
+	putname(kfilename);
+out:
+	return ret;
 }
 
 /*
@@ -45,7 +71,20 @@ int sys_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
  */
 int sys_faccessat2(int dirfd, const char *pathname, mode_t mode, int flags)
 {
-	return do_faccessat(dirfd, pathname, mode, flags);
+	char *kfilename;
+	int ret;
+
+	/* copy path from user space */
+	kfilename = getname(pathname);
+	ret = PTR_ERR(kfilename);
+	if (IS_ERR(kfilename))
+		goto out;
+
+	/* do access */
+	ret = do_faccessat(dirfd, kfilename, mode, flags);
+	putname(kfilename);
+out:
+	return ret;
 }
 
 /*
