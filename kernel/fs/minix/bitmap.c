@@ -175,6 +175,9 @@ struct inode *minix_new_inode(struct super_block *sb)
 	MINIX_SET_BITMAP(sbi->s_imap[i], j);
 	mark_buffer_dirty(sbi->s_imap[i]);
 
+	/* hash inode */
+	add_to_inode_cache(inode);
+
 	return inode;
 }
 

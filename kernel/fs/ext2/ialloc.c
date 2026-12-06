@@ -125,6 +125,9 @@ allocated:
 	/* mark inode dirty */
 	mark_inode_dirty(inode);
 
+	/* hash inode */
+	add_to_inode_cache(inode);
+
 	return inode;
 }
 

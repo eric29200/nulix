@@ -269,9 +269,13 @@ static int do_remount_sb(struct super_block *sb, uint32_t flags)
 		return -EACCES;
 
 	/* check if we can remount read only */
-	if ((flags & MS_RDONLY) && !(sb->s_flags & MS_RDONLY))
+	if ((flags & MS_RDONLY) && !(sb->s_flags & MS_RDONLY)) {
 		if (!fs_may_remount_ro(sb))
 			return -EBUSY;
+
+		/* sync disk */
+		sync_dev(sb->s_dev);
+	}
 
 	/* update flags */
 	sb->s_flags = flags;

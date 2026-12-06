@@ -580,8 +580,8 @@ static void sync_buffers(dev_t dev)
  */
 void sync_dev(dev_t dev)
 {
-	sync_buffers(dev);
 	sync_inodes(dev);
+	sync_buffers(dev);
 }
 
 /*
