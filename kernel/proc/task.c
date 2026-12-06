@@ -388,8 +388,15 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 
 		/* duplicate address limit */
 		task->thread.addr_limit = parent->thread.addr_limit;
+
+		/* duplicate fpu registers */
+		if (parent == current)
+			fpu_save(&task->thread.fpu);
+		else
+			memcpy(&task->thread.fpu, &parent->thread.fpu, sizeof(union fpu_state));
 	} else {
 		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.tls);
+		fpu_init_state(&task->thread.fpu);
 		task->thread.addr_limit = KERNEL_DS;
 	}
 

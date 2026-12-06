@@ -10,6 +10,7 @@
 #include <lib/list.h>
 #include <x86/tls.h>
 #include <x86/segment.h>
+#include <x86/fpu.h>
 #include <resource.h>
 #include <stddef.h>
 
@@ -61,6 +62,7 @@ struct thread_struct {
 	unsigned long			esp;					/* kernel stack pointer */
 	struct desc_struct		tls;					/* Thread Local Storage address */
 	struct registers		regs;					/* saved registers at syscall entry */
+	union fpu_state			fpu;					/* saved fpu/sse registers */
 };
 
 /*

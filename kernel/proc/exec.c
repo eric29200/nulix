@@ -4,6 +4,7 @@
 #include <proc/elf.h>
 #include <x86/ldt.h>
 #include <x86/uaccess.h>
+#include <x86/fpu.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -516,6 +517,7 @@ int sys_execve(const char *upath, char *const argv[], char *const envp[])
 
 	/* handle success */
 	if (ret >= 0) {
+		fpu_reset();
 		current->dumpable = bprm.dumpable;
 		putname(kpath);
 		return ret;

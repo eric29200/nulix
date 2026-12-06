@@ -66,6 +66,11 @@ static void switch_to(struct task *prev, struct task *next)
 	/* get previous stack pointer */
 	prev_esp = prev ? &prev->thread.esp : &boot_esp;
 
+	/* switch fpu/sse registers */
+	if (prev)
+		fpu_save(&prev->thread.fpu);
+	fpu_restore(&next->thread.fpu);
+
 	/* load current task */
 	switch_ldt(prev, next);
 	load_tss(next->thread.kernel_stack);

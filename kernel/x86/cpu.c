@@ -1,4 +1,5 @@
 #include <x86/cpu.h>
+#include <x86/fpu.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -194,6 +195,14 @@ size_t get_cpuinfo(char *page)
 }
 
 /*
+ * Does boot CPU support a feature ?
+ */
+int cpu_has_feature(uint32_t feature)
+{
+	return (boot_cpu_data.x86_capability & feature) != 0;
+}
+
+/*
  * Init boot CPU.
  */
 static void init_boot_cpu()
@@ -253,4 +262,7 @@ void init_cpu()
 				break;
 		}
 	}
+
+	/* init fpu */
+	init_fpu();
 }
