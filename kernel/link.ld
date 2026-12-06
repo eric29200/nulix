@@ -8,7 +8,11 @@ SECTIONS {
 	{
 		*(.multiboot)
 		*(.text)
+		*(.text.*)
 	}
+	
+	. = ALIGN (0x1000);
+	kernel_text_end = .;
 
 	.rodata ALIGN (0x1000) :
 	{

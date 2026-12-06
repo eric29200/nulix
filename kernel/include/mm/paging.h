@@ -31,6 +31,9 @@ typedef unsigned long pte_t;
 #define PTE_TABLE_MASK			((PTRS_PER_PTE - 1) * sizeof(pte_t))
 #define PMD_TABLE_MASK			((PTRS_PER_PMD - 1) * sizeof(pmd_t))
 
+#define CR0_WP				0x00010000		/* write protect */
+#define CR0_PG				0x80000000		/* paging */
+
 #define PAGE_PRESENT			0x001
 #define PAGE_RW				0x002
 #define PAGE_USER			0x004

@@ -17,6 +17,9 @@ struct page *page_array;
 /* page directories */
 pgd_t *pgd_kernel = NULL;
 
+/* end of kernel code */
+extern char kernel_text_end[];
+
 /*
  * Wait on a page.
  */
@@ -615,7 +618,7 @@ void switch_pgd(pgd_t *pgd)
 	__asm__ volatile("mov %%cr0, %0" : "=r" (cr0));
 
 	/* enable paging */
-	cr0 |= 0x80000000;
+	cr0 |= CR0_PG | CR0_WP;
 	__asm__ volatile("mov %0, %%cr0" :: "r" (cr0));
 }
 
@@ -808,7 +811,11 @@ int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned l
 	memset(pgd_kernel, 0, PAGE_SIZE);
 	kernel_end = (unsigned long) pgd_kernel + PAGE_SIZE;
 
-	/* map kernel code pages to low memory */
+	/*
+	 * Map kernel code pages to low memory :
+	 *   - kernel code is read only
+	 *   - everything else (kernel data, bss, boot page tables, bios area) is read/write
+	 */
 	pmd = pmd_offset(pgd_kernel);
 	for (addr = KCODE_START; addr < KCODE_END; ) {
 		/* allocate page table */
@@ -818,7 +825,10 @@ int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned l
 		/* set page table entries */
 		for (i = 0; i < PTRS_PER_PTE; i++) {
 			pte = (pte_t *) (*pmd & PAGE_MASK) + i;
-			*pte = mk_pte_phys(addr, PAGE_READONLY);
+			if (addr >= kernel_start && addr < (unsigned long) kernel_text_end)
+				*pte = mk_pte_phys(addr, PAGE_READONLY);
+			else
+				*pte = mk_pte_phys(addr, PAGE_KERNEL);
 			addr += PAGE_SIZE;
 		}
 
