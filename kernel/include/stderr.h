@@ -63,6 +63,7 @@
 #define	EINPROGRESS	115	/* Operation now in progress */
 #define	EREMOTEIO	121	/* Remote I/O error */
 #define ERESTARTSYS	512	/* Restart system call */
+#define ERESTARTNOINTR	513	/* Always restart */
 #define ERESTARTNOHAND	514	/* restart if no handler */
 #define ENOIOCTLCMD	515	/* no ioctl command */
 

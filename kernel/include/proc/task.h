@@ -145,6 +145,8 @@ struct task {
 	sigset_t			saved_sigmask;			/* saved signals mask */
 	struct task_io_accounting	ioac;				/* i/o accounting */
 	struct rlimit			rlim[RLIM_NLIMITS];		/* resource limits */
+	unsigned long			sas_ss_sp;			/* alternate signal stack address */
+	size_t				sas_ss_size;			/* alternate signal stack size */
 	struct timer_event		real_timer;			/* timer */
 	struct wait_queue_head 		wait_child_exit;		/* wait queue for child exit */
 	struct thread_struct		thread;				/* thread stuff */

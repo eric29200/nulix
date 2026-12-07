@@ -295,6 +295,10 @@ static void flush_signal_handlers()
 		current->sig->action[i].sa_flags = 0;
 		sigemptyset(&current->sig->action[i].sa_mask);
 	}
+
+	/* no alternate signal stack in the new program */
+	current->sas_ss_sp = 0;
+	current->sas_ss_size = 0;
 }
 
 /*

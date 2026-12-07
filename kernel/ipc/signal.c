@@ -32,6 +32,21 @@ struct sigframe {
 	char			retcode[8];
 };
 
+/*
+ * Signal frame of SA_SIGINFO handlers : handler(sig, &frame->info, &frame->uc).
+ *
+ * Trampoline : "movl $__NR_rt_sigreturn, %eax ; int $0x80" -> in rt_sigreturn, user esp = &frame->sig.
+ */
+struct rt_sigframe {
+	unsigned long		pretcode;
+	int			sig;
+	unsigned long		pinfo;
+	unsigned long		puc;
+	siginfo_t		info;
+	struct ucontext		uc;
+	char			retcode[8];
+};
+
 /* global variables */
 static size_t nr_queued_signals = 0;
 
@@ -264,11 +279,34 @@ static int kill_something_info(pid_t pid, int sig, siginfo_t *info)
 }
 
 /*
+ * Is a user stack pointer on the alternate signal stack ?
+ */
+static int on_sig_stack(unsigned long sp)
+{
+	return sp - current->sas_ss_sp < current->sas_ss_size;
+}
+
+/*
+ * Get alternate signal stack flags.
+ */
+static int sas_ss_flags(unsigned long sp)
+{
+	if (!current->sas_ss_size)
+		return SS_DISABLE;
+
+	return on_sig_stack(sp) ? SS_ONSTACK : 0;
+}
+
+/*
  * Choose where to put a signal frame on user stack. FPU state is saved above the frame.
  */
-static unsigned long get_sigframe(struct registers *regs, size_t frame_size, unsigned long *fpstate)
+static unsigned long get_sigframe(struct registers *regs, struct sigaction *act, size_t frame_size, unsigned long *fpstate)
 {
 	unsigned long sp = regs->useresp;
+
+	/* switch to alternate signal stack (unless already on it) */
+	if ((act->sa_flags & SA_ONSTACK) && current->sas_ss_size && !on_sig_stack(sp))
+		sp = current->sas_ss_sp + current->sas_ss_size;
 
 	/* FPU state (fxsave needs 16 bytes alignment) */
 	sp = (sp - sizeof(union fpu_state)) & ~15UL;
@@ -380,7 +418,7 @@ static int setup_frame(int sig, struct sigaction *act, sigset_t *oldset, struct 
 	unsigned long fpstate;
 
 	/* choose frame location */
-	uframe = (struct sigframe *) get_sigframe(regs, sizeof(struct sigframe), &fpstate);
+	uframe = (struct sigframe *) get_sigframe(regs, act, sizeof(struct sigframe), &fpstate);
 
 	/* save interrupted context */
 	if (setup_sigcontext(&uframe->sc, fpstate, regs, oldset->sig[0]))
@@ -399,7 +437,7 @@ static int setup_frame(int sig, struct sigaction *act, sigset_t *oldset, struct 
 	frame.retcode[7] = 0x80;
 
 	/* return address of the handler */
-	if ((act->sa_flags & SA_RESTORER) && !(act->sa_flags & SA_SIGINFO))
+	if (act->sa_flags & SA_RESTORER)
 		frame.pretcode = (unsigned long) act->sa_restorer;
 	else
 		frame.pretcode = (unsigned long) uframe->retcode;
@@ -423,15 +461,136 @@ static int setup_frame(int sig, struct sigaction *act, sigset_t *oldset, struct 
 }
 
 /*
+ * Build a signal frame on user stack and make the process run the handler (SA_SIGINFO handlers).
+ */
+static int setup_rt_frame(int sig, struct sigaction *act, siginfo_t *info, sigset_t *oldset, struct registers *regs)
+{
+	unsigned long fpstate, hdr[4];
+	struct rt_sigframe *uframe;
+	struct ucontext uc;
+	char retcode[8];
+
+	/* choose frame location */
+	uframe = (struct rt_sigframe *) get_sigframe(regs, act, sizeof(struct rt_sigframe), &fpstate);
+
+	/* signal informations */
+	if (copy_to_user(&uframe->info, info, sizeof(siginfo_t)))
+		return -EFAULT;
+
+	/* user context */
+	memset(&uc, 0, sizeof(struct ucontext));
+	uc.uc_stack.ss_sp = (void *) current->sas_ss_sp;
+	uc.uc_stack.ss_size = current->sas_ss_size;
+	uc.uc_stack.ss_flags = sas_ss_flags(regs->useresp);
+	uc.uc_sigmask = *oldset;
+	if (copy_to_user(&uframe->uc, &uc, offsetof(struct ucontext, uc_mcontext))
+	    || copy_to_user(&uframe->uc.uc_sigmask, &uc.uc_sigmask, sizeof(sigset_t)))
+		return -EFAULT;
+
+	/* save interrupted context */
+	if (setup_sigcontext(&uframe->uc.uc_mcontext, fpstate, regs, oldset->sig[0]))
+		return -EFAULT;
+
+	/* trampoline code : "movl $__NR_rt_sigreturn, %eax ; int $0x80" */
+	retcode[0] = 0xB8;
+	*((unsigned long *) (retcode + 1)) = __NR_rt_sigreturn;
+	retcode[5] = 0xCD;
+	retcode[6] = 0x80;
+	retcode[7] = 0;
+	if (copy_to_user(uframe->retcode, retcode, sizeof(retcode)))
+		return -EFAULT;
+
+	/* return address and arguments of the handler */
+	hdr[0] = (act->sa_flags & SA_RESTORER) ? (unsigned long) act->sa_restorer : (unsigned long) uframe->retcode;
+	hdr[1] = sig;
+	hdr[2] = (unsigned long) &uframe->info;
+	hdr[3] = (unsigned long) &uframe->uc;
+	if (copy_to_user(uframe, hdr, sizeof(hdr)))
+		return -EFAULT;
+
+	/* run handler(sig, &info, &uc) */
+	regs->useresp = (unsigned long) uframe;
+	regs->eip = (unsigned long) act->sa_handler;
+	regs->eax = sig;
+	regs->edx = hdr[2];
+	regs->ecx = hdr[3];
+	regs->ds = regs->es = regs->ss = USER_DSEG;
+	regs->cs = USER_CSEG;
+	regs->eflags &= ~0x100;
+
+	return 0;
+}
+
+/*
+ * Get/set alternate signal stack system call.
+ */
+int sys_sigaltstack(const stack_t *uss, stack_t *uoss)
+{
+	unsigned long sp = current->thread.regs.useresp;
+	stack_t ss, oss;
+
+	/* get current stack */
+	oss.ss_sp = (void *) current->sas_ss_sp;
+	oss.ss_size = current->sas_ss_size;
+	oss.ss_flags = sas_ss_flags(sp);
+
+	/* set new stack */
+	if (uss) {
+		if (copy_from_user(&ss, uss, sizeof(stack_t)))
+			return -EFAULT;
+
+		/* can't change stack while running on it */
+		if (on_sig_stack(sp))
+			return -EPERM;
+
+		/* check flags */
+		if (ss.ss_flags & ~SS_DISABLE)
+			return -EINVAL;
+
+		if (ss.ss_flags & SS_DISABLE) {
+			ss.ss_sp = NULL;
+			ss.ss_size = 0;
+		} else if (ss.ss_size < MINSIGSTKSZ) {
+			return -ENOMEM;
+		}
+
+		current->sas_ss_sp = (unsigned long) ss.ss_sp;
+		current->sas_ss_size = ss.ss_size;
+	}
+
+	/* return old stack */
+	if (uoss && copy_to_user(uoss, &oss, sizeof(stack_t)))
+		return -EFAULT;
+
+	return 0;
+}
+
+/*
  * Handle user signal handler.
  */
-static void handle_signal(struct registers *regs, int sig, struct sigaction *act)
+static void handle_signal(struct registers *regs, int sig, siginfo_t *info, struct sigaction *act)
 {
 	sigset_t oldset;
+	int ret;
 
- 	/* from a system call : return -EINTR */
- 	if ((int) regs->orig_eax >= 0 && (int) regs->eax == -ERESTARTSYS)
- 		regs->eax = -EINTR;
+	/* interrupted system call : return -EINTR or restart it after the handler (SA_RESTART) */
+	if ((int) regs->orig_eax >= 0) {
+		switch ((int) regs->eax) {
+			case -ERESTARTNOHAND:
+				regs->eax = -EINTR;
+				break;
+			case -ERESTARTSYS:
+				if (!(act->sa_flags & SA_RESTART)) {
+					regs->eax = -EINTR;
+					break;
+				}
+				/* fall through */
+			case -ERESTARTNOINTR:
+				regs->eax = regs->orig_eax;
+				regs->eip -= 2;
+				break;
+		}
+	}
 
 	/* sigmask to restore at the end of the handler (sigsuspend : sigmask before sigsuspend) */
 	oldset = current->blocked;
@@ -441,13 +600,25 @@ static void handle_signal(struct registers *regs, int sig, struct sigaction *act
  	}
 
 	/* build signal frame on user stack */
-	if (setup_frame(sig, act, &oldset, regs)) {
+	if (act->sa_flags & SA_SIGINFO)
+		ret = setup_rt_frame(sig, act, info, &oldset, regs);
+	else
+		ret = setup_frame(sig, act, &oldset, regs);
+
+	/* can't write on user stack : kill process */
+	if (ret) {
 		printk("Process %d (%s) : can't deliver signal %d (bad stack 0x%x)\n", current->pid, current->name, sig, regs->useresp);
 		do_exit(SIGSEGV);
 	}
 
-	/* block this signal during its handler */
-	sigaddset(&current->blocked, sig);
+	/* one shot handler */
+	if (act->sa_flags & SA_RESETHAND)
+		act->sa_handler = SIG_DFL;
+
+	/* block signals during handler : sa_mask + this signal (unless SA_NODEFER) */
+	sigorsets(&current->blocked, &act->sa_mask);
+	if (!(act->sa_flags & SA_NODEFER))
+		sigaddset(&current->blocked, sig);
 	sigdelsetmask(&current->blocked, sigmask(SIGKILL) | sigmask(SIGSTOP));
 }
 
@@ -656,7 +827,7 @@ int do_signal(struct registers *regs)
 			}
 		}
 
-		handle_signal(regs, sig, act);
+		handle_signal(regs, sig, &info, act);
 		return 1;
 	}
 
@@ -666,11 +837,11 @@ int do_signal(struct registers *regs)
 		sigemptyset(&current->saved_sigmask);
 	}
 
-	/* interrupted system call : redo it */
-	if (regs->orig_eax && ((int) regs->eax == -ERESTARTSYS || (int) regs->eax == -ERESTARTNOHAND)) {
-		regs->eax = regs->orig_eax;
-		regs->eip -= 2;
-	}
+	/* interrupted system call, no handler : redo it */
+	if ((int) regs->orig_eax >= 0 && ((int) regs->eax == -ERESTARTSYS || (int) regs->eax == -ERESTARTNOHAND || (int) regs->eax == -ERESTARTNOINTR)) {
+ 		regs->eax = regs->orig_eax;
+ 		regs->eip -= 2;
+ 	}
 
 	return 0;
 }
@@ -832,6 +1003,36 @@ int sys_sigreturn()
 
 	/* restore registers */
 	if (restore_sigcontext(regs, &frame->sc, &eax))
+		goto badframe;
+
+	/* return value = eax of interrupted code */
+	return eax;
+badframe:
+	do_exit(SIGSEGV);
+	return 0;
+}
+
+/*
+ * Signal return system call (end of a SA_SIGINFO signal handler, see struct rt_sigframe).
+ */
+int sys_rt_sigreturn()
+{
+	struct registers *regs = &current->thread.regs;
+	struct rt_sigframe *frame;
+	unsigned long eax;
+	sigset_t set;
+
+	/* trampoline popped pretcode */
+	frame = (struct rt_sigframe *) (regs->useresp - 4);
+
+	/* restore blocked signals */
+	if (copy_from_user(&set, &frame->uc.uc_sigmask, sizeof(sigset_t)))
+		goto badframe;
+	sigdelsetmask(&set, sigmask(SIGKILL) | sigmask(SIGSTOP));
+	current->blocked = set;
+
+	/* restore registers */
+	if (restore_sigcontext(regs, &frame->uc.uc_mcontext, &eax))
 		goto badframe;
 
 	/* return value = eax of interrupted code */

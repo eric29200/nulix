@@ -178,6 +178,8 @@ static const void *syscalls[] = {
 	[__NR_socketpair]		= sys_socketpair,
 	[__NR_swapon]			= sys_swapon,
 	[__NR_swapoff]			= sys_swapoff,
+	[__NR_rt_sigreturn]		= sys_rt_sigreturn,
+	[__NR_sigaltstack]		= sys_sigaltstack,
 };
 
 /*

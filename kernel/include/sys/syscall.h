@@ -92,6 +92,7 @@
 #define __NR_mremap			163
 #define __NR_poll			168
 #define __NR_prctl			172
+#define __NR_rt_sigreturn		173
 #define __NR_rt_sigaction		174
 #define __NR_rt_sigprocmask		175
 #define __NR_rt_sigpending		176
@@ -100,6 +101,7 @@
 #define __NR_pread64			180
 #define __NR_write64			181
 #define __NR_getcwd			183
+#define __NR_sigaltstack		186
 #define __NR_vfork			190
 #define __NR_mmap2			192
 #define __NR_truncate64			193

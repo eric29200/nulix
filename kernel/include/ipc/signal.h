@@ -59,8 +59,17 @@
 #define SIG_IGN		((sighandler_t) 1)	/* ignore signal handler */
 #define SIG_ERR		((sighandler_t) -1)	/* error signal handler */
 
-#define SA_RESTORER	0x04000000
 #define SA_SIGINFO	0x00000004
+#define SA_RESTORER	0x04000000
+#define SA_ONSTACK	0x08000000
+#define SA_RESTART	0x10000000
+#define SA_NODEFER	0x40000000
+#define SA_RESETHAND	0x80000000
+
+/* signal stack flags */
+#define SS_ONSTACK	1
+#define SS_DISABLE	2
+#define MINSIGSTKSZ	2048
 
 #define sigmask(sig)	(1UL << ((sig) - 1))
 
@@ -177,6 +186,26 @@ struct sigcontext {
 	unsigned long		fpstate;
 	unsigned long		oldmask;
 	unsigned long		cr2;
+};
+
+/*
+ * Signal stack.
+ */
+typedef struct {
+	void *			ss_sp;
+	int			ss_flags;
+	size_t			ss_size;
+} stack_t;
+
+/*
+ * User context given to SA_SIGINFO handlers.
+ */
+struct ucontext {
+	unsigned long		uc_flags;
+	struct ucontext *	uc_link;
+	stack_t			uc_stack;
+	struct sigcontext	uc_mcontext;		/* interrupted context (registers) */
+	sigset_t		uc_sigmask;		/* blocked signals to restore */
 };
 
 /*
@@ -364,6 +393,8 @@ int sys_rt_sigtimedwait(const sigset_t *sigset, void *info, const struct old_tim
 int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize);
 int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact, size_t sigsetsize);
 int sys_sigreturn();
+int sys_rt_sigreturn();
+int sys_sigaltstack(const stack_t *ss, stack_t *oss);
 int sys_kill(pid_t pid, int sig);
 int sys_tkill(pid_t pid, int sig);
 

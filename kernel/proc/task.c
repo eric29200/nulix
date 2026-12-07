@@ -593,6 +593,12 @@ static struct task *create_task(struct task *parent, unsigned long clone_flags, 
 	if (parent)
 		memcpy(task->name, parent->name, TASK_NAME_LEN);
 
+	/* inherit alternate signal stack (not for threads : they have their own stack) */
+	if (parent && !(clone_flags & CLONE_VM)) {
+		task->sas_ss_sp = parent->sas_ss_sp;
+		task->sas_ss_size = parent->sas_ss_size;
+	}
+
 	/* copy task */
 	if (task_copy_flags(task, parent, clone_flags))
 		goto err_flags;

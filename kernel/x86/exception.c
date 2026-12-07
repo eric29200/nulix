@@ -48,6 +48,10 @@ void register_exception_handler(uint32_t n, void *handler)
  */
 void exception_handler(struct registers *regs)
 {
+	/* exception from user mode : this is not a system call */
+	if ((regs->cs & 3) == 3 && regs->int_no != 0x80)
+		regs->orig_eax = -1;
+
 	/* handle exception */
 	if (exception_handlers[regs->int_no]) {
 		exception_handlers[regs->int_no](regs);

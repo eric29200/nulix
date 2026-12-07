@@ -87,6 +87,10 @@ void irq_handler(struct registers *regs)
 	int irq = regs->int_no, ret;
 	struct irq_action *action;
 
+	/* interrupt from user mode : this is not a system call */
+	if ((regs->cs & 3) == 3)
+		regs->orig_eax = -1;
+
 	/* update kernel statistics */
 	kstat.irqs[irq]++;
 
