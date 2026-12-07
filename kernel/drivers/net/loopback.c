@@ -11,11 +11,20 @@
  */
 static int loopback_start_xmit(struct sk_buff *skb, struct net_device *net_dev)
 {
+	struct sk_buff *skb_rx;
+
+	/* clone socket buffer */
+	skb_rx = skb_clone(skb);
+	if (!skb_rx) {
+		net_dev->stats.tx_dropped++;
+		return -ENOMEM;
+	}
+
 	/* set network device */
-	skb->dev = net_dev;
+	skb_rx->dev = net_dev;
 
 	/* decode ethernet header */
-	ethernet_receive(skb);
+	ethernet_receive(skb_rx);
 
 	/* update transmit and receive stats */
 	net_dev->stats.tx_packets++;
@@ -24,7 +33,7 @@ static int loopback_start_xmit(struct sk_buff *skb, struct net_device *net_dev)
 	net_dev->stats.rx_bytes += skb->size;
 
 	/* receive packet */
-	netif_rx(skb);
+	netif_rx(skb_rx);
 
 	return 0;
 }
