@@ -59,6 +59,9 @@
 #define SIG_IGN		((sighandler_t) 1)	/* ignore signal handler */
 #define SIG_ERR		((sighandler_t) -1)	/* error signal handler */
 
+#define SA_RESTORER	0x04000000
+#define SA_SIGINFO	0x00000004
+
 #define sigmask(sig)	(1UL << ((sig) - 1))
 
 typedef void (*sighandler_t)(int);
@@ -156,6 +159,24 @@ struct sigqueue {
 struct sigpending {
 	struct list_head	list;
 	sigset_t		signal;
+};
+
+/*
+ * Registers saved on user stack at signal delivery.
+ */
+struct sigcontext {
+	unsigned long		gs, fs, es, ds;
+	unsigned long		edi, esi, ebp, esp, ebx, edx, ecx, eax;
+	unsigned long		trapno;
+	unsigned long		err;
+	unsigned long		eip;
+	unsigned long		cs;
+	unsigned long		eflags;
+	unsigned long		esp_at_signal;
+	unsigned long		ss;
+	unsigned long		fpstate;
+	unsigned long		oldmask;
+	unsigned long		cr2;
 };
 
 /*

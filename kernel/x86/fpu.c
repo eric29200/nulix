@@ -41,6 +41,21 @@ void fpu_restore(union fpu_state *state)
 }
 
 /*
+ * Restore FPU registers given by user space (signal return).
+ */
+void fpu_restore_user(union fpu_state *state)
+{
+	uint32_t mxcsr_mask;
+
+	if (has_fxsr) {
+		mxcsr_mask = init_fpu_state.fxsave.mxcsr_mask ? init_fpu_state.fxsave.mxcsr_mask : 0xFFBF;
+		state->fxsave.mxcsr &= mxcsr_mask;
+	}
+
+	fpu_restore(state);
+}
+
+/*
  * Get a clean FPU state.
  */
 void fpu_init_state(union fpu_state *state)

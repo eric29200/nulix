@@ -89,7 +89,6 @@ struct fs_struct {
  */
 struct signal_struct {
 	int				count;				/* reference counter */
-	int				in_sig;				/* task in signal handler ? */
 	struct sigaction		action[_NSIG];			/* signal handlers */
 };
 
@@ -146,7 +145,6 @@ struct task {
 	sigset_t			saved_sigmask;			/* saved signals mask */
 	struct task_io_accounting	ioac;				/* i/o accounting */
 	struct rlimit			rlim[RLIM_NLIMITS];		/* resource limits */
-	struct registers		signal_regs;			/* saved registers at signal entry */
 	struct timer_event		real_timer;			/* timer */
 	struct wait_queue_head 		wait_child_exit;		/* wait queue for child exit */
 	struct thread_struct		thread;				/* thread stuff */
