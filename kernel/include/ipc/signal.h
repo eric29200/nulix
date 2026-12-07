@@ -137,9 +137,9 @@ typedef struct {
  */
 struct sigaction {
 	sighandler_t		sa_handler;
-	sigset_t		sa_mask;
-	int			sa_flags;
+	unsigned long		sa_flags;
 	void			(*sa_restorer)(void);
+	sigset_t		sa_mask;
 };
 
 /*
@@ -337,11 +337,11 @@ int kill_pg(pid_t pgrp, int sig, int priv);
 int send_sig(struct task *task, int sig, int priv);
 
 int do_signal(struct registers *regs);
-int sys_rt_sigprocmask(int how, const sigset_t *set, sigset_t *oldset, size_t sigsetsize);
+int sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize);
 int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize);
 int sys_rt_sigtimedwait(const sigset_t *sigset, void *info, const struct old_timespec *uts, size_t sigsetsize);
 int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize);
-int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact);
+int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact, size_t sigsetsize);
 int sys_sigreturn();
 int sys_kill(pid_t pid, int sig);
 int sys_tkill(pid_t pid, int sig);

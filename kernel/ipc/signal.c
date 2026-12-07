@@ -569,22 +569,38 @@ int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize)
 /*
  * Sigaction system call (= change action taken by a process on receipt of a specific signal).
  */
-int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact)
+int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact, size_t sigsetsize)
 {
+	struct sigaction knewact, koldact;
+
+	/* check sigset size */
+	if (sigsetsize != sizeof(sigset_t))
+		return -EINVAL;
+
+	/* check signal */
 	if (signum < 1 || signum > _NSIG)
 		return -EINVAL;
 
 	/* SIGSTOP and SIGKILL actions can't be redefined */
-	if (signum == SIGSTOP || signum == SIGKILL)
+	if (act && (signum == SIGSTOP || signum == SIGKILL))
 		return -EINVAL;
 
+	/* copy new action from user space */
+	if (act && copy_from_user(&knewact, act, sizeof(struct sigaction)))
+		return -EFAULT;
+
 	/* save old action */
-	if (oldact)
-		*oldact = current->sig->action[signum - 1];
+	koldact = current->sig->action[signum - 1];
 
 	/* set new action */
-	if (act)
-		current->sig->action[signum - 1] = *act;
+	if (act) {
+		sigdelsetmask(&knewact.sa_mask, sigmask(SIGKILL) | sigmask(SIGSTOP));
+		current->sig->action[signum - 1] = knewact;
+	}
+
+	/* return old action */
+	if (oldact && copy_to_user(oldact, &koldact, sizeof(struct sigaction)))
+		return -EFAULT;
 
 	return 0;
 }
