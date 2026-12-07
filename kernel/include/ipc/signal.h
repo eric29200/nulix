@@ -338,9 +338,9 @@ int send_sig(struct task *task, int sig, int priv);
 
 int do_signal(struct registers *regs);
 int sys_rt_sigprocmask(int how, const sigset_t *set, sigset_t *oldset, size_t sigsetsize);
-int sys_rt_sigsuspend(sigset_t *newset, size_t sigsetsize);
+int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize);
 int sys_rt_sigtimedwait(const sigset_t *sigset, void *info, const struct old_timespec *uts, size_t sigsetsize);
-int sys_rt_sigpending(sigset_t *set, size_t sigsetsize);
+int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize);
 int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact);
 int sys_sigreturn();
 int sys_kill(pid_t pid, int sig);

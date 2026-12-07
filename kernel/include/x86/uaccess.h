@@ -83,7 +83,7 @@ static inline unsigned long copy_to_user(void *to, const void *from, unsigned lo
 /*
  * Zero a user buffer.
  */
-static inline unsigned long clear_use(void *to, unsigned long n)
+static inline unsigned long clear_user(void *to, unsigned long n)
 {
 	if (!access_ok(to, n))
 		return n;

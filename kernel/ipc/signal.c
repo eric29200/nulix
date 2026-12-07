@@ -2,6 +2,7 @@
 #include <ipc/signal.h>
 #include <proc/ptrace.h>
 #include <sys/syscall.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 
@@ -511,17 +512,22 @@ int do_signal(struct registers *regs)
 /*
  * Wait for a signal system call.
  */
-int sys_rt_sigsuspend(sigset_t *newset, size_t sigsetsize)
+int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 {
 	struct registers *regs = &current->thread.regs;
+	sigset_t knewset;
 
 	/* check sigset size */
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
 
+	/* copy new sigmask from user space */
+	if (copy_from_user(&knewset, unewset, sizeof(sigset_t)))
+		return -EFAULT;
+
 	/* set new sigmask */
 	current->saved_sigmask = current->blocked;
-	current->blocked = *newset;
+	current->blocked = knewset;
 	sigdelsetmask(&current->blocked, sigmask(SIGKILL) | sigmask(SIGSTOP));
 
 	/* get registers */
@@ -541,18 +547,21 @@ int sys_rt_sigsuspend(sigset_t *newset, size_t sigsetsize)
 /*
  * Examine pending signals.
  */
-int sys_rt_sigpending(sigset_t *set, size_t sigsetsize)
+int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize)
 {
+	sigset_t kset;
+
 	/* check sigset size */
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
 
-	if (!set)
-		return -EINVAL;
-
 	/* get pending signals */
-	*set = current->pending.signal;
-	sigandsets(set, &current->blocked);
+	kset = current->pending.signal;
+	sigandsets(&kset, &current->blocked);
+
+	/* copy signal set to user space */
+	if (copy_to_user(uset, &kset, sizeof(sigset_t)))
+		return -EFAULT;
 
 	return 0;
 }
@@ -583,28 +592,36 @@ int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *
 /*
  * Change blocked signals system call.
  */
-int sys_rt_sigprocmask(int how, const sigset_t *set, sigset_t *oldset, size_t sigsetsize)
+int sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize)
 {
+	sigset_t kset, koldset = current->blocked;
+
 	/* check sigset size */
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
 
-	/* save current sigset */
-	if (oldset)
-		*oldset = current->blocked;
+	if (uset) {
+		/* copy new set from user space */
+		if (copy_from_user(&kset, uset, sizeof(sigset_t)))
+			return -EFAULT;
 
-	if (!set)
-		return 0;
+		/* SIGKILL and SIGSTOP can't be blocked */
+		sigdelsetmask(&kset, sigmask(SIGKILL) | sigmask(SIGSTOP));
 
-	/* update sigmask */
-	if (how == SIG_BLOCK)
-	 	sigorsets(&current->blocked, set);
-	else if (how == SIG_UNBLOCK)
-	 	signandsets(&current->blocked, set);
-	else if (how == SIG_SETMASK)
-		current->blocked = *set;
-	else
-		return -EINVAL;
+		/* update sigmask */
+		if (how == SIG_BLOCK)
+			sigorsets(&current->blocked, &kset);
+		else if (how == SIG_UNBLOCK)
+			signandsets(&current->blocked, &kset);
+		else if (how == SIG_SETMASK)
+			current->blocked = kset;
+		else
+			return -EINVAL;
+	}
+
+	/* copy old sigmask to user space */
+	if (uoldset && copy_to_user(uoldset, &koldset, sizeof(sigset_t)))
+		return -EFAULT;
 
 	return 0;
 }
@@ -661,34 +678,40 @@ int sys_rt_sigtimedwait(const sigset_t *usigset, void *uinfo, const struct old_t
 {
 	time_t timeout = MAX_SCHEDULE_TIMEOUT;
 	sigset_t these, old_blocked;
-	siginfo_t info;
+	struct old_timespec kts;
+	siginfo_t kinfo;
 	int sig;
 
 	/* check sigset size */
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
 
+	/* copy timeout from user space */
+	if (uts && copy_from_user(&kts, uts, sizeof(struct old_timespec)))
+		return -EFAULT;
+
 	/* get signal set */
-	these = *usigset;
+	if (copy_from_user(&these, usigset, sizeof(sigset_t)))
+		return -EFAULT;
 	sigdelsetmask(&these, sigmask(SIGKILL) | sigmask(SIGSTOP));
 	signotset(&these);
 
 	/* find signal */
-	sig = dequeue_signal(&these, &info);
+	sig = dequeue_signal(&these, &kinfo);
 	if (!sig) {
 		old_blocked = current->blocked;
 		sigandsets(&current->blocked, &these);
 
 		/* prepare timeout */
 		if (uts)
-			timeout = old_timespec_to_jiffies(uts) + (uts->tv_sec || uts->tv_nsec);
+			timeout = old_timespec_to_jiffies(&kts) + (kts.tv_sec || kts.tv_nsec);
 
 		/* goto sleep */
 		current->state = TASK_SLEEPING;
 		timeout = schedule_timeout(timeout);
 
 		/* check signals */
-		sig = dequeue_signal(&these, &info);
+		sig = dequeue_signal(&these, &kinfo);
 		current->blocked = old_blocked;
 	}
 
@@ -697,8 +720,8 @@ int sys_rt_sigtimedwait(const sigset_t *usigset, void *uinfo, const struct old_t
 		return timeout ? -EINTR : -EAGAIN;
 
 	/* copy signal informations */
-	if (uinfo)
-		memcpy(uinfo, &info, sizeof(siginfo_t));
+	if (uinfo && copy_to_user(uinfo, &kinfo, sizeof(siginfo_t)))
+		return -EFAULT;
 
 	return sig;
 }
