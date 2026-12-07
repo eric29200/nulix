@@ -536,8 +536,11 @@ int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 	/* wait for signal */
 	regs->eax = -EINTR;
 	for (;;) {
-		current->state = TASK_SLEEPING;
-		schedule();
+		/* sleep, unless a signal is already there */
+		if (!next_signal(current, &current->blocked)) {
+			current->state = TASK_SLEEPING;
+			schedule();
+		}
 
 		if (do_signal(regs))
 			return -EINTR;
