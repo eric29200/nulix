@@ -826,7 +826,7 @@ int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned l
 		for (i = 0; i < PTRS_PER_PTE; i++) {
 			pte = (pte_t *) (*pmd & PAGE_MASK) + i;
 			if (addr >= kernel_start && addr < (unsigned long) kernel_text_end)
-				*pte = mk_pte_phys(addr, PAGE_READONLY);
+				*pte = mk_pte_phys(addr, PAGE_KERNEL_READONLY);
 			else
 				*pte = mk_pte_phys(addr, PAGE_KERNEL);
 			addr += PAGE_SIZE;

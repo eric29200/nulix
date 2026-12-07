@@ -183,7 +183,7 @@ int init_framebuffer_device(struct multiboot_tag_framebuffer *tag_fb)
 	ret = ioremap(tag_fb->common.framebuffer_addr,
 		tag_fb->common.framebuffer_addr,
 		tag_fb->common.framebuffer_height * tag_fb->common.framebuffer_pitch,
-		PAGE_SHARED);
+		PAGE_KERNEL);
 	if (ret)
 		return ret;
 
