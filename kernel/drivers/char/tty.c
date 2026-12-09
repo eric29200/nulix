@@ -454,13 +454,15 @@ static int tty_write(struct file *filp, const char *buf, size_t count, off_t *pp
 		return -EINVAL;
 
 	for (;;) {
+		/* flush pending characters */
+		tty->driver->write(tty);
+
 		/* post characters */
 		for (; i < count; i++) {
 			if (opost(tty, buf[i]) < 0)
 				break;
 
-			if (tty->driver->write(tty) <= 0)
-				break;
+			tty->driver->write(tty);
 		}
 
 		/* all characters written */

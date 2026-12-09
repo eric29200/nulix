@@ -203,8 +203,8 @@ static void console_scrup(struct vc *vc, uint32_t top, uint32_t bottom, size_t n
 	uint16_t *dest, *src;
 
 	/* limit to bottom */
-	if (top + nr >= bottom)
-		nr = bottom - top - 1;
+	if (top < bottom && top + nr > bottom)
+		nr = bottom - top;
 
 	/* check top and bottom */
 	if (bottom > fb->height || top >= bottom || nr < 1)
@@ -236,8 +236,8 @@ static void console_scrdown(struct vc *vc, uint32_t top, uint32_t bottom, size_t
 	uint16_t *src, *dest;
 
 	/* limit to bottom */
-	if (top + nr >= bottom)
-		nr = bottom - top - 1;
+	if (top < bottom && top + nr > bottom)
+		nr = bottom - top;
 
 	/* check top and bottom */
 	if (bottom > fb->height || top >= bottom || nr < 1)
@@ -271,7 +271,10 @@ static void insert_char(struct vc *vc)
 	/* move each character of current line to right */
 	src = (uint16_t *) (fb->buf + fb->y * fb->width + fb->x);
 	dest = (uint16_t *) (fb->buf + fb->y * fb->width + fb->x + 1);
-	memmovew(dest, src, fb->width - fb->x);
+	memmovew(dest, src, fb->width - fb->x - 1);
+
+	/* clear inserted character */
+	*src = vc->vc_erase_char;
 
 	/* update region */
 	if (fb->active)
@@ -308,10 +311,12 @@ static void csi_M(struct vc *vc, uint32_t nr)
 {
 	struct framebuffer *fb = &vc->fb;
 
-	if (nr > vc->fb.height - vc->fb.y)
-		nr = vc->fb.height - vc->fb.y;
-	else if (!nr)
-		nr = 1;
+	if (vc->fb.y >= vc->vc_bottom)
+		return;
+	if (nr > vc->vc_bottom - vc->fb.y)
+		nr = vc->vc_bottom - vc->fb.y;
+ 	else if (!nr)
+ 		nr = 1;
 
 	/* scroll up */
 	console_scrup(vc, fb->y, vc->vc_bottom, nr);
@@ -451,10 +456,12 @@ static void csi_L(struct vc *vc, uint32_t nr)
 {
 	struct framebuffer *fb = &vc->fb;
 
-	if (nr > fb->height - fb->y)
-		nr = fb->height - fb->y;
-	else if (nr == 0)
-		nr = 1;
+	if (fb->y >= vc->vc_bottom)
+		return;
+	if (nr > vc->vc_bottom - fb->y)
+		nr = vc->vc_bottom - fb->y;
+ 	else if (nr == 0)
+ 		nr = 1;
 
 	console_scrdown(vc, fb->y, fb->height, nr);
 }
@@ -945,7 +952,7 @@ static void console_do_control(struct tty *tty, struct vc *vc, uint8_t c)
 			case 'A':
 				if (!vc->vc_pars[0])
 					vc->vc_pars[0]++;
-				console_gotoxy(vc, vc->fb.x, vc->fb.y - vc->vc_pars[0]);
+				console_gotoxy(vc, vc->fb.x, vc->vc_pars[0] > vc->fb.y ? 0 : vc->fb.y - vc->vc_pars[0]);
 				break;
 			case 'B':
 				if (!vc->vc_pars[0])
@@ -960,7 +967,7 @@ static void console_do_control(struct tty *tty, struct vc *vc, uint8_t c)
 			case 'D':
 				if (!vc->vc_pars[0])
 					vc->vc_pars[0]++;
-				console_gotoxy(vc, vc->fb.x - vc->vc_pars[0], vc->fb.y);
+				console_gotoxy(vc, vc->vc_pars[0] > vc->fb.x ? 0 : vc->fb.x - vc->vc_pars[0], vc->fb.y);
 				break;
 			case 'd':
 				if (vc->vc_pars[0])

@@ -18,16 +18,21 @@ static size_t loop_blksizes[MAX_LOOP];
  */
 static void figure_loop_size(struct loop_device *lo)
 {
-	size_t size;
+	size_t size, offset_blocks = lo->lo_offset / BLOCK_SIZE;
 
-	if (S_ISREG(lo->lo_dentry->d_inode->i_mode))
-		size = (lo->lo_dentry->d_inode->i_size - lo->lo_offset) / BLOCK_SIZE;
-	else if (blk_size[major(lo->lo_device)])
-		size = blk_size[major(lo->lo_device)][minor(lo->lo_device)] - lo->lo_offset / BLOCK_SIZE;
-	else
-		size = MAX_DISK_SIZE;
+	if (S_ISREG(lo->lo_dentry->d_inode->i_mode)) {
+		if (lo->lo_dentry->d_inode->i_size <= lo->lo_offset)
+			size = 0;
+		else
+			size = (lo->lo_dentry->d_inode->i_size - lo->lo_offset) / BLOCK_SIZE;
+	} else if (blk_size[major(lo->lo_device)]) {
+		size = blk_size[major(lo->lo_device)][minor(lo->lo_device)];
+		size = size > offset_blocks ? size - offset_blocks : 0;
+	} else {
+ 		size = MAX_DISK_SIZE;
+	}
 
-	loop_sizes[lo->lo_number] = size;
+ 	loop_sizes[lo->lo_number] = size;
 }
 
 /*
@@ -354,6 +359,10 @@ static int loop_set_status(struct loop_device *lo, struct loop_info64 *info)
 	lo->lo_offset = info->lo_offset;
 	memcpy(lo->lo_name, info->lo_file_name, LO_NAME_SIZE);
 	lo->lo_name[LO_NAME_SIZE - 1] = 0;
+
+	/* offset changed : recompute size if a file is attached */
+	if (lo->lo_dentry)
+		figure_loop_size(lo);
 
 	return 0;
 }

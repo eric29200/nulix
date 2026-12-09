@@ -331,7 +331,7 @@ static int try_to_identify(struct ide_drive *drive, uint8_t cmd)
 	}
 
 	/* check dma and 32 bit mode */
-	drive->using_dma = (drive->id->capability & 1) ? 1 : 0;
+	drive->using_dma = (drive->id->capability & 1) && HWIF(drive)->dma_base && HWIF(drive)->dma_table ? 1 : 0;
 	drive->io_32bit = test_io32bit(drive, cmd) == 0 ? 1 : 0;
 
 	return 0;
@@ -611,7 +611,7 @@ static int ide_pci_probe(struct pci_device *pci_dev, struct pci_device_id *id)
 	dma_base = pci_dev->bar[4] & PCI_BASE_ADDRESS_IO_MASK;
 
 	/* init interfaces */
-	for (i = 0; i < MAX_HWIFS; i++) {
+	for (i = 0; i < 2; i++) {
 		hwif = &ide_hwifs[i];
 
 		/* set pci device */
@@ -653,10 +653,13 @@ static int probe_for_hwifs()
 
 	/* register pci driver */
 	ret = pci_register_driver(&ata_pci_driver);
-	if (ret > 0)
-		return 0;
+	if (ret < 0)
+		return ret;
 
-	return ret == 0 ? -ENODEV : 0;
+	if (ret == 0)
+		printk("ide: no PCI IDE controller found, using legacy ports (PIO only)\n");
+
+	return 0;
 }
 
 /*

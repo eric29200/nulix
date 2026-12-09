@@ -52,47 +52,27 @@ static int zero_write(struct file *filp, const char *buf, size_t n, off_t *ppos)
 }
 
 /*
- * Process unaligned data.
- */
-static void random_unaligned(uint8_t *buf, size_t n)
-{
-	uint32_t r;
-	size_t i;
-
-	r = rand();
-	for (i = 0; i < n; i++) {
-		*buf++ = (uint8_t) r;
-		r >>= 8;
-	}
-}
-
-/*
  * Read random device.
  */
 int random_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 {
-	uint32_t *buf32;
-	size_t iter, i;
+	uint32_t r = 0;
+	size_t i;
 
-	/* unused filp */
-	UNUSED(filp);
-	UNUSED(ppos);
+ 	/* unused filp */
+ 	UNUSED(filp);
+ 	UNUSED(ppos);
 
-	/* eventually process front unaligned data */
-	if (((iter = ((unsigned long) buf & 0x03))) != 0)
-		random_unaligned((uint8_t *) buf, sizeof(unsigned long) - iter);
+	/* fill exactly n bytes (no alignment assumption) */
+	for (i = 0; i < n; i++) {
+		if ((i & 3) == 0)
+			r = rand();
 
-	/* at this point, buf is be aligned to a uint32_t boundary (safe cast) */
-	iter = (n >> 2);
-	buf32 = (uint32_t *) ALIGN_UP((unsigned long) buf, sizeof(unsigned long));
-	for (i = 0; i < iter; i++)
-		buf32[i] = rand();
+		buf[i] = (uint8_t) r;
+		r >>= 8;
+	}
 
-	/* eventually process back unaligned data */
-	if ((iter = (n & 0x03)) != 0)
-		random_unaligned((unsigned char *) &buf32[i], iter);
-
-	return n;
+ 	return n;
 }
 
 /*

@@ -285,18 +285,12 @@ static int fb_rgb_get_var(struct framebuffer *fb, struct fb_var_screeninfo *var)
  */
 static int fb_rgb_put_var(struct framebuffer *fb, struct fb_var_screeninfo *var)
 {
-	/* set informations */
-	fb->real_width = var->xres;
-	fb->real_height = var->yres;
-	fb->real_width = var->xres_virtual;
-	fb->real_height = var->yres_virtual;
-	fb->bpp = var->bits_per_pixel;
-	fb->tag_fb->framebuffer_red_field_position = var->red.offset;
-	fb->tag_fb->framebuffer_red_mask_size = var->red.length;
-	fb->tag_fb->framebuffer_green_field_position = var->green.offset;
-	fb->tag_fb->framebuffer_green_mask_size = var->green.length;
-	fb->tag_fb->framebuffer_blue_field_position = var->blue.offset;
-	fb->tag_fb->framebuffer_blue_mask_size = var->blue.length;
+	if (var->xres != fb->real_width || var->yres != fb->real_height)
+		return -EINVAL;
+	if (var->xres_virtual != fb->real_width || var->yres_virtual != fb->real_height)
+		return -EINVAL;
+	if (var->bits_per_pixel != fb->bpp)
+		return -EINVAL;
 
 	return 0;
 }

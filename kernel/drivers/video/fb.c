@@ -83,17 +83,18 @@ static int fb_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 static int fb_write(struct file *filp, const char *buf, size_t n, off_t *ppos)
 {
 	struct framebuffer *fb = &direct_fb;
+	size_t fb_size = fb->pitch * fb->real_height;
 
 	/* unused file */
 	UNUSED(filp);
 
 	/* check position */
-	if (*ppos > fb->real_width * fb->real_height * fb->bpp / 8)
+	if (*ppos < 0 || (size_t) *ppos >= fb_size)
 		return 0;
 
-	/* ajust size */
-	if (*ppos + n > fb->real_width * fb->real_height * fb->bpp / 8)
-		n = fb->real_width * fb->real_height * fb->bpp / 8 - *ppos;
+	/* adjust size */
+	if (n > fb_size - *ppos)
+		n = fb_size - *ppos;
 
 	/* write */
 	memcpy((char *) fb->addr + *ppos, buf, n);
@@ -128,8 +129,11 @@ int fb_ioctl(struct inode *inode, struct file *filp, int request, unsigned long 
 			ret = fb->ops->get_var(fb, (struct fb_var_screeninfo *) arg);
 			break;
 		case FBIOPUT_VSCREENINFO:
-			ret = fb->ops->put_var(fb, (struct fb_var_screeninfo *) arg);
-			break;
+			if (!fb->ops || !fb->ops->put_var)
+				return -EINVAL;
+
+ 			ret = fb->ops->put_var(fb, (struct fb_var_screeninfo *) arg);
+ 			break;
 		default:
 			printk("Unknown ioctl request (0x%x) on device 0x%x\n", request, inode->i_rdev);
 			break;
@@ -145,10 +149,17 @@ static int fb_mmap(struct file *filp, struct vm_area *vma)
 {
 	struct inode *inode = filp->f_dentry->d_inode;
 	struct framebuffer *fb = &direct_fb;
+	size_t fb_size, len;
 	int ret;
 
 	/* offset must be page aligned */
 	if (vma->vm_offset & (PAGE_SIZE - 1))
+		return -EINVAL;
+
+	/* mapping must stay inside the frame buffer memory */
+	fb_size = PAGE_ALIGN_UP(fb->pitch * fb->real_height);
+	len = vma->vm_end - vma->vm_start;
+	if (vma->vm_offset >= fb_size || len > fb_size - vma->vm_offset)
 		return -EINVAL;
 
 	/* update inode */

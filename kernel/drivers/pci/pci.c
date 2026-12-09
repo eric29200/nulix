@@ -22,7 +22,7 @@ static inline uint32_t pci_get_address(uint8_t bus, uint8_t device, uint8_t func
 uint8_t pci_read_byte(uint32_t address, uint8_t offset)
 {
 	outl(PCI_ADDRESS_PORT, address | (offset & 0xFC));
-	return inb(PCI_VALUE_PORT);
+	return inb(PCI_VALUE_PORT + (offset & 0x03));
 }
 
 /*
@@ -31,7 +31,7 @@ uint8_t pci_read_byte(uint32_t address, uint8_t offset)
 uint16_t pci_read_word(uint32_t address, uint8_t offset)
 {
 	outl(PCI_ADDRESS_PORT, address | (offset & 0xFC));
-	return inl(PCI_VALUE_PORT);
+	return inw(PCI_VALUE_PORT + (offset & 0x02));
 }
 
 /*
@@ -49,7 +49,7 @@ uint32_t pci_read_dword(uint32_t address, uint8_t offset)
 void pci_write_byte(uint32_t address, uint8_t offset, uint8_t value)
 {
 	outl(PCI_ADDRESS_PORT, address | (offset & 0xFC));
-	outb(PCI_VALUE_PORT, value);
+	outb(PCI_VALUE_PORT + (offset & 0x03), value);
 }
 
 /*
@@ -58,7 +58,7 @@ void pci_write_byte(uint32_t address, uint8_t offset, uint8_t value)
 void pci_write_word(uint32_t address, uint8_t offset, uint16_t value)
 {
 	outl(PCI_ADDRESS_PORT, address | (offset & 0xFC));
-	outw(PCI_VALUE_PORT, value);
+	outw(PCI_VALUE_PORT + (offset & 0x02), value);
 }
 
 /*
@@ -212,18 +212,13 @@ int pci_register_driver(struct pci_driver *drv)
  */
 struct pci_device *pci_find_class(uint32_t class, struct pci_device *from)
 {
-	struct list_head *start, *pos;
 	struct pci_device *dev;
+	struct list_head *pos;
 
-	if (from)
-		start = from->list.next;
-	else
-		start = &pci_devices;
-
-	list_for_each(pos, start) {
-		dev = list_entry(pos, struct pci_device, list);
-		if (dev->class == class)
-			return dev;
+	for (pos = from ? from->list.next : pci_devices.next; pos != &pci_devices; pos = pos->next) {
+ 		dev = list_entry(pos, struct pci_device, list);
+ 		if (dev->class == class)
+ 			return dev;
 	}
 
 	return NULL;

@@ -43,15 +43,17 @@ static ssize_t pty_write(struct tty *tty)
 
 	/* get characters from write queue */
 	for (;;) {
+		/* linked tty full : keep characters in write queue */
+		if (tty_queue_full(&tty->link->read_queue))
+			break;
+
 		/* get next character */
 		c = tty_queue_getc(&tty->write_queue);
 		if (c < 0)
 			break;
 
 		/* write to linked tty */
-		if (tty_queue_putc(&tty->link->read_queue, c))
-			break;
-
+		tty_queue_putc(&tty->link->read_queue, c);
 		count++;
 	}
 
