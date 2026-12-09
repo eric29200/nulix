@@ -232,6 +232,10 @@ static int tty_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 			sleep_on(&tty->wait);
 		}
 
+		/* exit on error */
+		if (ret)
+			break;
+
 		/* deal with packet mode */
 		if (tty->packet && count == 0) {
 			buf[count++] = TIOCPKT_DATA;

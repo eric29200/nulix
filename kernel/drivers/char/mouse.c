@@ -106,7 +106,7 @@ static int mouse_write_ack(int value)
 	mouse_poll_status_no_sleep();
 
 	/* handle ack */
-	if ((inb(MOUSE_STATUS & MOUSE_OBUF_FULL)) == MOUSE_OBUF_FULL)
+	if ((inb(MOUSE_STATUS) & MOUSE_OBUF_FULL) == MOUSE_OBUF_FULL)
 		return inb(MOUSE_PORT);
 
 	return 0;
@@ -226,7 +226,7 @@ static int mouse_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 	UNUSED(ppos);
 
 	/* if queue is empty, wait for data */
-	if (queue_empty()) {
+	while (queue_empty()) {
 		/* non blocking : return */
 		if (filp->f_flags & O_NONBLOCK)
 			return -EAGAIN;

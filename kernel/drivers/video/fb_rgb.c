@@ -199,7 +199,7 @@ static void fb_rgb_scroll_up(struct framebuffer *fb, uint32_t top, uint32_t bott
 	memmovedw(dest, src, fb->font->height * fb->pitch * (bottom - top - nr) / sizeof(uint32_t));
 
 	/* update last lines */
-	fb_rgb_update_region(fb, fb->width * (bottom - top - nr), fb->width * nr);
+	fb_rgb_update_region(fb, fb->width * (bottom - nr), fb->width * nr);
 }
 
 /*

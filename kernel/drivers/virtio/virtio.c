@@ -177,9 +177,10 @@ static struct virtqueue *vring_new_virtqueue(struct virtio_device *vdev, int ind
 	/* put everything in free lists */
 	vq->num_free = num;
 	vq->free_head = 0;
-	for (i = 0; i < num - 1; i++)
-	vq->vring.desc[i].next = i + 1;
-	vq->data[i] = NULL;
+	for (i = 0; i < num; i++) {
+		vq->vring.desc[i].next = i + 1 < num ? i + 1 : 0;
+		vq->data[i] = NULL;
+	}
 
 	/* activate queue */
 	outl(vdev->io_base + VIRTIO_PCI_QUEUE_PFN, (uint32_t) (__pa(vq->queue) >> VIRTIO_QUEUE_SHIFT));

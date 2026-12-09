@@ -36,11 +36,13 @@ static int serial_console_setup(struct console *co)
 {
 	struct serial_state *ser = rs_table + co->index;
 
-	outb(ser->port + UART_IER, 0x00);	/* disable interrupts */
-	outb(ser->port + UART_LCR, 0x80);	/* set baud rate divisor */
-	outb(ser->port + UART_DLL, 0x03);	/* set divisor to 3 */
-	outb(ser->port + UART_LCR, 0x03);	/* 8 bits, no parity and one stop bit */
-	outb(ser->port + UART_FCR, 0xC7);	/* enable FIFO mode */
+ 	outb(ser->port + UART_IER, 0x00);	/* disable interrupts */
+ 	outb(ser->port + UART_LCR, 0x80);	/* set baud rate divisor */
+	outb(ser->port + UART_DLL, 0x03);	/* set divisor to 3 (38400 bauds) : low byte */
+	outb(ser->port + UART_DLM, 0x00);	/* high byte */
+ 	outb(ser->port + UART_LCR, 0x03);	/* 8 bits, no parity and one stop bit */
+ 	outb(ser->port + UART_FCR, 0xC7);	/* enable FIFO mode */
+	outb(ser->port + UART_MCR, 0x03);	/* DTR + RTS */
 
 	return 0;
 }

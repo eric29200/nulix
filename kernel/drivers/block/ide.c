@@ -394,7 +394,7 @@ static int ide_ioctl(struct inode *inode, struct file *filp, int request, unsign
 			*((uint32_t *) arg) = drive->part[minor(dev) & PARTITION_MINOR_MASK].nr_sects;
 			break;
 		case BLKGETSIZE64:
-			*((uint64_t *) arg) = drive->part[minor(dev) & PARTITION_MINOR_MASK].nr_sects * blksize_size[major(dev)][minor(dev)];
+			*((uint64_t *) arg) = (uint64_t) drive->part[minor(dev) & PARTITION_MINOR_MASK].nr_sects * 512;
 			break;
 		case BLKDISCARDZEROES:
 			break;
@@ -558,7 +558,7 @@ err_kmalloc_gd:
 static int hwif_init(int h)
 {
 	struct ide_hwif *hwif = &ide_hwifs[h];
-	int ret, i;
+	int ret;
 
 	/* interface not present */
 	if (!hwif->present)
@@ -568,20 +568,6 @@ static int hwif_init(int h)
 	ret = register_blkdev(hwif->major, hwif->name, &ide_fops);
 	if (ret)
 		return ret;
-
-	/* allocate block size array */
-	blksize_size[hwif->major] = kmalloc(MAX_DRIVES * NR_PARTITIONS * sizeof(size_t));
-	if (!blksize_size[hwif->major])
-		goto err_blksize_size;
-
-	/* allocate size array */
-	blk_size[hwif->major] = kmalloc(MAX_DRIVES * NR_PARTITIONS * sizeof(size_t));
-	if (!blk_size[hwif->major])
-		goto err_blk_size;
-
-	/* set default block size */
-	for (i = 0; i < MAX_DRIVES * NR_PARTITIONS; i++)
-		blksize_size[hwif->major][i] = BLOCK_SIZE;
 
 	/* register block device */
 	switch (hwif->major) {
@@ -603,11 +589,6 @@ static int hwif_init(int h)
 	init_gendisk(hwif);
 
 	return 0;
-err_blk_size:
-	kfree(blksize_size[hwif->major]);
-err_blksize_size:
-	unregister_blkdev(hwif->major, hwif->name);
-	return -ENOMEM;
 }
 
 /*

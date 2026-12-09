@@ -293,7 +293,7 @@ static void csi_P(struct vc *vc, uint32_t nr)
 
 	/* delete characters */
 	p = fb->buf + fb->y * fb->width + fb->x;
-	memcpy(p, p + nr, (fb->width - fb->x - nr) * 2);
+	memmovew(p, p + nr, fb->width - fb->x - nr);
 	memsetw(p + fb->width - fb->x - nr, vc->vc_erase_char, nr);
 
 	/* update region */
@@ -766,11 +766,10 @@ static void console_do_control(struct tty *tty, struct vc *vc, uint8_t c)
 			console_bs(vc);
 			return;
 		case 9:
-			fb->x = (fb->x + fb->bpp / 8) & ~0x03;
-			if (fb->x >= fb->width - 1) {
-				console_lf(vc);
-				console_cr(vc);
-			}
+			fb->x = (fb->x + 8) & ~0x07;
+			if (fb->x >= fb->width)
+				fb->x = fb->width - 1;
+			vc->vc_need_wrap = 0;
 			return;
 		case 10:
 		case 11:

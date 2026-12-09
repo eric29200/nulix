@@ -78,7 +78,7 @@ static void fb_text_scroll_up(struct framebuffer *fb, uint32_t top, uint32_t bot
 	memmovew(dest, src, fb->width * (bottom - top - nr));
 
 	/* update last line */
-	fb_text_update_region(fb, fb->width * (bottom - top - nr), fb->width * nr);
+	fb_text_update_region(fb, fb->width * (bottom - nr), fb->width * nr);
 }
 
 /*

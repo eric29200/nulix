@@ -4,7 +4,7 @@
 #include <stderr.h>
 
 #define isspace(c)		((c) == ' ')
-#define atedge(vc, p)		(!(p % (vc)->fb.width) || !((p + 1) % - (vc)->fb.width))
+#define atedge(vc, p)		(!((p) % (vc)->fb.width) || !(((p) + 1) % (vc)->fb.width))
 
 /* current selection */
 static int sel_start = -1;
@@ -287,7 +287,7 @@ int paste_selection(struct tty *tty)
 	int i;
 
 	/* clear selection */
-	clear_selection(tty->driver_data);
+	clear_selection(&console_table[sel_cons]);
 
 	/* no buffer */
 	if (sel_buf_len <= 0)

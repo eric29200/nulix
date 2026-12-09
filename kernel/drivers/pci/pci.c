@@ -96,7 +96,7 @@ void pci_enable_device(struct pci_device *pci_dev)
 
 	/* already activated */
 	cmd = pci_read_word(pci_dev->address, PCI_COMMMAND);
-	if (cmd & PCI_CMD_IO & PCI_CMD_MEMORY)
+	if ((cmd & (PCI_CMD_IO | PCI_CMD_MEMORY)) == (PCI_CMD_IO | PCI_CMD_MEMORY))
 		return;
 
 	/* activate */

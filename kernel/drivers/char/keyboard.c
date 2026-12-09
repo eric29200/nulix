@@ -475,7 +475,7 @@ static uint8_t scan_key()
  */
 static void keyboard_handler(struct registers *regs)
 {
-	uint8_t scan_code, key_code = 0, type, shift_final;
+	uint8_t scan_code, key_code = 0, type;
 	uint16_t *key_map, key_sym;
 	struct kbd *kbd;
 	char up_flag;
@@ -539,8 +539,7 @@ static void keyboard_handler(struct registers *regs)
 	}
 
 	/* get key map */
-	shift_final = shift_state ^ capslock_state;
-	key_map = key_maps[shift_final];
+	key_map = key_maps[shift_state];
 
 	/* handle key */
 	if (key_map) {
@@ -550,8 +549,15 @@ static void keyboard_handler(struct registers *regs)
 
 		if (type >= 0xF0) {
 			type -= 0xF0;
-			if (type == KT_LETTER)
+			if (type == KT_LETTER) {
 				type = KT_LATIN;
+
+				if (capslock_state) {
+					key_map = key_maps[shift_state ^ (1 << KG_SHIFT)];
+					if (key_map)
+						key_sym = key_map[key_code];
+				}
+			}
 
 			/* handle key */
 			(*key_handler[type])(key_sym & 0xFF, up_flag);

@@ -75,11 +75,9 @@ void end_request(struct request *req, int uptodate)
 	struct buffer_head *bh;
 
 	/* end i/o */
-	if (uptodate) {
-		list_for_each_safe(pos, n, &req->bhs_list) {
-			bh = list_entry(pos, struct buffer_head, b_list_req);
-			bh->b_end_io(bh, 1);
-		}
+	list_for_each_safe(pos, n, &req->bhs_list) {
+		bh = list_entry(pos, struct buffer_head, b_list_req);
+		bh->b_end_io(bh, uptodate);
 	}
 
 	/* go to next request */
@@ -136,6 +134,11 @@ static struct request *get_request_wait(dev_t dev)
 
 		/* execute block requests */
 		execute_block_requests();
+
+		/* retry */
+		req = get_request(dev);
+		if (req)
+			break;
 
 		/* wait */
 		sleep_on(&wait_for_request);
