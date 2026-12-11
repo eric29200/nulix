@@ -1,6 +1,6 @@
 VERSION="8.2"
 SRC_FILENAME="vim-"$VERSION".tar.bz2"
-URL="https://mirror.math.princeton.edu/pub/vim/unix/"$SRC_FILENAME
+URL="https://ftp.nluug.nl/pub/vim/unix/"$SRC_FILENAME
 
 function configure_port() {
 	./configure								\

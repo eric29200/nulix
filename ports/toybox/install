@@ -1,4 +1,4 @@
-VERSION="1.36.1"
+VERSION="0.8.13"
 SRC_FILENAME="toybox-"$VERSION".tar.gz"
 URL="https://landley.net/toybox/downloads/"$SRC_FILENAME
 
