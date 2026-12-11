@@ -1,6 +1,7 @@
 VERSION="590"
 SRC_FILENAME="less-"$VERSION".tar.gz"
 URL="https://ftp.gnu.org/gnu/less/"$SRC_FILENAME
+DEPENDS="libncurses"
 
 function configure_port() {
 	./configure								\

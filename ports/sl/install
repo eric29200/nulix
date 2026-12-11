@@ -1,6 +1,7 @@
 VERSION="5.02"
 SRC_FILENAME="sl-"$VERSION".tar.gz"
 URL="https://github.com/mtoyoda/sl/archive/refs/tags/"$VERSION".tar.gz"
+DEPENDS="libncurses"
 
 function configure_port() {
 	:

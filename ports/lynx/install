@@ -1,6 +1,7 @@
 VERSION="2.8.9rel.1"
 SRC_FILENAME="lynx"$VERSION".tar.bz2"
 URL="https://invisible-mirror.net/archives/lynx/tarballs/"$SRC_FILENAME
+DEPENDS="libncurses openssl zlib bzip2"
 
 function configure_port() {
 	./configure								\

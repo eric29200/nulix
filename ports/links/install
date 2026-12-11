@@ -1,6 +1,7 @@
 VERSION="2.30"
 SRC_FILENAME="links-"$VERSION".tar.bz2"
 URL="http://links.twibright.com/download/"$SRC_FILENAME
+DEPENDS="openssl zlib bzip2 xz libpng libjpeg freetype2 fontconfig gpm"
 
 function configure_port() {
 	./configure								\

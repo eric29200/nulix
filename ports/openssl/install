@@ -21,11 +21,9 @@ function install_port() {
 	make install DESTDIR=$SYSROOT
 
 	# get certificates
-	wget https://curl.se/ca/cacert-2022-10-11.pem -O $SYSROOT"/etc/ssl/cert.pem"
+	download_file https://curl.se/ca/cacert-2022-10-11.pem cacert-2022-10-11.pem
+	cp $BASE_DIR/build/src/cacert-2022-10-11.pem $SYSROOT"/etc/ssl/cert.pem"
 	
 	# fix libtool and pkgconfig
-	SYSROOT_ESC=$(echo $SYSROOT | sed 's/\//\\\//g')
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/lib/pkgconfig/libssl.pc"
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/lib/pkgconfig/libcrypto.pc"
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/lib/pkgconfig/openssl.pc"
+	fix_sysroot /usr/lib/pkgconfig/libssl.pc /usr/lib/pkgconfig/libcrypto.pc /usr/lib/pkgconfig/openssl.pc
 }

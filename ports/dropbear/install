@@ -1,6 +1,7 @@
 VERSION="2025.89"
 SRC_FILENAME="dropbear-"$VERSION".tar.gz"
 URL="https://github.com/mkj/dropbear/archive/refs/tags/DROPBEAR_"$VERSION".tar.gz"
+DEPENDS="zlib"
 
 function configure_port() {
 	./configure								\

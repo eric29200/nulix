@@ -1,6 +1,7 @@
 VERSION="2.14.1"
 SRC_FILENAME="fontconfig-"$VERSION".tar.xz"
 URL="https://www.freedesktop.org/software/fontconfig/release/"$SRC_FILENAME
+DEPENDS="freetype2 expat"
 
 function configure_port() {
 	./configure								\
@@ -17,7 +18,5 @@ function install_port() {
 	make install DESTDIR=$SYSROOT
 
 	# fix libtool and pkgconfig
-	SYSROOT_ESC=$(echo $SYSROOT | sed 's/\//\\\//g')
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/lib/pkgconfig/fontconfig.pc"
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/lib/libfontconfig.la"
+	fix_sysroot /usr/lib/pkgconfig/fontconfig.pc /usr/lib/libfontconfig.la
 }

@@ -1,6 +1,8 @@
 SRC_FILENAME="microwindows"
 URL_GIT=1
+GIT_COMMIT="2bf6c0ad1f08af0f0eb6f391d0c1e1d7b7848cab"
 URL="https://github.com/ghaerr/microwindows"
+DEPENDS="freetype2 libpng zlib"
 
 function configure_port() {
 	cd src
@@ -8,7 +10,7 @@ function configure_port() {
 }
 
 function build_port() {
-	make CC=$CC CXX=$CXX LD=$LD AR=$AR AS=$AS RANLIB=$RANLIB
+	env -u TARGET make CC=$CC CXX=$CXX LD=$LD AR=$AR AS=$AS RANLIB=$RANLIB
 }
 
 function install_port() {

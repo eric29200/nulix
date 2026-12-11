@@ -1,6 +1,7 @@
 VERSION="5.0.1"
 SRC_FILENAME="screen-"$VERSION".tar.gz"
 URL="https://ftp.gnu.org/gnu/screen/"$SRC_FILENAME
+DEPENDS="libncurses"
 
 function configure_port() {
 	./configure								\

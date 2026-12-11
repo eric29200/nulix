@@ -1,6 +1,7 @@
 VERSION="2.38.1"
 SRC_FILENAME="util-linux-"$VERSION".tar.xz"
 URL="https://www.kernel.org/pub/linux/utils/util-linux/v2.38/"$SRC_FILENAME
+DEPENDS="libncurses zlib"
 
 function configure_port() {
 	./configure								\
@@ -16,7 +17,10 @@ function configure_port() {
 		--disable-makeinstall-chown					\
 		--without-python						\
 		--without-systemd						\
-		--prefix=$SYSROOT"/usr"
+		--bindir="/usr/bin"						\
+		--sbindir="/usr/sbin"						\
+		--libdir="/usr/lib"						\
+		--prefix="/usr"
 }
 
 function build_port() {
@@ -24,5 +28,10 @@ function build_port() {
 }
 
 function install_port() {
-	make install
+	make install DESTDIR=$SYSROOT
+
+	# fix libtool and pkgconfig
+	for LIB in blkid fdisk mount smartcols uuid; do
+		fix_sysroot /usr/lib/pkgconfig/$LIB.pc /usr/lib/lib$LIB.la
+	done
 }

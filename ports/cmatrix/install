@@ -1,6 +1,7 @@
 VERSION="2.0"
 SRC_FILENAME="cmatrix-"$VERSION".tar.gz"
 URL="https://github.com/abishekvashok/cmatrix/archive/refs/tags/v"$VERSION".tar.gz"
+DEPENDS="libncurses"
 
 function configure_port() {
 	:

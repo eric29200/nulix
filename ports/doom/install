@@ -1,5 +1,6 @@
 SRC_FILENAME="doomgeneric"
 URL_GIT=1
+GIT_COMMIT="3b1d53020373b502035d7d48dede645a7c429feb"
 URL="https://github.com/ozkl/doomgeneric"
 
 function configure_port() {
@@ -16,9 +17,6 @@ function install_port() {
 	cp fbdoom $SYSROOT/usr/bin/doom
 
 	# install wad
-	rm -f DOOM1.WAD doom1.wad.zip
-	wget https://www.jbserver.com/downloads/games/doom/misc/shareware/doom1.wad.zip
-	unzip doom1.wad.zip
-	mv DOOM1.WAD $SYSROOT/usr/share/
-	rm -f doom1.wad.zip
+	download_file https://www.jbserver.com/downloads/games/doom/misc/shareware/doom1.wad.zip doom1.wad.zip
+	unzip -o $BASE_DIR/build/src/doom1.wad.zip DOOM1.WAD -d $SYSROOT/usr/share/
 }

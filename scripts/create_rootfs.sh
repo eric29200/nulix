@@ -1,6 +1,7 @@
 #!/bin/bash
 
 DISK=hda.img
+DISK_TMP=hda.new.img
 DISK_SIZE=2500M
 
 if [[ `basename $PWD` != "nulix" ]]; then
@@ -8,11 +9,26 @@ if [[ `basename $PWD` != "nulix" ]]; then
 	exit 1
 fi
 
-# create disk
-qemu-img create -f raw $DISK $DISK_SIZE
+# stop on first error, and always unmount/detach the disk
+set -e
+LOOP_DEVICE=""
+function cleanup() {
+	if mountpoint -q tmp; then
+		sudo umount tmp
+	fi
+	if [[ -n $LOOP_DEVICE ]]; then
+		sudo losetup -d $LOOP_DEVICE
+	fi
+	rm -f $DISK_TMP
+}
+trap cleanup EXIT
+
+# create disk (the current one is only replaced at the end)
+rm -f $DISK_TMP
+qemu-img create -f raw $DISK_TMP $DISK_SIZE
 
 # mount device
-LOOP_DEVICE=`sudo losetup -Pf --show $DISK`
+LOOP_DEVICE=`sudo losetup -Pf --show $DISK_TMP`
 
 # create partition table
 sudo parted --script $LOOP_DEVICE mklabel msdos
@@ -24,7 +40,7 @@ sudo mkfs.ext2 ${LOOP_DEVICE}p1
 sudo mkswap ${LOOP_DEVICE}p2
 
 # mount disk
-mkdir tmp >& /dev/null
+mkdir -p tmp
 sudo mount ${LOOP_DEVICE}p1 tmp
 
 # create root folders
@@ -104,7 +120,11 @@ sudo chown -R 1000:1000 tmp/home/nulix
 
 # unmount disk
 sudo umount tmp
-sudo rm -rf tmp
+sudo rmdir tmp
 
 # detach loop device
 sudo losetup -d $LOOP_DEVICE
+LOOP_DEVICE=""
+
+# replace disk
+mv $DISK_TMP $DISK

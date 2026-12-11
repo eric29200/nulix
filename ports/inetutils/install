@@ -1,6 +1,7 @@
 VERSION="2.7"
 SRC_FILENAME="inetutils-"$VERSION".tar.gz"
 URL="https://ftp.gnu.org/gnu/inetutils/"$SRC_FILENAME
+DEPENDS="libncurses termcap"
 
 function configure_port() {
 	echo '#define PATH_PROCNET_DEV "/proc/net/dev"' >> ifconfig/system/linux.h 

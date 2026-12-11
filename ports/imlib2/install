@@ -1,6 +1,7 @@
 VERSION="1.8.0"
 SRC_FILENAME="imlib2-"$VERSION".tar.xz"
 URL="https://downloads.sourceforge.net/enlightenment/imlib2-1.8.0.tar.xz"
+DEPENDS="freetype2 libpng libjpeg libgif zlib bzip2 xz"
 
 function configure_port() {
 	# size_t is only defined by X11 headers
@@ -21,6 +22,5 @@ function install_port() {
 	make install DESTDIR=$SYSROOT
 
 	# fix libtool and pkgconfig
-	SYSROOT_ESC=$(echo $SYSROOT | sed 's/\//\\\//g')
-	sed -i "s/\/usr/$SYSROOT_ESC\/usr/" $SYSROOT"/usr/X11/lib/pkgconfig/imlib2.pc"
+	fix_sysroot /usr/X11/lib/pkgconfig/imlib2.pc /usr/X11/lib/libImlib2.la
 }

@@ -1,6 +1,7 @@
 VERSION="1.20.7"
 SRC_FILENAME="gpm-"$VERSION".tar.bz2"
 URL="https://anduin.linuxfromscratch.org/BLFS/gpm/"$SRC_FILENAME
+DEPENDS="libncurses"
 
 function configure_port() {
 	./autogen.sh
