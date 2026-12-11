@@ -117,7 +117,7 @@ int sys_creat(const char *pathname, mode_t mode)
 		goto out;
 
 	/* do open */
-	ret = do_open(AT_FDCWD, kpathname, O_CREAT | O_TRUNC, mode);
+	ret = do_open(AT_FDCWD, kpathname, O_CREAT | O_WRONLY | O_TRUNC, mode);
 	putname(kpathname);
 out:
 	return ret;

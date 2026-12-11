@@ -4,6 +4,7 @@
 #include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
+#include <fcntl.h>
 
 /*
  * Page protection.
@@ -451,6 +452,12 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 	/* check flags */
 	if (!filp && (flags & MAP_TYPE) != MAP_PRIVATE)
 		return -EINVAL;
+
+	/* check open mode */
+	if (filp && !(filp->f_mode & FMODE_READ))
+		return -EACCES;
+	if (filp && (flags & MAP_SHARED) && (prot & PROT_WRITE) && !(filp->f_mode & FMODE_WRITE))
+		return -EACCES;
 
 	/* check if mmap is implemented */
 	if (filp && (!filp->f_op || !filp->f_op->mmap))
@@ -901,6 +908,10 @@ static int mprotect_fixup(struct vm_area *vma, unsigned long start, unsigned lon
 	/* nothing to do */
 	if (vma->vm_flags == newflags)
 		return 0;
+
+	/* a shared mapping can't be made writable if file is not opened for writing */
+	if (vma->vm_file && (newflags & VM_SHARED) && (newflags & VM_WRITE) && !(vma->vm_file->f_mode & FMODE_WRITE))
+		return -EACCES;
 
 	/* get new protection */
 	newprot = protection_map[newflags & 0x0F];

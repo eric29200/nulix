@@ -66,6 +66,11 @@ static int do_ftruncate(int fd, off_t length)
 	if (!filp)
 		return -EBADF;
 
+	/* check open mode */
+	ret = -EINVAL;
+	if (!(filp->f_mode & FMODE_WRITE))
+		goto out;
+
 	/* get dentry */
 	ret = -ENOENT;
 	dentry = filp->f_dentry;

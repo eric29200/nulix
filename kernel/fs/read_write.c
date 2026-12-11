@@ -127,6 +127,10 @@ static ssize_t do_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
 	ssize_t ret;
 
+	/* check open mode */
+	if (!(filp->f_mode & FMODE_READ))
+		return -EBADF;
+
 	/* no data to read */
 	if (!count)
 		return 0;
@@ -151,6 +155,10 @@ static ssize_t do_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 static ssize_t do_write(struct file *filp, const char *buf, size_t count, off_t *ppos)
 {
 	ssize_t ret;
+
+	/* check open mode */
+	if (!(filp->f_mode & FMODE_WRITE))
+		return -EBADF;
 
 	/* no data to write */
 	if (!count)
