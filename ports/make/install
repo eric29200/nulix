@@ -1,0 +1,19 @@
+VERSION="4.4.1"
+SRC_FILENAME="make-"$VERSION".tar.gz"
+URL="https://ftp.gnu.org/gnu/make/"$SRC_FILENAME
+
+function configure_port() {
+	./configure								\
+		--host=$HOST							\
+		--disable-nls							\
+		--without-guile							\
+		--prefix="/usr"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+}
