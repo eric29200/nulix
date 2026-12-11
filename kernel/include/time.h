@@ -180,7 +180,7 @@ static inline time_t timespec_to_jiffies(const struct timespec *ts)
 static inline void jiffies_to_timespec(time_t jiffies, struct timespec *ts)
 {
 	ts->tv_sec = jiffies / HZ;
-	ts->tv_nsec = jiffies % HZ;
+	ts->tv_nsec = (jiffies % HZ) * (1000000000L / HZ);
 }
 
 /*
