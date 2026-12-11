@@ -2,8 +2,8 @@
 
 # base ports, needed to build other ports
 BASE_PORTS=("pkgconf" "libncurses" "termcap" "zlib" "bzip2" "openssl" "util-linux"					\
-	"libpng" "libjpeg" "libgif" "expat" "imlib2" "argp-standalone" "musl-fts" "musl-obstack" "libpipeline"		\
-	"freetype2" "fontconfig" "liberation" "nano-x")
+	"libpng" "libjpeg" "libgif" "expat" "argp-standalone" "musl-fts" "musl-obstack" "libpipeline"			\
+	"freetype2" "fontconfig" "liberation" "imlib2" "nano-x" "gpm")
 
 if [[ `basename $PWD` != "nulix" ]]; then
 	echo "This script must be run from main/root directory"

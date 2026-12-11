@@ -7,7 +7,7 @@ function configure_port() {
 }
 
 function build_port() {
-	make -j$NJOBS CC=$CC LD=$LD
+	make -j$NJOBS CC=$CC LD=$LD libbz2.a bzip2 bzip2recover
 }
 
 function install_port() {

@@ -1,6 +1,6 @@
 VERSION="2.2.5"
 SRC_FILENAME="figlet-"$VERSION".tar.gz"
-URL="http://ftp.figlet.org/pub/figlet/program/unix/"$SRC_FILENAME
+URL="https://github.com/cmatsuoka/figlet/archive/refs/tags/"$VERSION".tar.gz"
 
 function configure_port() {
 	:

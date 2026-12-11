@@ -12,5 +12,6 @@ function build_port() {
 }
 
 function install_port() {
+	mkdir -p $SYSROOT"/usr/man/man1"
 	make install DESTDIR=$SYSROOT
 }

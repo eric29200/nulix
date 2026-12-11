@@ -3,15 +3,18 @@ SRC_FILENAME="imlib2-"$VERSION".tar.xz"
 URL="https://downloads.sourceforge.net/enlightenment/imlib2-1.8.0.tar.xz"
 
 function configure_port() {
-	./configure								\
-		--host=$HOST							\
-		--x-includes=$SYSROOT"/usr/X11/include"				\
-		--x-libraries=$SYSROOT"/usr/X11/lib"				\
-		--prefix="/usr/X11"
+	# size_t is only defined by X11 headers
+	sed -i 's/^#ifndef X_DISPLAY_MISSING$/#include <stddef.h>\n&/' src/lib/Imlib2.h.in
+
+ 	./configure								\
+ 		--host=$HOST							\
+		--without-x							\
+		--prefix="/usr/X11"						\
+		CFLAGS="-O2 -DX_DISPLAY_MISSING"
 }
 
 function build_port() {
-	make -j$NJOBS CFLAGS="-I"$SYSROOT"/usr/X11/include" LDFLAGS="-Wl,-rpath-link="$SYSROOT"/usr/X11/lib"
+	make -j$NJOBS
 }
 
 function install_port() {

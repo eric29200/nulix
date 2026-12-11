@@ -5,6 +5,7 @@ URL="https://mandoc.bsd.lv/snapshots/"$SRC_FILENAME
 function configure_port() {
 	echo 'HAVE_FTS=0' > configure.local
 	echo 'HAVE_FTS_COMPARE_CONST=0' >> configure.local
+	echo 'HAVE_EFTYPE=0' >> configure.local
 	echo "PREFIX=/usr" >> configure.local
 	./configure
 }
