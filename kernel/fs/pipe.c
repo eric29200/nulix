@@ -131,9 +131,10 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 		return -EPIPE;
 	}
 
+	free = count <= PIPE_BUF ? count : 1;
 	while (count > 0) {
 		/* no free space */
-		while (!PIPE_EMPTY(inode)) {
+		while ((size_t) PIPE_FREE(inode) < free) {
 			/* no readers */
 			if (!PIPE_READERS(inode)) {
 				send_sig(current, SIGPIPE, 0);
