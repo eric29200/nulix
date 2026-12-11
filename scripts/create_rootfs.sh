@@ -58,6 +58,8 @@ sudo ln -s /run tmp/var/run
 sudo cp -R musl/musl-install/i386-linux-musl/lib tmp/
 sudo cp -R musl/musl-install/i386-linux-musl/share tmp/
 sudo cp -R musl/musl-install/i386-linux-musl/usr tmp/
+sudo cp -R musl/musl-install/i386-linux-musl/include tmp/usr/
+sudo rm -rf tmp/usr/include/c++
 sudo cp -R musl/musl-install/i386-linux-musl/etc tmp/
 sudo cp -R musl/musl-install/i386-linux-musl/bin tmp/
 sudo cp -R musl/musl-install/i386-linux-musl/sbin tmp/

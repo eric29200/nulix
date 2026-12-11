@@ -1,0 +1,38 @@
+SRC_FILENAME="tinycc"
+URL_GIT=1
+GIT_COMMIT="79ba990875c3c316f8cd06672896063e38f40887"
+URL="https://repo.or.cz/tinycc.git"
+
+function configure_port() {
+	# runtime library must be compiled by tcc itself : build an i386 cross compiler for host
+	mkdir host
+	cd host
+	../configure --cc=gcc --ar=ar
+	make i386-tcc c2str.exe
+	cd ..
+
+	# c2str is executed during build : use the host one
+	./configure								\
+		--cpu=i386							\
+		--cc=gcc							\
+		--ar=ar								\
+		--cross-prefix=${CC%gcc}					\
+		--config-musl							\
+		--sysincludepaths="{B}/include:/usr/include"			\
+		--libpaths="{B}:/lib:/usr/lib"					\
+		--crtprefix="/lib"						\
+		--elfinterp="/lib/ld-musl-i386.so.1"				\
+		--prefix="/usr"
+	cp host/c2str.exe .
+}
+
+function build_port() {
+	make -j$NJOBS								\
+		XTCC="$PWD/host/i386-tcc -I$PWD/include -I$SYSROOT/include"	\
+		XAR="$PWD/host/i386-tcc -ar"
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+	ln -sf tcc $SYSROOT"/usr/bin/cc"
+}
