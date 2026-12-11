@@ -447,8 +447,8 @@ static int do_wp_page(struct vm_area *vma, unsigned long address, pte_t *pte)
 	/* get page */
 	old_page = pte_page(*pte);
 
-	/* only one user make page table entry writable */
-	if (old_page->count == 1) {
+	/* shared mapping or only one user : make page table entry writable */
+	if ((vma->vm_flags & VM_SHARED) || old_page->count == 1) {
 		*pte = pte_mkdirty(pte_mkwrite(*pte));
 		flush_tlb_page(vma->vm_mm->pgd, address);
 		return 1;
