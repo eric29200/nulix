@@ -118,6 +118,7 @@ struct task {
 	int				need_resched;			/* need reschedule ? */
 	int				counter;			/* process counter (quantum) */
 	int				priority;			/* process priority */
+	int				yield;				/* give cpu to other processses at next schedule ? */
 	char				name[TASK_NAME_LEN];		/* process name */
 	uid_t				uid;				/* user id */
 	uid_t				euid;				/* effective user id */

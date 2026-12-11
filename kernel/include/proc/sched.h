@@ -102,6 +102,7 @@ void wake_up_process(struct task *task);
 void sleep_on(struct wait_queue_head *wq);
 void wake_up(struct wait_queue_head *wq);
 
+int sys_sched_yield();
 pid_t sys_getpid();
 pid_t sys_getppid();
 pid_t sys_getpgid(pid_t pid);

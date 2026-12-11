@@ -181,6 +181,7 @@ static const void *syscalls[] = {
 	[__NR_rt_sigreturn]		= sys_rt_sigreturn,
 	[__NR_sigaltstack]		= sys_sigaltstack,
 	[__NR_times]			= sys_times,
+	[__NR_sched_yield]		= sys_sched_yield,
 };
 
 /*

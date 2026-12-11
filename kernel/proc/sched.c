@@ -182,6 +182,10 @@ static int goodness(struct task *task, struct task *prev)
 {
 	int weight = task->counter;
 
+	/* process wants to yield : choose any other runnable process */
+	if (task->yield)
+		return -1;
+
 	/* time slice exhausted : wait for counters recalculation */
 	if (!weight)
 		return 0;
@@ -270,6 +274,9 @@ repeat:
 
 		goto repeat;
 	}
+
+	/* yield is done */
+	prev->yield = 0;
 
 	/* switch tasks */
 	if (prev != next) {
@@ -386,6 +393,16 @@ struct task *get_task(pid_t pid)
 	}
 
 	return NULL;
+}
+
+/*
+ * Sched yield system call.
+ */
+int sys_sched_yield()
+{
+	current->yield = 1;
+	schedule();
+	return 0;
 }
 
 /*
