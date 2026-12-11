@@ -135,6 +135,15 @@ static inline time_t old_timeval_to_jiffies(const struct old_timeval *otv)
 }
 
 /*
+ * Convert jiffies to old time value.
+ */
+static inline void jiffies_to_old_timeval(time_t jiffies, struct old_timeval *otv)
+{
+	otv->tv_sec = jiffies / HZ;
+	otv->tv_usec = (jiffies % HZ) * (1000000L / HZ);
+}
+
+/*
  * Convert sec/nsec to jiffies.
  */
 static inline time_t sec_nsec_to_jiffies(time_t sec, time_t nsec)

@@ -1,7 +1,10 @@
 #include <proc/sched.h>
 #include <proc/ptrace.h>
 #include <drivers/char/tty.h>
+#include <x86/uaccess.h>
+#include <resource.h>
 #include <stderr.h>
+#include <string.h>
 
 /*
  * Exit a task.
@@ -58,9 +61,18 @@ void sys_exit_group(int status)
 }
 
 /*
- * Wait system call.
+ * Get resource usage of a child (and its waited-for children).
  */
-pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
+static void get_child_rusage(struct task *task, struct rusage *ru)
+{
+	jiffies_to_old_timeval(task->utime + task->cutime, &ru->ru_utime);
+	jiffies_to_old_timeval(task->stime + task->cstime, &ru->ru_stime);
+}
+
+/*
+ * Wait for a child.
+ */
+static pid_t do_wait(pid_t pid, int *wstatus, int options, struct rusage *ru)
 {
 	struct list_head *pos;
 	struct task *task;
@@ -92,6 +104,7 @@ pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
 				if (wstatus != NULL)
 					*wstatus = (task->exit_code << 8) | 0x7F;
 
+				get_child_rusage(task, ru);
 				task->exit_code = 0;
 				return task->pid;
 			}
@@ -104,6 +117,7 @@ pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
 				if (wstatus != NULL)
 					*wstatus = task->exit_code;
 
+				get_child_rusage(task, ru);
 				child_pid = task->pid;
 				destroy_task(task);
 				return child_pid;
@@ -128,6 +142,16 @@ pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
 }
 
 /*
+ * Wait system call.
+ */
+pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
+{
+	struct rusage ru;
+
+	return do_wait(pid, wstatus, options, &ru);
+}
+
+/*
  * Exit system call.
  */
 void sys_exit(int status)
@@ -140,6 +164,16 @@ void sys_exit(int status)
  */
 pid_t sys_wait4(pid_t pid, int *wstatus, int options, struct rusage *rusage)
 {
-	UNUSED(rusage);
-	return sys_waitpid(pid, wstatus, options);
+	struct rusage ru;
+	pid_t ret;
+
+	/* wait for a child */
+	memset(&ru, 0, sizeof(struct rusage));
+	ret = do_wait(pid, wstatus, options, &ru);
+
+	/* copy resource usage to user space */
+	if (ret > 0 && rusage && copy_to_user(rusage, &ru, sizeof(struct rusage)))
+		return -EFAULT;
+
+	return ret;
 }

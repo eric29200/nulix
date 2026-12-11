@@ -142,13 +142,27 @@ int sys_getrandom(void *buf, size_t buflen, unsigned int flags)
  */
 int sys_getrusage(int who, struct rusage *ru)
 {
-	if (who != RUSAGE_SELF && who != RUSAGE_CHILDREN)
-		return -EINVAL;
+	struct rusage kru;
 
-	/* reset rusage */
-	memset(ru, 0, sizeof(struct rusage));
+	/* reset result */
+	memset(&kru, 0, sizeof(struct rusage));
 
-	return 0;
+	/* get cpu time */
+	switch (who) {
+		case RUSAGE_SELF:
+			jiffies_to_old_timeval(current->utime, &kru.ru_utime);
+			jiffies_to_old_timeval(current->stime, &kru.ru_stime);
+			break;
+		case RUSAGE_CHILDREN:
+			jiffies_to_old_timeval(current->cutime, &kru.ru_utime);
+			jiffies_to_old_timeval(current->cstime, &kru.ru_stime);
+			break;
+		default:
+			return -EINVAL;
+	}
+
+	/* copy to user space */
+	return copy_to_user(ru, &kru, sizeof(struct rusage)) ? -EFAULT : 0;
 }
 
 /*
