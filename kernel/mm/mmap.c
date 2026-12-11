@@ -2,6 +2,7 @@
 #include <mm/mm.h>
 #include <proc/sched.h>
 #include <x86/uaccess.h>
+#include <ipc/shm.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -448,6 +449,18 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 {
 	struct vm_area *vma;
 	int ret;
+
+	/* shared anonymous mapping : map a shared memory file */
+	if (!filp && (flags & MAP_TYPE) == MAP_SHARED) {
+		filp = shm_anon_file(PAGE_ALIGN_UP(len));
+		if (IS_ERR(filp))
+			return PTR_ERR(filp);
+
+		/* file is then released on last unmap */
+		addr = do_mmap(filp, addr, len, prot, flags, 0);
+		fput(filp);
+		return addr;
+	}
 
 	/* check flags */
 	if (!filp && (flags & MAP_TYPE) != MAP_PRIVATE)

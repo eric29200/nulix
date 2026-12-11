@@ -167,6 +167,86 @@ static struct file_operations shm_fops = {
 };
 
 /*
+ * Shared anonymous memory region operations.
+ */
+static struct vm_operations shm_anon_vm_ops = {
+	.nopage		= shm_nopage,
+};
+
+/*
+ * Shared anonymous memory mmap.
+ */
+static int shm_anon_mmap(struct file *filp, struct vm_area *vma)
+{
+	UNUSED(filp);
+	vma->vm_ops = &shm_anon_vm_ops;
+	return 0;
+}
+
+/*
+ * Release a shared anonymous memory file.
+ */
+static int shm_anon_release(struct inode *inode, struct file *filp)
+{
+	UNUSED(filp);
+	truncate_inode_pages(inode, 0);
+	return 0;
+}
+
+/*
+ * Shared anonymous memory file operations.
+ */
+static struct file_operations shm_anon_fops = {
+	.mmap		= shm_anon_mmap,
+	.release	= shm_anon_release,
+};
+
+/*
+ * Create a file for a shared anonymous mapping.
+ */
+struct file *shm_anon_file(size_t size)
+{
+	struct dentry *dentry;
+	struct inode *inode;
+	struct file *filp;
+
+	/* get an empty file */
+	filp = get_empty_filp();
+	if (!filp)
+		return ERR_PTR(-ENFILE);
+
+	/* get an inode */
+	inode = get_empty_inode(NULL);
+	if (!inode)
+		goto err;
+
+	/* set inode */
+	inode->i_shm = 1;
+	inode->i_size = size;
+	inode->i_mode = S_IFREG | S_IRUSR | S_IWUSR;
+	inode->i_uid = current->fsuid;
+	inode->i_gid = current->fsgid;
+	inode->i_atime = inode->i_mtime = inode->i_ctime = CURRENT_TIME;
+
+	/* allocate a dentry */
+	dentry = d_alloc_root(inode);
+	if (!dentry) {
+		clear_inode(inode);
+		goto err;
+	}
+
+	/* set file */
+	filp->f_dentry = dentry;
+	filp->f_mode = FMODE_READ | FMODE_WRITE;
+	filp->f_op = &shm_anon_fops;
+
+	return filp;
+err:
+	filp->f_count = 0;
+	return ERR_PTR(-ENOMEM);
+}
+
+/*
  * Get a new shared memory inode.
  */
 static struct inode *shm_get_inode(struct super_block *sb, mode_t mode, dev_t dev, size_t size)
