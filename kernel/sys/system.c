@@ -105,6 +105,27 @@ int sys_time(int *tloc)
 }
 
 /*
+ * Get process times.
+ */
+long sys_times(struct tms *buf)
+{
+	struct tms tms;
+
+	if (buf) {
+		tms.tms_utime = jiffies_to_clock_t(current->utime);
+		tms.tms_stime = jiffies_to_clock_t(current->stime);
+		tms.tms_cutime = jiffies_to_clock_t(current->cutime);
+		tms.tms_cstime = jiffies_to_clock_t(current->cstime);
+
+		if (copy_to_user(buf, &tms, sizeof(struct tms)))
+			return -EFAULT;
+	}
+
+	/* return number of clock ticks since boot */
+	return jiffies_to_clock_t(jiffies);
+}
+
+/*
  * Get random system call.
  */
 int sys_getrandom(void *buf, size_t buflen, unsigned int flags)

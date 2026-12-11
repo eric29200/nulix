@@ -368,6 +368,7 @@ out:
  */
 int sys_pread64(int fd, void *buf, size_t count, off_t offset)
 {
+	struct inode *inode;
 	struct file *filp;
 	int ret = -EBADF;
 
@@ -375,6 +376,21 @@ int sys_pread64(int fd, void *buf, size_t count, off_t offset)
 	filp = fget(fd);
 	if (!filp)
 		goto out;
+
+	/* check open mode */
+	if (!(filp->f_mode & FMODE_READ))
+		goto out_fput;
+
+	/* check position */
+	ret = -EINVAL;
+	if (offset < 0)
+		goto out_fput;
+
+	/* pipes, fifos and sockets are not seekable */
+	ret = -ESPIPE;
+	inode = filp->f_dentry ? filp->f_dentry->d_inode : NULL;
+	if (inode && (S_ISFIFO(inode->i_mode) || S_ISSOCK(inode->i_mode)))
+		goto out_fput;
 
 	/* check user buffer */
 	ret = verify_area(VERIFY_WRITE, buf, count);
@@ -395,6 +411,7 @@ out:
  */
 int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 {
+	struct inode *inode;
 	struct file *filp;
 	int ret = -EBADF;
 
@@ -402,6 +419,21 @@ int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 	filp = fget(fd);
 	if (!filp)
 		goto out;
+
+	/* check open mode */
+	if (!(filp->f_mode & FMODE_WRITE))
+		goto out_fput;
+
+	/* check position */
+	ret = -EINVAL;
+	if (offset < 0)
+		goto out_fput;
+
+	/* pipes, fifos and sockets are not seekable */
+	ret = -ESPIPE;
+	inode = filp->f_dentry ? filp->f_dentry->d_inode : NULL;
+	if (inode && (S_ISFIFO(inode->i_mode) || S_ISSOCK(inode->i_mode)))
+		goto out_fput;
 
 	/* check user buffer */
 	ret = verify_area(VERIFY_READ, buf, count);
@@ -413,7 +445,7 @@ int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 out_fput:
 	fput(filp);
 out:
-	current->ioac.syscr++;
+	current->ioac.syscw++;
 	return ret;
 }
 

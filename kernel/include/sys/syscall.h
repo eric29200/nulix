@@ -37,6 +37,7 @@
 #define __NR_rmdir			40
 #define __NR_dup			41
 #define __NR_pipe			42
+#define __NR_times			43
 #define __NR_brk			45
 #define __NR_setgid			46
 #define __NR_getgid			47
@@ -99,7 +100,7 @@
 #define __NR_rt_sigtimedwait		177
 #define __NR_rt_sigsuspend		179
 #define __NR_pread64			180
-#define __NR_write64			181
+#define __NR_pwrite64			181
 #define __NR_getcwd			183
 #define __NR_sigaltstack		186
 #define __NR_vfork			190

@@ -8,6 +8,7 @@ extern volatile time_t jiffies;
 extern struct kernel_timeval xtimes;
 
 #define HZ				250
+#define USER_HZ				100
 #define CURRENT_TIME			(startup_time + (jiffies / HZ))
 
 #define CLOCK_REALTIME			0
@@ -64,6 +65,16 @@ struct old_timespec {
 };
 
 /*
+ * Process times (in clock ticks).
+ */
+struct tms {
+	long	tms_utime;		/* user time */
+	long	tms_stime;		/* system time */
+	long	tms_cutime;		/* user time of waited for children */
+	long	tms_cstime;		/* system time of waited for children */
+};
+
+/*
  * Timer value.
  */
 struct itimerval {
@@ -81,6 +92,14 @@ time_t mktime(uint32_t year, uint32_t month, int32_t day, uint32_t hour, uint32_
 static inline time_t ms_to_jiffies(uint32_t ms)
 {
 	return (ms + (1000L / HZ) - 1) / (1000L / HZ);
+}
+
+/*
+ * Convert jiffies to clock ticks.
+ */
+static inline long jiffies_to_clock_t(time_t jiffies)
+{
+	return jiffies * USER_HZ / HZ;
 }
 
 /*
