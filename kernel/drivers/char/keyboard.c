@@ -2,9 +2,17 @@
 #include <drivers/char/tty.h>
 #include <x86/interrupt.h>
 #include <x86/io.h>
+#include <proc/softirq.h>
 #include <ipc/signal.h>
 
+#define SCAN_QUEUE_SIZE		256
+
 #define ARRAY_SIZE(x)		(sizeof(x) / sizeof((x)[0]))
+
+/* scan codes queue */
+static uint8_t scan_queue[SCAN_QUEUE_SIZE];
+static volatile uint32_t scan_head = 0;
+static volatile uint32_t scan_tail = 0;
 
 /* shift state counters */
 static uint8_t k_down[NR_SHIFT] = { 0, };
@@ -471,24 +479,20 @@ static uint8_t scan_key()
 }
 
 /*
- * Keyboard handler.
+ * Handle a scan code (called from KEYBOARD_BH).
  */
-static void keyboard_handler(struct registers *regs)
+static void handle_scancode(uint8_t scan_code)
 {
-	uint8_t scan_code, key_code = 0, type;
+	uint8_t key_code = 0, type;
 	uint16_t *key_map, key_sym;
 	struct kbd *kbd;
 	char up_flag;
-
-	/* unused registers */
-	UNUSED(regs);
 
 	/* get current console and keyboard */
 	tty = &tty_table[fg_console];
 	kbd = &kbd_table[fg_console];
 
-	/* get scan code */
-	scan_code = scan_key();
+	/* raw mode */
 	if (kbd->kbd_mode == VC_RAW)
 		putc(scan_code);
 
@@ -570,6 +574,56 @@ end:
 }
 
 /*
+ * Keyboard bottom half.
+ */
+static void keyboard_bh()
+{
+	unsigned long flags;
+	uint8_t scan_code;
+
+	for (;;) {
+		/* get next scan code */
+		irq_save(flags);
+		if (scan_tail == scan_head) {
+			irq_restore(flags);
+			break;
+		}
+
+		scan_code = scan_queue[scan_tail];
+		scan_tail = (scan_tail + 1) & (SCAN_QUEUE_SIZE - 1);
+		irq_restore(flags);
+
+		/* handle it */
+		handle_scancode(scan_code);
+	}
+}
+
+/*
+ * Keyboard interrupt handler.
+ */
+static void keyboard_handler(struct registers *regs)
+{
+	uint8_t scan_code;
+	uint32_t head;
+
+	/* unused registers */
+	UNUSED(regs);
+
+	/* get scan code */
+	scan_code = scan_key();
+
+	/* queue it (or drop it if queue is full) */
+	head = (scan_head + 1) & (SCAN_QUEUE_SIZE - 1);
+	if (head != scan_tail) {
+		scan_queue[scan_head] = scan_code;
+		scan_head = head;
+	}
+
+	/* handle it later */
+	mark_bh(KEYBOARD_BH);
+}
+
+/*
  * Init keyboard.
  */
 void init_keyboard()
@@ -588,5 +642,6 @@ void init_keyboard()
 		kbd_table[i] = kbd0;
 
 	/* register interrupt handler */
+	init_bh(KEYBOARD_BH, keyboard_bh);
 	request_irq(1, keyboard_handler, 0, "keyboard", NULL);
 }
