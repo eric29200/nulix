@@ -153,8 +153,9 @@ void do_timer_interrupt()
 	update_process_times();
 	update_timers();
 
-	/* run task queues */
-	run_task_queues();
+	/* run timer task queue */
+	if (!list_empty(&tq_timer))
+		mark_bh(TQUEUE_BH);
 }
 
 /*

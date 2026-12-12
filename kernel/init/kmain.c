@@ -25,6 +25,7 @@
 #include <ipc/ipc.h>
 #include <proc/sched.h>
 #include <proc/binfmt.h>
+#include <proc/tqueue.h>
 #include <sys/syscall.h>
 #include <fs/minix_fs.h>
 #include <fs/cramfs_fs.h>
@@ -365,6 +366,10 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 	/* init idt */
 	printk("Interrupts Init\n");
 	init_irq();
+
+	/* init bottom halves */
+	printk("Bottom halves Init\n");
+	init_task_queues();
 
 	/* init memory */
 	printk("Memory Init\n");

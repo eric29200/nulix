@@ -291,7 +291,7 @@ static void p9_read_work(void *arg)
 			n = p9_fd_poll(conn->client, NULL);
 
 		if (n & POLLIN)
-		 	queue_task(&conn->rq);
+		 	queue_task(&conn->rq, &tq_timer);
 		else
 			clear_bit(&conn->wsched, RWORKSCHED);
 	} else {
@@ -394,7 +394,7 @@ static void p9_write_work(void *arg)
 			n = p9_fd_poll(conn->client, NULL);
 
 		if (n & POLLOUT)
-			queue_task(&conn->wq);
+			queue_task(&conn->wq, &tq_timer);
 		else
 			clear_bit(&conn->wsched, WWORKSCHED);
 	} else {
@@ -430,14 +430,14 @@ static void p9_poll_mux(struct p9_conn *conn)
 	if (n & POLLIN) {
 		set_bit(&conn->wsched, RPENDING);
 		if (!test_and_set_bit(&conn->wsched, RWORKSCHED))
-			queue_task(&conn->rq);
+			queue_task(&conn->rq, &tq_timer);
 	}
 
 	/* handle write */
 	if (n & POLLOUT) {
 		set_bit(&conn->wsched, WPENDING);
 		if ((conn->wsize || !list_empty(&conn->unsent_req_list)) && !test_and_set_bit(&conn->wsched, WWORKSCHED))
-			queue_task(&conn->wq);
+			queue_task(&conn->wq, &tq_timer);
 	}
 }
 
@@ -487,7 +487,7 @@ static int p9_pollwake(struct wait_queue *wait)
 		list_add_tail(&conn->poll_pending_link, &p9_poll_pending_list);
 
 	/* queue poll multiplexer */
-	queue_task(&poll_tq);
+	queue_task(&poll_tq, &tq_timer);
 
 	return 1;
 }
@@ -741,7 +741,7 @@ static int p9_fd_request(struct p9_client *client, struct p9_request *req)
 
 	/* schedule write work */
 	if ((n & POLLOUT) && !test_and_set_bit(&conn->wsched, WWORKSCHED))
-		queue_task(&conn->wq);
+		queue_task(&conn->wq, &tq_timer);
 
 	return 0;
 }
