@@ -3,6 +3,7 @@
 #include <drivers/char/termios.h>
 #include <drivers/char/tty.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
 #include <ipc/signal.h>
 #include <stdio.h>
 #include <stderr.h>
@@ -101,7 +102,7 @@ static struct tty *tty_lookup(dev_t dev)
 /*
  * Open a TTY.
  */
-static int tty_open(struct inode *inode, struct file *filp)
+static int __tty_open(struct inode *inode, struct file *filp)
 {
 	struct tty *tty;
 	int noctty, ret;
@@ -169,7 +170,7 @@ static int tty_check_count(struct tty *tty)
 /*
  * Close a TTY.
  */
-static int tty_release(struct inode *inode, struct file *filp)
+static int __tty_release(struct inode *inode, struct file *filp)
 {
 	struct tty *tty = filp->f_private;
 
@@ -192,7 +193,7 @@ static int tty_release(struct inode *inode, struct file *filp)
 /*
  * Read TTY.
  */
-static int tty_read(struct file *filp, char *buf, size_t n, off_t *ppos)
+static int __tty_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 {
 	size_t count = 0;
 	struct tty *tty;
@@ -430,7 +431,7 @@ void tty_do_cook(struct tty *tty)
 /*
  * Write to TTY.
  */
-static int tty_write(struct file *filp, const char *buf, size_t count, off_t *ppos)
+static int __tty_write(struct file *filp, const char *buf, size_t count, off_t *ppos)
 {
 	struct tty *tty;
 	size_t i = 0;
@@ -563,6 +564,9 @@ void disassociate_ctty()
 	if (!tty)
 		return;
 
+	/* tty is shared with keyboard bottom half */
+	start_bh_atomic();
+
 	/* send SIGHUP/SIGCONT to fg process group */
 	if (tty->pgrp > 0) {
 		kill_pg(tty->pgrp, SIGHUP, 1);
@@ -579,12 +583,14 @@ void disassociate_ctty()
 		if (task->session == current->session)
 			task->tty = NULL;
 	}
+
+	end_bh_atomic();
 }
 
 /*
  * TTY ioctl.
  */
-int tty_ioctl(struct inode *inode, struct file *filp, int request, unsigned long arg)
+static int __tty_ioctl(struct inode *inode, struct file *filp, int request, unsigned long arg)
 {
 	struct tty *tty;
 	int ret;
@@ -677,7 +683,7 @@ int tty_ioctl(struct inode *inode, struct file *filp, int request, unsigned long
 /*
  * Poll a tty.
  */
-static int tty_poll(struct file *filp, struct poll_table *wait)
+static int __tty_poll(struct file *filp, struct poll_table *wait)
 {
 	struct tty *tty;
 	int mask = 0;
@@ -717,6 +723,90 @@ void tty_init_dev(struct tty *tty, dev_t device, struct tty_driver *driver)
 
 	/* init termios */
 	tty->termios = driver->termios;
+}
+
+/*
+ * Open a tty.
+ */
+static int tty_open(struct inode *inode, struct file *filp)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_open(inode, filp);
+	end_bh_atomic();
+
+	return ret;
+}
+
+/*
+ * Release a tty.
+ */
+static int tty_release(struct inode *inode, struct file *filp)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_release(inode, filp);
+	end_bh_atomic();
+
+	return ret;
+}
+
+/*
+ * Read a tty.
+ */
+static int tty_read(struct file *filp, char *buf, size_t n, off_t *ppos)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_read(filp, buf, n, ppos);
+	end_bh_atomic();
+
+	return ret;
+}
+
+/*
+ * Write to a tty.
+ */
+static int tty_write(struct file *filp, const char *buf, size_t count, off_t *ppos)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_write(filp, buf, count, ppos);
+	end_bh_atomic();
+
+	return ret;
+}
+
+/*
+ * Poll a tty.
+ */
+static int tty_poll(struct file *filp, struct poll_table *wait)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_poll(filp, wait);
+	end_bh_atomic();
+
+	return ret;
+}
+
+/*
+ * Tty ioctl.
+ */
+int tty_ioctl(struct inode *inode, struct file *filp, int request, unsigned long arg)
+{
+	int ret;
+
+	start_bh_atomic();
+	ret = __tty_ioctl(inode, filp, request, arg);
+	end_bh_atomic();
+
+	return ret;
 }
 
 /*
