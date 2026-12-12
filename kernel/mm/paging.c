@@ -6,6 +6,7 @@
 #include <mm/swap.h>
 #include <sys/syscall.h>
 #include <x86/uaccess.h>
+#include <x86/interrupt.h>
 #include <stdio.h>
 #include <string.h>
 #include <stderr.h>
@@ -542,6 +543,10 @@ void page_fault_handler(struct registers *regs)
 
 	/* faulting address is stored in CR2 register */
 	__asm__ volatile("mov %%cr2, %0" : "=r" (fault_addr));
+
+	/* CR2 is saved : handle the fault with interrupts enabled, if the faulting code had them enabled */
+	if (regs->eflags & EFLAGS_IF)
+		irq_enable();
 
 	/* page fault on task end : kill current task */
 	if (fault_addr == TASK_RETURN_ADDRESS) {

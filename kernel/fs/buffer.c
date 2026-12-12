@@ -901,7 +901,6 @@ int bdflush(void *arg)
 
 	for (;;) {
 		/* synchronize all buffers and inodes */
-		irq_disable();
 		sync_dev(0);
 
 		/* go to sleep */

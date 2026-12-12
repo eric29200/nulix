@@ -69,9 +69,10 @@ void exception_handler(struct registers *regs)
 	do_exit(SIGSEGV);
 
 out:
+	/* return path (signals and reschedule checks) runs with interrupts disabled */
+	irq_disable();
+
 	/* run bottom halves (only if the faulting code had interrupts enabled) */
-	if ((regs->eflags & EFLAGS_IF) && bh_pending()) {
-		irq_disable();
+	if ((regs->eflags & EFLAGS_IF) && bh_pending())
 		do_bottom_half();
-	}
 }
