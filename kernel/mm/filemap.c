@@ -397,8 +397,8 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	int written = 0, ret = 0;
 	size_t pages_count = 0;
 	struct inode *inode;
+	char *kaddr, *kbuf;
 	off_t offset;
-	char *kaddr;
 	size_t nr;
 
 	/* check inode */
@@ -416,6 +416,15 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	if (filp->f_flags & O_APPEND)
 		*ppos = inode->i_size;
 
+	/* nothing to write */
+	if (!count)
+		return 0;
+
+	/* get a bounce buffer */
+	kbuf = get_free_page();
+	if (!kbuf)
+		return -ENOMEM;
+
 	/* write page by page */
 	while (count) {
 		/* compute offset in page */
@@ -423,6 +432,9 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 		nr = PAGE_SIZE - offset;
 		if (nr > count)
 			nr = count;
+
+		/* copy data before locking the page */
+		memcpy(kbuf, buf, nr);
 
 		/* get page */
 		page = grab_cache_page(inode, *ppos & PAGE_MASK);
@@ -443,7 +455,7 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 
 		/* write to page */
 		kaddr = kmap(page);
-		memcpy(kaddr + offset, buf, nr);
+		memcpy(kaddr + offset, kbuf, nr);
 		kunmap(page);
 
 		/* commit write */
@@ -475,6 +487,9 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	/* wait on last pages */
 	if (pages_count)
 		wait_on_pages(pages_count, pages_list);
+
+	/* free bounce buffer */
+	free_page(kbuf);
 
 	/* update inode */
 	inode->i_mtime = inode->i_ctime = CURRENT_TIME;
