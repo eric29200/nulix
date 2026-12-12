@@ -73,35 +73,15 @@ err:
 }
 
 /*
- * Handle a read/write request.
+ * Read/write a buffer.
  */
-static void loop_request()
+static int loop_do_bh(struct loop_device *lo, int cmd, uint32_t sector, struct buffer_head *lo_bh)
 {
 	uint32_t block, offset, real_block;
 	size_t blocksize, len, size;
-	struct request *request;
 	struct buffer_head *bh;
-	struct loop_device *lo;
 	int block_present;
-	char *dest_addr;
-
-repeat:
-	/* get next request */
-	request = blk_dev[DEV_LOOP_MAJOR].current_request;
-	if (!request)
-		return;
-
-	/* remove it from queue */
-	blk_dev[DEV_LOOP_MAJOR].current_request = request->next;
-
-	/* check device */
-	if (minor(request->rq_dev) >= MAX_LOOP)
-		goto err;
-
-	/* get loop device */
-	lo = &loop_dev[minor(request->rq_dev)];
-	if (!lo->lo_dentry)
-		goto err;
+	char *addr;
 
 	/* get block size */
 	blocksize = BLOCK_SIZE;
@@ -109,30 +89,22 @@ repeat:
 		blocksize = blksize_size[major(lo->lo_device)][minor(lo->lo_device)];
 
 	/* compute first block and offset */
-	block = request->sector / (blocksize >> 9);
-	offset = (request->sector % (blocksize >> 9)) << 9;
-	len = request->nr_sectors << 9;
-	dest_addr = request->buf;
+	block = sector / (blocksize >> 9);
+	offset = (sector % (blocksize >> 9)) << 9;
+	len = lo_bh->b_size;
+	addr = lo_bh->b_data;
 
 	/* add loop offset */
 	block += lo->lo_offset / blocksize;
 	offset += lo->lo_offset % blocksize;
 
 	/* fix offset */
-	if (offset > blocksize) {
+	if (offset >= blocksize) {
 		block++;
 		offset -= blocksize;
 	}
 
-	/* check command */
-	if (request->cmd == WRITE) {
-		if (lo->lo_flags & LO_FLAGS_READ_ONLY)
-			goto err;
-	} else if (request->cmd != READ) {
-		goto err;
-	}
-
-	/* read block by block */
+	/* read/write block by block */
 	while (len > 0) {
 		real_block = block;
 		block_present = 1;
@@ -146,12 +118,12 @@ repeat:
 		if (lo->lo_flags & LO_FLAGS_DO_BMAP) {
 			real_block = generic_block_bmap(lo->lo_dentry->d_inode, block);
 			if (!real_block) {
-				if (request->cmd == READ) {
-					memset(dest_addr, 0, size);
+				if (cmd == READ) {
+					memset(addr, 0, size);
 					block_present = 0;
 				} else {
 					if (!create_missing_block(lo, block, blocksize))
-						goto err;
+						return 0;
 
 					real_block = generic_block_bmap(lo->lo_dentry->d_inode, block);
 				}
@@ -162,26 +134,26 @@ repeat:
 			/* get block */
 			bh = getblk(lo->lo_device, real_block, blocksize);
 			if (!bh)
-				goto err;
+				return 0;
 
 			/* read it if needed */
-			if (!buffer_uptodate(bh) && (request->cmd == READ || offset || len < blocksize)) {
+			if (!buffer_uptodate(bh) && (cmd == READ || offset || len < blocksize)) {
 				ll_rw_block(READ, 1, &bh);
 				wait_on_buffer(bh);
 				if (!buffer_uptodate(bh)) {
 					brelse(bh);
-					goto err;
+					return 0;
 				}
 			}
 
 			/* copy data */
-			if (request->cmd == READ)
-				memcpy(dest_addr, bh->b_data + offset, size);
+			if (cmd == READ)
+				memcpy(addr, bh->b_data + offset, size);
 			else
-				memcpy(bh->b_data + offset, dest_addr, size);
+				memcpy(bh->b_data + offset, addr, size);
 
 			/* write : mark buffer up to date and dirty */
-			if (request->cmd == WRITE) {
+			if (cmd == WRITE) {
 				mark_buffer_uptodate(bh, 1);
 				mark_buffer_dirty(bh);
 			}
@@ -191,19 +163,91 @@ repeat:
 		}
 
 		/* go to next block */
-		dest_addr += size;
+		addr += size;
 		len -= size;
 		offset = 0;
 		block++;
 	}
 
-	/* end request */
-	end_request(request, 1);
-	goto repeat;
-err:
-	printk("loop: error on request (cmd = 0x%x, sector = %ld)\n", request->cmd, request->sector);
-	end_request(request, 0);
-	goto repeat;
+	return 1;
+}
+
+/*
+ * Handle a request (merged buffers are not contiguous in memory : handle them one by one).
+ */
+static int loop_do_request(struct loop_device *lo, struct request *request)
+{
+	uint32_t sector = request->sector;
+	struct buffer_head *bh;
+	struct list_head *pos;
+
+	/* device not attached */
+	if (!lo->lo_dentry)
+		return 0;
+
+	/* check command */
+	if (request->cmd != READ && request->cmd != WRITE)
+		return 0;
+	if (request->cmd == WRITE && (lo->lo_flags & LO_FLAGS_READ_ONLY))
+		return 0;
+
+	/* read/write each buffer */
+	list_for_each(pos, &request->bhs_list) {
+		bh = list_entry(pos, struct buffer_head, b_list_req);
+		if (!loop_do_bh(lo, request->cmd, sector, bh))
+			return 0;
+
+		sector += bh->b_size >> 9;
+	}
+
+	return 1;
+}
+
+/*
+ * Get next request : skip devices already handling a request.
+ */
+static struct request *loop_get_next_request()
+{
+	struct request *request;
+	struct list_head *pos;
+
+	list_for_each(pos, &blk_dev[DEV_LOOP_MAJOR].queue) {
+		request = list_entry(pos, struct request, list);
+
+		if (minor(request->rq_dev) >= MAX_LOOP || !loop_dev[minor(request->rq_dev)].lo_busy) {
+			list_del(&request->list);
+			return request;
+		}
+	}
+
+	return NULL;
+}
+
+/*
+ * Handle read/write requests.
+ */
+static void loop_request()
+{
+	struct request *request;
+	struct loop_device *lo;
+	int ret;
+
+	while ((request = loop_get_next_request()) != NULL) {
+		ret = 0;
+
+		/* handle request */
+		if (minor(request->rq_dev) < MAX_LOOP) {
+			lo = &loop_dev[minor(request->rq_dev)];
+			lo->lo_busy = 1;
+			ret = loop_do_request(lo, request);
+			lo->lo_busy = 0;
+		}
+
+		/* end request */
+		if (!ret)
+			printk("loop: error on request (cmd = 0x%x, sector = %ld)\n", request->cmd, request->sector);
+		end_request(request, ret);
+	}
 }
 
 /*

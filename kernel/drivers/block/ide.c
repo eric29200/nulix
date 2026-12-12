@@ -185,12 +185,14 @@ static void ide_request(struct ide_hwif *hwif)
 
 	for (;;) {
 		/* get next request */
-		req = blk_dev[hwif->major].current_request;
+		req = blk_get_next_request(hwif->major);
 		if (!req)
 			return;
 
 		/* handle request */
-		ret = ide_do_request(req);
+		do {
+			ret = ide_do_request(req);
+		} while (!ret && req->rq_status == RQ_ACTIVE);
 
 		/* on failure, end this request */
 		if (ret)

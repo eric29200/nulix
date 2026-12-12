@@ -206,9 +206,6 @@ static void end_buffer_io_sync(struct buffer_head *bh, int uptodate)
 	mark_buffer_uptodate(bh, uptodate);
 	unlock_buffer(bh);
 	bh->b_count--;
-
-	/* remove it from request */
-	list_del(&bh->b_list_req);
 }
 
 /*
@@ -225,9 +222,6 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 	mark_buffer_uptodate(bh, uptodate);
 	unlock_buffer(bh);
 	bh->b_count--;
-
-	/* remove it from request */
-	list_del(&bh->b_list_req);
 
 	/* check buffer of this page */
 	tmp = bh;

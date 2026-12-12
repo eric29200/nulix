@@ -209,12 +209,9 @@ static void fd_request()
 
 	for (;;) {
 		/* get next request */
-		request = blk_dev[DEV_FLOPPY_MAJOR].current_request;
+		request = blk_get_next_request(DEV_FLOPPY_MAJOR);
 		if (!request)
 			return;
-
-		/* remove it from queue */
-		blk_dev[DEV_FLOPPY_MAJOR].current_request = request->next;
 
 		/* do request */
 		fd_do_rw(request);

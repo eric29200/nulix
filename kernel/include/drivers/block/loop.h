@@ -27,6 +27,7 @@
 struct loop_device {
 	int			lo_number;
 	int			lo_count;
+	int			lo_busy;
 	struct dentry *		lo_dentry;
 	dev_t			lo_device;
 	int			lo_flags;

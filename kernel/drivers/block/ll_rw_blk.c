@@ -67,6 +67,22 @@ void set_device_ro(dev_t dev, int flag)
 }
 
 /*
+ * Get next request of a device and remove it from queue.
+ */
+struct request *blk_get_next_request(int major)
+{
+	struct request *req;
+
+	if (list_empty(&blk_dev[major].queue))
+		return NULL;
+
+	req = list_first_entry(&blk_dev[major].queue, struct request, list);
+	list_del(&req->list);
+
+	return req;
+}
+
+/*
  * End a request.
  */
 void end_request(struct request *req, int uptodate)
@@ -77,11 +93,9 @@ void end_request(struct request *req, int uptodate)
 	/* end i/o */
 	list_for_each_safe(pos, n, &req->bhs_list) {
 		bh = list_entry(pos, struct buffer_head, b_list_req);
+		list_del(&bh->b_list_req);
 		bh->b_end_io(bh, uptodate);
 	}
-
-	/* go to next request */
-	blk_dev[major(req->rq_dev)].current_request = req->next;
 
 	/* mark request inactive */
 	req->rq_status = RQ_INACTIVE;
@@ -97,7 +111,7 @@ void execute_block_requests()
 
 	/* execute requests */
 	for (i = 0; i < MAX_BLKDEV; i++)
-		if (blk_dev[i].request && blk_dev[i].current_request)
+		if (blk_dev[i].request && !list_empty(&blk_dev[i].queue))
 			blk_dev[i].request();
 }
 
@@ -106,9 +120,13 @@ void execute_block_requests()
  */
 static struct request *get_request(dev_t dev)
 {
-	size_t i;
+	size_t i, n = NR_REQUEST;
 
-	for (i = 0; i < NR_REQUEST; i++)
+	/* handling a loop request needs other requests : don't let loop devices take them all */
+	if (major(dev) == DEV_LOOP_MAJOR)
+		n /= 2;
+
+	for (i = 0; i < n; i++)
 		if (all_requests[i].rq_status == RQ_INACTIVE)
 			goto found;
 
@@ -167,7 +185,7 @@ struct buffer_head *blk_queue_bounce(int rw, struct buffer_head *bh)
  */
 static void make_request(int rw, struct buffer_head *bh)
 {
-	struct request *req, *prev;
+	struct request *req, *prev = NULL;
 	struct blk_dev *bdev;
 	uint32_t sector;
 	size_t count;
@@ -188,11 +206,12 @@ static void make_request(int rw, struct buffer_head *bh)
 	sector = bh->b_rsector;
 	count = bh->b_size >> 9;
 
-	/* get block device and current request */
+	/* get block device and last request */
 	bdev = &blk_dev[major(bh->b_dev)];
-	prev = bdev->current_request;
+	if (!list_empty(&bdev->queue))
+		prev = list_entry(bdev->queue.prev, struct request, list);
 
-	/* merge with previous request */
+	/* merge with last request */
 	if (prev
 		&& prev->cmd == rw
 		&& prev->rq_dev == bh->b_dev
@@ -216,16 +235,13 @@ static void make_request(int rw, struct buffer_head *bh)
 	req->buf = bh->b_data;
 	req->bh = bh;
 	req->bh_offset = 0;
-	req->next = NULL;
 
 	/* add buffer to request */
 	INIT_LIST_HEAD(&req->bhs_list);
 	list_add_tail(&bh->b_list_req, &req->bhs_list);
 
-	/* add request to block device */
-	if (bdev->current_request)
-		req->next = bdev->current_request;
-	bdev->current_request = req;
+	/* add request at the end of the queue */
+	list_add_tail(&req->list, &bdev->queue);
 }
 
 /*
@@ -288,7 +304,7 @@ void init_blk_dev()
 
 	/* init block devices */
 	for (i = 0; i < MAX_BLKDEV; i++)
-		blk_dev[i].current_request = NULL;
+		INIT_LIST_HEAD(&blk_dev[i].queue);
 
 	/* init requests */
 	for (i = 0; i < NR_REQUEST; i++)
