@@ -83,6 +83,7 @@ struct buffer_head {
 	struct list_head		b_list_req;		/* next buffer in request */
 	struct buffer_head *		b_next_hash;		/* next buffer in hash list */
 	struct buffer_head *		b_prev_hash;		/* previous buffer in hash list */
+	struct wait_queue_head		b_wait;			/* tasks waiting for this buffer */
 	void *				b_private;		/* private data */
 	void				(*b_end_io)(struct buffer_head *, int);
 };
@@ -322,6 +323,7 @@ struct buffer_head *find_buffer(dev_t dev, uint32_t block, size_t blocksize);
 struct buffer_head *bread(dev_t dev, uint32_t block, size_t blocksize);
 int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_blocks, size_t size);
 void brelse(struct buffer_head *bh);
+void bforget(dev_t dev, uint32_t block, size_t blocksize);
 void sync_dev(dev_t dev);
 int bdflush(void *arg);
 void init_buffer();

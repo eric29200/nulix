@@ -14,7 +14,6 @@
 #define NR_BUFFERS_MAX			65521
 #define NR_SIZES			4
 #define BUFSIZE_INDEX(size)		(buffersize_index[(size) >> 9])
-#define NBUF				64
 #define MAX_BUF_PER_PAGE		(PAGE_SIZE / 512)
 #define NR_RESERVED			(4 * (MAX_BUF_PER_PAGE))
 #define MAX_UNUSED_BUFFERS		((NR_RESERVED) + 20)
@@ -43,13 +42,24 @@ static struct list_head free_list[NR_SIZES];
  */
 void wait_on_buffer(struct buffer_head *bh)
 {
-	if (!buffer_locked(bh))
-		return;
+	unsigned long flags;
 
-	execute_block_requests();
+	/* keep a reference on buffer while sleeping */
+	bh->b_count++;
 
-	if (buffer_locked(bh))
-		panic("wait_on_buffer: buffer still locked after execute_block_requests()");
+	while (buffer_locked(bh)) {
+		/* execute requests */
+		execute_block_requests();
+
+		/* wait for the end of i/o */
+		irq_save(flags);
+		if (buffer_locked(bh))
+			sleep_on(&bh->b_wait);
+		irq_restore(flags);
+	}
+
+	/* update reference */
+	bh->b_count--;
 }
 
 /*
@@ -68,7 +78,8 @@ void wait_on_buffers(size_t bhs_count, struct buffer_head **bhs)
  */
 void lock_buffer(struct buffer_head *bh)
 {
-	set_bit(&bh->b_state, BH_Lock);
+	while (test_and_set_bit(&bh->b_state, BH_Lock))
+		wait_on_buffer(bh);
 }
 
 /*
@@ -202,10 +213,9 @@ static void remove_from_buffer_cache(struct buffer_head *bh)
 static void end_buffer_io_sync(struct buffer_head *bh, int uptodate)
 {
 	/* mark buffer up to date */
-	mark_buffer_clean(bh);
 	mark_buffer_uptodate(bh, uptodate);
-	unlock_buffer(bh);
 	bh->b_count--;
+	unlock_buffer(bh);
 }
 
 /*
@@ -218,10 +228,9 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 	int fullup = 1;
 
 	/* mark buffer up to date */
-	mark_buffer_clean(bh);
 	mark_buffer_uptodate(bh, uptodate);
-	unlock_buffer(bh);
 	bh->b_count--;
+	unlock_buffer(bh);
 
 	/* check buffer of this page */
 	tmp = bh;
@@ -231,7 +240,7 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 			return;
 
 		/* buffer/page not up to date */
-		if (!buffer_uptodate(bh))
+		if (!buffer_uptodate(tmp))
 			fullup = 0;
 
 		tmp = tmp->b_this_page;
@@ -242,8 +251,8 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 		SetPageUptodate(page);
 
 	/* free buffers */
-	UnlockPage(page);
 	free_async_buffers(bh);
+	UnlockPage(page);
 }
 
 /*
@@ -279,6 +288,7 @@ static struct buffer_head *get_unused_buffer_head(int async)
 		list_del(&bh->b_list);
 		list_add(&bh->b_list, &used_list);
 		nr_unused_buffer_heads--;
+		init_waitqueue_head(&bh->b_wait);
 		return bh;
 	}
 
@@ -289,6 +299,7 @@ static struct buffer_head *get_unused_buffer_head(int async)
 
 	/* set new buffer */
 	memset(bh, 0, sizeof(struct buffer_head));
+	init_waitqueue_head(&bh->b_wait);
 	list_add(&bh->b_list, &used_list);
 	nr_buffer_heads++;
 
@@ -428,6 +439,7 @@ struct buffer_head *getblk(dev_t dev, uint32_t block, size_t blocksize)
 	size_t isize = BUFSIZE_INDEX(blocksize);
 	struct buffer_head *bh;
 
+repeat:
 	/* try to find buffer in cache */
 	bh = find_buffer(dev, block, blocksize);
 	if (bh)
@@ -435,11 +447,10 @@ struct buffer_head *getblk(dev_t dev, uint32_t block, size_t blocksize)
 
 	/* refill free list if needed */
 	if (list_empty(&free_list[isize])) {
-		grow_buffers(blocksize);
-
-		/* recheck free list */
-		if (list_empty(&free_list[isize]))
+		if (grow_buffers(blocksize))
 			return NULL;
+
+		goto repeat;
 	}
 
 	/* get first free buffer */
@@ -478,8 +489,12 @@ struct buffer_head *bread(dev_t dev, uint32_t block, size_t blocksize)
 	/* read it from device */
 	ll_rw_block(READ, 1, &bh);
 	wait_on_buffer(bh);
+	if (buffer_uptodate(bh))
+		return bh;
 
-	return bh;
+	/* i/o error */
+	brelse(bh);
+	return NULL;
 }
 
 /*
@@ -495,6 +510,27 @@ void brelse(struct buffer_head *bh)
 }
 
 /*
+ * Forget a freed block : don't write it anymore (it can be reused for something else).
+ */
+void bforget(dev_t dev, uint32_t block, size_t blocksize)
+{
+	struct buffer_head *bh;
+
+	/* find buffer */
+	bh = find_buffer(dev, block, blocksize);
+	if (!bh)
+		return;
+
+	/* wait for buffer */
+	wait_on_buffer(bh);
+
+	/* mark it clean and forget its data */
+	mark_buffer_clean(bh);
+	mark_buffer_uptodate(bh, 0);
+	brelse(bh);
+}
+
+/*
  * Try to free a buffer.
  */
 int try_to_free_buffers(struct page *page)
@@ -505,7 +541,7 @@ int try_to_free_buffers(struct page *page)
 	tmp = page->buffers;
 	do {
 		/* used buffer */
-		if (tmp->b_count || buffer_dirty(tmp))
+		if (tmp->b_count || buffer_dirty(tmp) || buffer_locked(tmp))
 			return 0;
 
 		/* go to next buffer in page */
@@ -540,32 +576,55 @@ int try_to_free_buffers(struct page *page)
  */
 static void sync_buffers(dev_t dev)
 {
-	struct buffer_head *bh, *bhs_list[NBUF];
-	struct list_head *pos, *n;
-	size_t bhs_count = 0;
+	struct buffer_head *bh, *bhs_list[MAX_RW_BUFFERS];
+	size_t bhs_count, nr_dirty = 0, nr, i;
+	struct list_head *pos;
 
-	list_for_each_safe(pos, n, &dirty_list) {
-		bh = (struct buffer_head *) list_entry(pos, struct buffer_head, b_list);
+	/* limit number of buffers to write : other tasks can dirty new buffers forever */
+	list_for_each(pos, &dirty_list)
+		nr_dirty++;
 
-		/* clean buffer */
-		if (!buffer_dirty(bh) || (dev && bh->b_dev != dev))
-			continue;
+	for (;;) {
+		/* get some dirty buffers */
+		bhs_count = 0;
+		list_for_each(pos, &dirty_list) {
+			bh = (struct buffer_head *) list_entry(pos, struct buffer_head, b_list);
+			if (dev && bh->b_dev != dev)
+				continue;
 
-		/* write buffers */
-		if (bhs_count == NBUF) {
-			ll_rw_block(WRITE, bhs_count, bhs_list);
-			wait_on_buffers(bhs_count, bhs_list);
-			bhs_count = 0;
+			bh->b_count++;
+			bhs_list[bhs_count++] = bh;
+			if (bhs_count == MAX_RW_BUFFERS)
+				break;
 		}
 
-		/* add buffer */
-		bhs_list[bhs_count++] = bh;
-	}
+		/* no more dirty buffers */
+		if (!bhs_count)
+			break;
 
-	/* write last buffers */
-	if (bhs_count) {
-		ll_rw_block(WRITE, bhs_count, bhs_list);
-		wait_on_buffers(bhs_count, bhs_list);
+		/* a buffer dirtied during a previous write can still be locked */
+ 		wait_on_buffers(bhs_count, bhs_list);
+
+		/* keep only dirty buffers : a block can have been written while we were sleeping */
+		for (i = 0, nr = 0; i < bhs_count; i++) {
+			if (buffer_dirty(bhs_list[i]))
+				bhs_list[nr++] = bhs_list[i];
+			else
+				brelse(bhs_list[i]);
+		}
+
+		/* write buffers */
+		ll_rw_block(WRITE, nr, bhs_list);
+		wait_on_buffers(nr, bhs_list);
+
+		/* release buffers */
+		for (i = 0; i < nr; i++)
+			brelse(bhs_list[i]);
+
+		/* end ? */
+		if (nr_dirty <= bhs_count)
+			break;
+		nr_dirty -= bhs_count;
 	}
 }
 
@@ -675,6 +734,7 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 {
 	struct buffer_head *bh, *next, *tmp, *bhs_list[MAX_BUF_PER_PAGE];
 	size_t bhs_count = 0, i;
+	int uptodate = 1;
 	void *kaddr;
 
 	/* create buffers */
@@ -706,9 +766,13 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 			/* copy data */
 			if (rw == READ) {
 				memcpy(kaddr + bh_offset(next), tmp->b_data, size);
+				mark_buffer_uptodate(next, buffer_uptodate(tmp));
+				uptodate &= buffer_uptodate(tmp);
 			} else {
 				memcpy(tmp->b_data, kaddr + bh_offset(next), size);
+				mark_buffer_uptodate(tmp, 1);
 				mark_buffer_dirty(tmp);
+				mark_buffer_uptodate(next, 1);
 			}
 
 			/* release buffer */
@@ -718,9 +782,7 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 
 		/* set buffer state */
 		if (rw == READ)
-			mark_buffer_uptodate(bh, 0);
-		else
-			mark_buffer_dirty(next);
+			mark_buffer_uptodate(next, 0);
 
 		/* add buffer to read/write */
 		bhs_list[bhs_count++] = next;
@@ -731,9 +793,10 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 	if (bhs_count) {
 		ll_rw_block(rw, bhs_count, bhs_list);
 	} else {
-		UnlockPage(page);
+		if (uptodate)
+			SetPageUptodate(page);
 		free_async_buffers(bh);
-		SetPageUptodate(page);
+		UnlockPage(page);
 	}
 
 	return 0;
@@ -770,7 +833,7 @@ int generic_prepare_write(struct inode *inode, struct page *page, uint32_t from,
 	struct buffer_head *head, *bh, *bhs_list[MAX_BUF_PER_PAGE];
 	uint32_t block, start_block, end_block;
 	struct super_block *sb = inode->i_sb;
-	size_t bhs_count = 0;
+	size_t bhs_count = 0, i;
 	void *kaddr;
 	int ret;
 
@@ -836,13 +899,22 @@ int generic_prepare_write(struct inode *inode, struct page *page, uint32_t from,
 	if (bhs_count) {
 		ll_rw_block(READ, bhs_count, bhs_list);
 		wait_on_buffers(bhs_count, bhs_list);
+
+		/* i/o error */
+		for (i = 0; i < bhs_count; i++) {
+			if (!buffer_uptodate(bhs_list[i])) {
+				ret = -EIO;
+				goto err_free;
+			}
+		}
 	}
 
 	return 0;
 err:
 	kunmap(page);
-	UnlockPage(page);
+err_free:
 	free_async_buffers(head);
+	UnlockPage(page);
 	return ret;
 }
 
@@ -865,6 +937,8 @@ int generic_commit_write(struct inode *inode, struct page *page, uint32_t from, 
 		if (end_block <= from || start_block >= to) {
 			if (!buffer_uptodate(bh))
 				partial = 1;
+
+			continue;
 		}
 
 		/* block need to be written */
@@ -872,16 +946,17 @@ int generic_commit_write(struct inode *inode, struct page *page, uint32_t from, 
 		bh->b_end_io = end_buffer_io_async;
 	}
 
+	/* data is valid, event if it is not written yet */
+	if (!partial)
+		SetPageUptodate(page);
+
 	/* write buffers on disk or destroy buffers */
 	if (bhs_count) {
 		ll_rw_block(WRITE, bhs_count, bhs_list);
 	} else {
-		UnlockPage(page);
 		free_async_buffers(bh);
+		UnlockPage(page);
 	}
-
-	if (!partial)
-		SetPageUptodate(page);
 
 	return 0;
 }

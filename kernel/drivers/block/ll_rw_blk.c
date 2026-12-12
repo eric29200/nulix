@@ -181,7 +181,7 @@ struct buffer_head *blk_queue_bounce(int rw, struct buffer_head *bh)
 }
 
 /*
- * Make a request.
+ * Make a request (buffer must be locked).
  */
 static void make_request(int rw, struct buffer_head *bh)
 {
@@ -195,9 +195,6 @@ static void make_request(int rw, struct buffer_head *bh)
 		current->ioac.read_bytes += bh->b_size;
 	else if (rw == WRITE)
 		current->ioac.write_bytes += bh->b_size;
-
-	/* lock buffer */
-	lock_buffer(bh);
 
 	/* create a bounce buffer if needed */
 	bh = blk_queue_bounce(rw, bh);
@@ -245,54 +242,80 @@ static void make_request(int rw, struct buffer_head *bh)
 }
 
 /*
- * Read/write a block.
+ * Check if buffers can read/written.
  */
-void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
+static int check_buffers(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 {
 	uint32_t major, correct_size, i;
-	struct blk_dev *dev = NULL;
-
-	/* get block device */
-	major = major(bhs[0]->b_dev);
-	if (major < MAX_BLKDEV)
-		dev = &blk_dev[major];
 
 	/* check device */
-	if (!dev || !dev->request) {
+	major = major(bhs[0]->b_dev);
+	if (major >= MAX_BLKDEV || !blk_dev[major].request) {
 		printk("ll_rw_block: trying to read non existent block device 0x%x\n", bhs[0]->b_dev);
-		goto err;
+		return -ENXIO;
 	}
 
-	/* get correct size */
-	correct_size = get_hardsect_size(bhs[0]->b_dev);
-
 	/* check buffers size */
+	correct_size = get_hardsect_size(bhs[0]->b_dev);
 	for (i = 0; i < nr_bhs; i++) {
 		if (bhs[i]->b_size % correct_size) {
 			printk("ll_rw_block: only %d blocks implemented\n", correct_size);
-			goto err;
+			return -EINVAL;
 		}
-
-		/* set real location */
-		bhs[i]->b_rsector = bhs[i]->b_block * (bhs[i]->b_size >> 9);
 	}
 
 	/* read only device */
 	if (rw == WRITE && is_read_only(bhs[0]->b_dev)) {
 		printk("ll_rw_block: can't write to read only device 0x%x\n", bhs[0]->b_dev);
-		goto err;
+		return -EROFS;
 	}
+
+	return 0;
+}
+
+/*
+ * Read/write some blocks (buffers are unlocked at the end of i/o).
+ */
+void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
+{
+	struct buffer_head *bh, *list[MAX_RW_BUFFERS];
+	size_t i, nr = 0;
+	int ret;
+
+	/* check number of buffers */
+	if (nr_bhs > MAX_RW_BUFFERS)
+		panic("ll_rw_block: too many buffers");
+
+	/* lock all buffers first */
+	for (i = 0; i < nr_bhs; i++) {
+		bh = bhs[i];
+
+		/* i/o already in progress */
+		if (test_and_set_bit(&bh->b_state, BH_Lock))
+			continue;
+
+		/* mark it clean now */
+		if (rw == WRITE)
+			mark_buffer_clean(bh);
+
+		/* set real location */
+		bh->b_rsector = bh->b_block * (bh->b_size >> 9);
+		bh->b_count++;
+		list[nr++] = bh;
+	}
+
+	/* no i/o needed */
+	if (!nr)
+		return;
 
 	/* make requests */
+	ret = check_buffers(rw, nr, list);
 	for (i = 0; i < nr_bhs; i++) {
-		bhs[i]->b_count++;
-		make_request(rw, bhs[i]);
+		if (ret)
+			list[i]->b_end_io(list[i], 0);
+		else
+			make_request(rw, list[i]);
 	}
-
-	return;
-err:
-	for (i = 0; i < nr_bhs; i++)
-		mark_buffer_clean(bhs[i]);
 }
 
 /*

@@ -73,7 +73,7 @@ int ext2_new_block(struct inode *inode, uint32_t goal)
 		/* get group descriptor */
 		gdp = ext2_get_group_desc(sb, group_no, &gdp_bh);
 		if (!gdp)
-			return -EIO;
+			return 0;
 
 		/* no free blocks in this group */
 		if (!gdp->bg_free_blocks_count)
@@ -82,7 +82,7 @@ int ext2_new_block(struct inode *inode, uint32_t goal)
 		/* get group blocks bitmap */
 		bitmap_bh = ext2_read_block_bitmap(sb, group_no);
 		if (!bitmap_bh)
-			return -EIO;
+			return 0;
 
 		/* get first free block from bitmap */
 		grp_alloc_block = ext2_get_free_bitmap(bitmap_bh);
@@ -123,7 +123,7 @@ allocated:
 int ext2_free_block(struct inode *inode, uint32_t block)
 {
 	struct ext2_sb_info *sbi = ext2_sb(inode->i_sb);
-	struct buffer_head *bitmap_bh, *gdp_bh, *bh;
+	struct buffer_head *bitmap_bh, *gdp_bh;
 	struct ext2_group_desc *gdp;
 	uint32_t block_group, bit;
 
@@ -133,12 +133,8 @@ int ext2_free_block(struct inode *inode, uint32_t block)
 		return -EINVAL;
 	}
 
-	/* clear block buffer */
-	bh = find_buffer(inode->i_dev, block, inode->i_sb->s_blocksize);
-	if (bh) {
-		mark_buffer_clean(bh);
-		brelse(bh);
-	}
+	/* forget block buffer */
+	bforget(inode->i_dev, block, inode->i_sb->s_blocksize);
 
 	/* get block group */
 	block_group = (block - sbi->s_es->s_first_data_block) / sbi->s_blocks_per_group;

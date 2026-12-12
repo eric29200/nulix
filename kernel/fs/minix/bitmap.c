@@ -92,12 +92,8 @@ int minix_free_block(struct super_block *sb, uint32_t block)
 	if (block < sbi->s_firstdatazone || block >= sbi->s_nzones)
 		return -EINVAL;
 
-	/* mark buffer clean */
-	bh = find_buffer(sb->s_dev, block, sb->s_blocksize);
-	if (bh) {
-		mark_buffer_clean(bh);
-		brelse(bh);
-	}
+	/* forget block buffer */
+	bforget(sb->s_dev, block, sb->s_blocksize);
 
 	/* update/clear block bitmap */
 	zone = block - sbi->s_firstdatazone + 1;
