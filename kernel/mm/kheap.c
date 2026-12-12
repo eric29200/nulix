@@ -1,5 +1,6 @@
 #include <mm/paging.h>
 #include <mm/mm.h>
+#include <x86/interrupt.h>
 #include <stdio.h>
 #include <stderr.h>
 
@@ -45,6 +46,7 @@ static struct page_descriptor *create_heap_blocks(struct bucket *bucket)
 {
 	struct page_descriptor *page_desc;
 	struct heap_block *block;
+	unsigned long flags;
 	uint32_t off, i;
 	void *pages;
 
@@ -75,7 +77,9 @@ static struct page_descriptor *create_heap_blocks(struct bucket *bucket)
 	}
 
 	/* add page to free list */
+	irq_save(flags);
 	list_add_tail(&page_desc->list, &bucket->free_pages);
+	irq_restore(flags);
 
 	return page_desc;
 }
@@ -89,6 +93,7 @@ void *kmalloc(size_t size)
 	struct bucket *bucket = NULL;
 	struct heap_block *block;
 	size_t real_size, i;
+	unsigned long flags;
 
 	/* compute real size */
 	real_size = size + sizeof(struct heap_block);
@@ -109,17 +114,25 @@ void *kmalloc(size_t size)
 		return NULL;
 	}
 
-	/* try to reuse a free block */
-	if (!list_empty(&bucket->free_pages))
-		page_desc = list_first_entry(&bucket->free_pages, struct page_descriptor, list);
-	else
-		page_desc = create_heap_blocks(bucket);
+	/* disable interrupts */
+	irq_save(flags);
+
+	/* no free block : create new blocks */
+	if (list_empty(&bucket->free_pages)) {
+		irq_restore(flags);
+		create_heap_blocks(bucket);
+		irq_save(flags);
+	}
 
 	/* can't get memory */
-	if (!page_desc) {
+	if (list_empty(&bucket->free_pages)) {
+		irq_restore(flags);
 		printk("Kheap: kernel heap overflow\n");
 		return NULL;
 	}
+
+	/* get first page with free blocks */
+	page_desc = list_first_entry(&bucket->free_pages, struct page_descriptor, list);
 
 	/* pop first free block */
 	block = list_first_entry(&page_desc->free_blocks, struct heap_block, list);
@@ -129,6 +142,9 @@ void *kmalloc(size_t size)
 	/* no more free block in page : remove page from free list */
 	if (!page_desc->nr_free_blocks)
 		list_del(&page_desc->list);
+
+	/* restore interrupts */
+	irq_restore(flags);
 
 	return block + 1;
 }
@@ -141,10 +157,14 @@ void kfree(void *p)
 	struct page_descriptor *page_desc;
 	struct heap_block *block;
 	struct bucket *bucket;
+	unsigned long flags;
 
 	/* dot not free NULL */
 	if (!p)
 		return;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* get block */
 	block = (struct heap_block *) ((unsigned long) p - sizeof(struct heap_block));
@@ -156,16 +176,17 @@ void kfree(void *p)
 	page_desc->nr_free_blocks++;
 
 	/* add page to free list if needed */
-	if (page_desc->nr_free_blocks == 1) {
-		list_del(&page_desc->list);
+	if (page_desc->nr_free_blocks == 1)
 		list_add_tail(&page_desc->list, &bucket->free_pages);
-	}
 
 	/* no more used blocks : free pages */
 	if (page_desc->nr_free_blocks == page_desc->nr_blocks) {
 		list_del(&page_desc->list);
 		free_pages(page_desc, bucket->pages_order);
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*

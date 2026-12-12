@@ -2,6 +2,8 @@
 #include <mm/highmem.h>
 #include <mm/swap.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
+#include <x86/interrupt.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -194,10 +196,14 @@ done:
 struct page *__get_free_pages(int priority, unsigned long order)
 {
 	size_t npages = 1 << order;
+	unsigned long flags;
 	struct node *node;
 	struct page *page;
 
 	for (;;) {
+		/* disable interrupts */
+		irq_save(flags);
+
 		/* find free node */
 		node = __find_free_node(priority, order);
 		if (node)
@@ -210,8 +216,11 @@ struct page *__get_free_pages(int priority, unsigned long order)
 				goto found;
 		}
 
+		/* restore interrupts */
+		irq_restore(flags);
+
 		/* reclaim memory */
-		if (!try_to_free_pages())
+		if (in_interrupt() || !try_to_free_pages())
 			break;
 	}
 
@@ -230,8 +239,11 @@ found:
 	if (order != node->order)
 		__add_to_free_pages(page + npages, page->priority, node->order_nr_pages - npages);
 
+	/* restore interrupts */
+	irq_restore(flags);
+
 	/* low memory : reclaim pages */
-	if (nr_free_pages() < NR_FREE_PAGES_LOW)
+	if (!in_interrupt() && nr_free_pages() < NR_FREE_PAGES_LOW)
 		try_to_free_pages();
 
 	return page;
@@ -242,14 +254,22 @@ found:
  */
 void __free_pages(struct page *page, unsigned long order)
 {
+	unsigned long flags;
+
 	if (!page || PageReserved(page))
 		return;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	page->count--;
 	if (!page->count) {
 		page->inode = NULL;
 		__add_to_free_pages(page, page->priority, 1 << order);
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
