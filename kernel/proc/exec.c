@@ -113,11 +113,6 @@ int open_dentry(struct dentry *dentry, mode_t mode)
 	if (!inode->i_op || !inode->i_op->fops)
 		goto out;
 
-	/* get a file slot */
-	fd = get_unused_fd();
-	if (fd < 0)
-		return fd;
-
 	/* get a file */
 	ret = -ENFILE;
 	filp = get_empty_filp();
@@ -137,6 +132,11 @@ int open_dentry(struct dentry *dentry, mode_t mode)
 		if (ret)
 			goto out_fput;
 	}
+
+	/* get a file slot */
+	fd = ret = get_unused_fd();
+	if (ret < 0)
+		goto out_fput;
 
 	/* install file */
 	current->files->filp[fd] = filp;

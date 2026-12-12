@@ -40,6 +40,8 @@ static int dupfd(int oldfd, int newfd)
  */
 int sys_dup2(int oldfd, int newfd)
 {
+	struct file *filp;
+
 	/* check old file descriptor */
 	if (oldfd < 0 || oldfd >= NR_OPEN || !current->files->filp[oldfd])
 		return -EBADF;
@@ -52,9 +54,17 @@ int sys_dup2(int oldfd, int newfd)
 	if (oldfd == newfd)
 		return oldfd;
 
-	/* duplicate */
-	sys_close(newfd);
-	return dupfd(oldfd, newfd);
+	/* install new file */
+	filp = current->files->filp[newfd];
+	current->files->filp[newfd] = current->files->filp[oldfd];
+	current->files->filp[newfd]->f_count++;
+	FD_CLR(newfd, &current->files->close_on_exec);
+
+	/* close previous file */
+	if (filp)
+		close_fp(filp);
+
+	return newfd;
 }
 
 /*

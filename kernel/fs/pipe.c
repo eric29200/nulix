@@ -450,10 +450,10 @@ static struct inode *get_pipe_inode()
  */
 static int do_pipe(int pipefd[2], int flags)
 {
-	struct file *f1 = NULL, *f2 = NULL;
-	int fd1 = -1, fd2 = -2, ret;
 	struct dentry *dentry;
+	struct file *f1, *f2;
 	struct inode *inode;
+	int fd1, fd2, ret;
 
 	/* get a first file */
 	ret = -ENFILE;
@@ -466,29 +466,44 @@ static int do_pipe(int pipefd[2], int flags)
 	if (!f2)
 		goto err_clear_f1;
 
-	/* install first file */
-	fd1 = ret = get_unused_fd();
-	if (ret < 0)
-		goto err_clear_f2;
-	current->files->filp[fd1] = f1;
-
-	/* install second file */
-	fd2 = ret = get_unused_fd();
-	if (ret < 0)
-		goto err_uninstall_f1;
-	current->files->filp[fd2] = f2;
-
 	/* get a pipe inode */
-	ret = -ENFILE;
 	inode = get_pipe_inode();
 	if (!inode)
-		goto err_uninstall_f2;
+		goto err_clear_f2;
 
-	/* allocate a root dentry */
+	/* allocate a root dentry (2 references = reader + writer) */
 	ret = -ENOMEM;
 	dentry = dget(d_alloc_root(inode));
 	if (!dentry)
 		goto err_release_inode;
+
+	/* set first file as read channel */
+	f1->f_dentry = dentry;
+	f1->f_pos = 0;
+	f1->f_flags = O_RDONLY | flags;
+	f1->f_mode = 1;
+	f1->f_op = &read_pipe_fops;
+
+	/* set second file as write channel */
+	f2->f_dentry = dentry;
+	f2->f_pos = 0;
+	f2->f_flags = O_WRONLY | flags;
+	f2->f_mode = 2;
+	f2->f_op = &write_pipe_fops;
+
+	/* install first file */
+	fd1 = ret = get_unused_fd();
+	if (ret < 0)
+		goto err_release_files;
+	current->files->filp[fd1] = f1;
+
+	/* install second file */
+	fd2 = ret = get_unused_fd();
+	if (ret < 0) {
+		current->files->filp[fd1] = NULL;
+		goto err_release_files;
+	}
+	current->files->filp[fd2] = f2;
 
 	/* close on exec flag */
 	if (flags & O_CLOEXEC) {
@@ -499,29 +514,18 @@ static int do_pipe(int pipefd[2], int flags)
 		FD_CLR(fd2, &current->files->close_on_exec);
 	}
 
-	/* set 1st file descriptor as read channel */
-	f1->f_dentry = dentry;
-	f1->f_pos = 0;
-	f1->f_flags |= O_RDONLY | flags;
-	f1->f_mode = 1;
-	f1->f_op = &read_pipe_fops;
+	/* set result */
 	pipefd[0] = fd1;
-
-	/* set 2nd file descriptor as write channel */
-	f2->f_dentry = dentry;
-	f2->f_pos = 0;
-	f2->f_flags |= O_WRONLY | flags;
-	f2->f_mode = 2;
-	f2->f_op = &write_pipe_fops;
 	pipefd[1] = fd2;
 
 	return 0;
+err_release_files:
+	fput(f1);
+	fput(f2);
+	goto err;
 err_release_inode:
+	pipe_free_buffer(inode);
 	iput(inode);
-err_uninstall_f2:
-	current->files->filp[fd2] = NULL;
-err_uninstall_f1:
-	current->files->filp[fd1] = NULL;
 err_clear_f2:
 	f2->f_count = 0;
 err_clear_f1:

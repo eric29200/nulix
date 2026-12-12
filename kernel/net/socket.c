@@ -108,15 +108,18 @@ static int get_fd(struct socket *sock)
 	struct file *filp;
 	int fd;
 
-	/* get a file slot */
-	fd = get_unused_fd();
-	if (fd < 0)
-		return fd;
-
 	/* get a file */
 	filp = sock_get_file(sock);
 	if (IS_ERR(filp))
 		return PTR_ERR(filp);
+
+	/* get a file slot */
+	fd = get_unused_fd();
+	if (fd < 0) {
+		filp->f_op = NULL;
+		fput(filp);
+		return fd;
+	}
 
 	/* install file */
 	current->files->filp[fd] = filp;
