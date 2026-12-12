@@ -681,6 +681,7 @@ int do_fork(unsigned long clone_flags, unsigned long user_sp)
 {
 	struct task_registers *regs;
 	struct semaphore sem;
+	unsigned long flags;
 	struct task *task;
 
 	/* create task */
@@ -699,7 +700,9 @@ int do_fork(unsigned long clone_flags, unsigned long user_sp)
 	regs->eip = (unsigned long) task_user_entry;
 
 	/* add new task */
+	irq_save(flags);
 	list_add(&task->list, &tasks_list);
+	irq_restore(flags);
 
 	/* vfork : sleep on semaphore */
 	if (clone_flags & CLONE_VFORK) {
@@ -744,6 +747,7 @@ struct task *create_kinit_task(void (*kinit_func)())
 struct task *create_init_task(struct task *parent)
 {
 	struct task_registers *regs;
+	unsigned long flags;
 	struct task *task;
 
 	/* create task */
@@ -762,7 +766,9 @@ struct task *create_init_task(struct task *parent)
 	regs->eip = (unsigned long) init_entry;
 
 	/* add task */
+	irq_save(flags);
 	list_add(&task->list, &tasks_list);
+	irq_restore(flags);
 
 	return task;
 }
@@ -772,11 +778,15 @@ struct task *create_init_task(struct task *parent)
  */
 void destroy_task(struct task *task)
 {
+	unsigned long flags;
+
 	if (!task)
 		return;
 
 	/* remove task */
+	irq_save(flags);
 	list_del(&task->list);
+	irq_restore(flags);
 
 	/* free task */
 	free_pages(task, 1);

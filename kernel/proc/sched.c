@@ -337,7 +337,11 @@ void init_waitqueue_func_entry(struct wait_queue *q, wait_queue_func_t func)
  */
 void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait)
 {
+	unsigned long flags;
+
+	irq_save(flags);
 	list_add(&wait->task_list, &head->task_list);
+	irq_restore(flags);
 }
 
 /*
@@ -345,7 +349,11 @@ void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait)
  */
 void remove_wait_queue(struct wait_queue *wait)
 {
+	unsigned long flags;
+
+	irq_save(flags);
 	list_del(&wait->task_list);
+	irq_restore(flags);
 }
 
 /*
@@ -354,8 +362,10 @@ void remove_wait_queue(struct wait_queue *wait)
 void sleep_on(struct wait_queue_head *wq)
 {
 	struct wait_queue wait;
+	unsigned long flags;
 
 	/* init wait queue entry */
+	irq_save(flags);
 	init_waitqueue_entry(&wait, current);
 
 	/* set task's state */
@@ -369,6 +379,7 @@ void sleep_on(struct wait_queue_head *wq)
 
 	/* remove from wait queue */
 	remove_wait_queue(&wait);
+	irq_restore(flags);
 }
 
 /*
@@ -378,11 +389,18 @@ void wake_up(struct wait_queue_head *wq)
 {
 	struct list_head *pos, *n;
 	struct wait_queue *wait;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	list_for_each_safe(pos, n, &wq->task_list) {
 		wait = list_entry(pos, struct wait_queue, task_list);
 		wait->func(wait);
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
