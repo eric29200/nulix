@@ -53,6 +53,7 @@ static int serial_console_setup(struct console *co)
 static struct console serial_console = {
 	.name		= "ttyS",
 	.index		= -1,
+	.flags		= CON_ANYTIME,
 	.write		= serial_console_write,
 	.setup		= serial_console_setup,
 };

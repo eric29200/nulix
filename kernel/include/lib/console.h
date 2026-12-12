@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #define CON_ENABLED		4
+#define CON_ANYTIME		16
 
 /*
  * Console structure.

@@ -2,10 +2,15 @@
 #include <stdarg.h>
 #include <stderr.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
+#include <x86/interrupt.h>
 #include <lib/console.h>
 
 #define LOG_BUF_LEN			16384
 #define LOG_BUF_MASK			(LOG_BUF_LEN - 1)
+
+#define CON_BUF_LEN			4096
+#define CON_BUF_MASK			(CON_BUF_LEN - 1)
 
 #define SYSLOG_ACTION_CLOSE		0
 #define SYSLOG_ACTION_OPEN		1
@@ -21,6 +26,9 @@
 
 /* mix variables */
 static char __buf[1024];
+static char con_buf[CON_BUF_LEN];
+static int con_start = 0;
+static int con_end = 0;
 
 /* consoles */
 static LIST_HEAD(console_drivers);
@@ -39,6 +47,7 @@ static DECLARE_WAIT_QUEUE_HEAD(log_wait);
  */
 int sys_syslog(int type, char *buf, int len)
 {
+	unsigned long flags;
 	int count, i;
 
 	switch (type) {
@@ -54,8 +63,15 @@ int sys_syslog(int type, char *buf, int len)
 				break;
 
 			/* wait for log */
-			while (log_start == log_end)
+			irq_save(flags);
+			while (log_start == log_end) {
+				if (signal_pending(current)) {
+					irq_restore(flags);
+					return -ERESTARTSYS;
+				}
+
 				sleep_on(&log_wait);
+			}
 
 			/* read from ring buffer */
 			for (i = 0; i < len && log_start != log_end; i++) {
@@ -63,6 +79,7 @@ int sys_syslog(int type, char *buf, int len)
 				log_start++;
 			}
 
+			irq_restore(flags);
 			return i;
 		case SYSLOG_ACTION_READ_ALL:
 			/* check input parameters */
@@ -70,6 +87,9 @@ int sys_syslog(int type, char *buf, int len)
 				return -EINVAL;
 			if (!len)
 				break;
+
+			/* disable interrupts */
+			irq_save(flags);
 
 			/* compute length to read */
 			count = len;
@@ -82,6 +102,8 @@ int sys_syslog(int type, char *buf, int len)
 			for (i = 0; i < count; i++)
 				*buf++ = log_buf[(log_start + i) & LOG_BUF_MASK];
 
+			/* restore interrupts */
+			irq_restore(flags);
 			return i;
 		case SYSLOG_ACTION_SIZE_UNREAD:
 			return log_end - log_start;
@@ -109,14 +131,65 @@ static void emit_log_char(char c)
 }
 
 /*
- * Print a formatted string.
+ * Write a message to registered consoles (called with interrupts disabled).
  */
-int vprintf(const char *fmt, va_list ap)
+static void call_consoles(const char *buf, size_t len, int anytime_only, int skip_anytime)
 {
 	struct list_head *pos;
 	struct console *co;
+
+	list_for_each(pos, &console_drivers) {
+		co = list_entry(pos, struct console, list);
+		if (!(co->flags & CON_ENABLED) || !co->write)
+			continue;
+		if (anytime_only && !(co->flags & CON_ANYTIME))
+			continue;
+		if (skip_anytime && (co->flags & CON_ANYTIME))
+			continue;
+
+		co->write(co, buf, len);
+	}
+}
+
+/*
+ * Print deferred messages (printed from interrupt handlers) on consoles (called with interrupts disabled).
+ */
+static void flush_con_buf()
+{
+	int start, len;
+
+	while (con_start != con_end) {
+		/* print until end of buffer or until end of messages */
+		start = con_start & CON_BUF_MASK;
+		len = (con_end & CON_BUF_MASK) > start ? (con_end & CON_BUF_MASK) - start : CON_BUF_LEN - start;
+		call_consoles(con_buf + start, len, 0, 1);
+		con_start += len;
+	}
+}
+
+/*
+ * Console bottom half : print deferred messages.
+ */
+static void console_bh()
+{
+	unsigned long flags;
+
+	irq_save(flags);
+	flush_con_buf();
+	irq_restore(flags);
+}
+
+/*
+ * Print a formatted string (can be called from any context).
+ */
+int vprintf(const char *fmt, va_list ap)
+{
+	unsigned long flags;
 	char *p, *buf_end;
 	int i;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* print log level */
 	i = sprintf(__buf, "<%s>", KERN_INFO);
@@ -133,13 +206,29 @@ int vprintf(const char *fmt, va_list ap)
 		emit_log_char(*p);
 
 	/* write message to registered consoles */
-	list_for_each(pos, &console_drivers) {
-		co = list_entry(pos, struct console, list);
-		if ((co->flags & CON_ENABLED) && co->write)
-			co->write(co, __buf + 3, buf_end - __buf - 3);
-	}
+	if (in_irq()) {
+		/* in interrupt handler : print on "anytime" consoles only, defer the others */
+		call_consoles(__buf + 3, buf_end - __buf - 3, 1, 0);
+		for (p = __buf + 3; p < buf_end; p++) {
+			con_buf[con_end & CON_BUF_MASK] = *p;
+			con_end++;
+			if (con_end - con_start > CON_BUF_LEN)
+				con_start = con_end - CON_BUF_LEN;
+		}
+		mark_bh(CONSOLE_BH);
+	} else {
+		/* print deferred messages first, to keep messages order */
+		flush_con_buf();
+		call_consoles(__buf + 3, buf_end - __buf - 3, 0, 0);
+ 	}
 
-	return i;
+	/* wake up syslog readers */
+	wake_up(&log_wait);
+
+	/* restore interrupts */
+	irq_restore(flags);
+
+ 	return i;
 }
 
 /*
@@ -181,7 +270,14 @@ void panic(const char *fmt, ...)
 void register_console(struct console *co)
 {
 	int p, first_line = 1, line_start = 0;
+	static int console_bh_init = 0;
 	char c;
+
+	/* install console bottom half */
+	if (!console_bh_init) {
+		init_bh(CONSOLE_BH, console_bh);
+		console_bh_init = 1;
+	}
 
 	/* init console */
 	if (co->index < 0)
