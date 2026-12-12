@@ -410,6 +410,7 @@ extern struct file_operations write_fifo_fops;
 extern struct file_operations rdwr_fifo_fops;
 extern struct file_operations connecting_fifo_fops;
 void init_fifo(struct inode *inode);
+void pipe_free_buffer(struct inode *inode);
 
 /* filemap operations */
 int generic_file_mmap(struct file *filp, struct vm_area *vma);

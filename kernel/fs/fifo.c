@@ -1,5 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
+#include <mm/mm.h>
 #include <fcntl.h>
 #include <stderr.h>
 
@@ -9,6 +10,23 @@
 static int fifo_open(struct inode *inode, struct file *filp)
 {
 	int ret = 0;
+	char *base;
+
+	/* allocate buffer of first open */
+	if (!PIPE_BASE(inode)) {
+		base = get_free_page();
+		if (!base)
+			return -ENOMEM;
+
+		/* buffer may haven been allocated by another opener while we slept */
+		if (PIPE_BASE(inode)) {
+			free_page(base);
+		} else {
+			PIPE_BASE(inode) = base;
+			PIPE_START(inode) = 0;
+			PIPE_LEN(inode) = 0;
+		}
+	}
 
 	switch (filp->f_mode) {
 		case 1:
@@ -104,18 +122,11 @@ static int fifo_open(struct inode *inode, struct file *filp)
 			break;
 	}
 
-	if (ret || PIPE_BASE(inode))
-		return ret;
+	/* open failed : free buffer if nobody else uses it */
+	if (ret && !PIPE_READERS(inode) && !PIPE_WRITERS(inode))
+		pipe_free_buffer(inode);
 
-	/* set pipe inode */
-	PIPE_BASE(inode) = get_free_page();
-	if (!PIPE_BASE(inode))
-		return -ENOMEM;
-
-	PIPE_START(inode) = 0;
-	PIPE_LEN(inode) = 0;
-
-	return 0;
+	return ret;
 }
 
 /*

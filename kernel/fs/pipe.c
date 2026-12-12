@@ -9,6 +9,20 @@
 extern struct file filp_table[NR_FILE];
 
 /*
+ * Free pipe buffer.
+ */
+void pipe_free_buffer(struct inode *inode)
+{
+	char *base = PIPE_BASE(inode);
+
+	PIPE_BASE(inode) = NULL;
+	PIPE_START(inode) = 0;
+	PIPE_LEN(inode) = 0;
+	if (base)
+		free_page(base);
+}
+
+/*
  * Read from a pipe.
  */
 static int pipe_read(struct file *filp, char *buf, size_t count, off_t *ppos)
@@ -238,7 +252,7 @@ static int pipe_read_release(struct inode *inode, struct file *filp)
 
 	PIPE_READERS(inode)--;
 	if (!PIPE_READERS(inode) && !PIPE_WRITERS(inode))
-		free_page(PIPE_BASE(inode));
+		pipe_free_buffer(inode);
 	else
 		wake_up(&PIPE_WAIT(inode));
 
@@ -254,7 +268,7 @@ static int pipe_write_release(struct inode *inode, struct file *filp)
 
 	PIPE_WRITERS(inode)--;
 	if (!PIPE_READERS(inode) && !PIPE_WRITERS(inode))
-		free_page(PIPE_BASE(inode));
+		pipe_free_buffer(inode);
 	else
 		wake_up(&PIPE_WAIT(inode));
 
