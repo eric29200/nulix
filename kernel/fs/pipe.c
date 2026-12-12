@@ -244,19 +244,29 @@ static int pipe_rdwr_open(struct inode *inode, struct file *filp)
 }
 
 /*
- * Close a read pipe.
+ * Release readers/writers of a pipe.
  */
-static int pipe_read_release(struct inode *inode, struct file *filp)
+static int pipe_release(struct inode *inode, int readers, int writers)
 {
-	UNUSED(filp);
+	PIPE_READERS(inode) -= readers;
+	PIPE_WRITERS(inode) -= writers;
 
-	PIPE_READERS(inode)--;
+	/* last user : free buffer, otherwise wake up others*/
 	if (!PIPE_READERS(inode) && !PIPE_WRITERS(inode))
 		pipe_free_buffer(inode);
 	else
 		wake_up(&PIPE_WAIT(inode));
 
 	return 0;
+}
+
+/*
+ * Close a read pipe.
+ */
+static int pipe_read_release(struct inode *inode, struct file *filp)
+{
+	UNUSED(filp);
+	return pipe_release(inode, 1, 0);
 }
 
 /*
@@ -265,14 +275,7 @@ static int pipe_read_release(struct inode *inode, struct file *filp)
 static int pipe_write_release(struct inode *inode, struct file *filp)
 {
 	UNUSED(filp);
-
-	PIPE_WRITERS(inode)--;
-	if (!PIPE_READERS(inode) && !PIPE_WRITERS(inode))
-		pipe_free_buffer(inode);
-	else
-		wake_up(&PIPE_WAIT(inode));
-
-	return 0;
+	return pipe_release(inode, 0, 1);
 }
 
 /*
@@ -280,13 +283,7 @@ static int pipe_write_release(struct inode *inode, struct file *filp)
  */
 static int pipe_rdwr_release(struct inode *inode, struct file *filp)
 {
-	if (filp->f_mode & FMODE_READ)
-		PIPE_READERS(inode)--;
-
-	if (filp->f_mode & FMODE_WRITE)
-		PIPE_WRITERS(inode)--;
-
-	return 0;
+	return pipe_release(inode, filp->f_mode & FMODE_READ ? 1 : 0, filp->f_mode & FMODE_WRITE ? 1 : 0);
 }
 
 /*
