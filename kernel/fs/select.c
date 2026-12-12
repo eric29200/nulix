@@ -104,6 +104,9 @@ static int do_poll(struct pollfd *fds, size_t ndfs, time_t *timeout)
 	poll_initwait(&wait_table);
 
 	for (;;) {
+		/* set task sleeping */
+		current->state = TASK_SLEEPING;
+
 		/* poll each file */
 		for (i = 0; i < ndfs; i++)
 			do_pollfd(&fds[i], &count, wait);
@@ -118,9 +121,11 @@ static int do_poll(struct pollfd *fds, size_t ndfs, time_t *timeout)
 			break;
 
 		/* no events sleep */
-		current->state = TASK_SLEEPING;
 		*timeout = schedule_timeout(*timeout);
 	}
+
+	/* set task running */
+	current->state = TASK_RUNNING;
 
 	/* free wait table */
 	free_wait(&wait_table);
@@ -234,6 +239,9 @@ end_check:
 
 	/* loop until events occured */
 	for (;;) {
+		/* set task sleeping */
+		current->state = TASK_SLEEPING;
+
 		for (i = 0; i < nfds; i++) {
 			/* check events */
 			if (readfds && FD_ISSET(i, readfds) && __select_check(i, POLLIN, wait)) {
@@ -266,9 +274,11 @@ end_check:
 			break;
 
 		/* no events sleep */
-		current->state = TASK_SLEEPING;
 		*timeout = schedule_timeout(*timeout);
 	}
+
+	/* set task running */
+	current->state = TASK_RUNNING;
 
 	/* copy results */
 	if (readfds)
