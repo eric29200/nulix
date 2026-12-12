@@ -4,6 +4,7 @@
 #include <drivers/char/misc.h>
 #include <lib/scatterlist.h>
 #include <proc/sched.h>
+#include <x86/interrupt.h>
 #include <mm/paging.h>
 #include <string.h>
 #include <stderr.h>
@@ -36,6 +37,7 @@ static void random_recv_done(struct virtqueue *vq)
 static int virtio_rng_read_buf(void *buf, size_t len)
 {
 	struct scatterlist sg;
+	unsigned long flags;
 	size_t n;
 	int ret;
 
@@ -55,10 +57,13 @@ static int virtio_rng_read_buf(void *buf, size_t len)
 	virtqueue_kick(vq);
 
 	/* wait for buffer */
+	irq_save(flags);
 	while (!data_avail) {
 		/* handle signal */
-		if (signal_pending(current))
+		if (signal_pending(current)) {
+			irq_restore(flags);
 			return -EINTR;
+		}
 
 		/* wait */
 		sleep_on(&wait);
@@ -69,6 +74,9 @@ static int virtio_rng_read_buf(void *buf, size_t len)
 	if (n > len)
 		n = len;
 	data_avail = 0;
+
+	/* restore interrupts */
+	irq_restore(flags);
 
 	return n;
 }

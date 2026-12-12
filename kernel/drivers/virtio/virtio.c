@@ -1,6 +1,7 @@
 #include <drivers/virtio/virtio.h>
 #include <drivers/virtio/virtio_rng.h>
 #include <mm/paging.h>
+#include <x86/interrupt.h>
 #include <fs/fs.h>
 #include <string.h>
 #include <stdio.h>
@@ -36,12 +37,18 @@ static void detach_buf(struct virtqueue *vq, uint32_t head)
 */
 void *virtqueue_get_buf(struct virtqueue *vq, size_t *len)
 {
+	unsigned long flags;
 	void *ret;
 	size_t i;
 
+	/* disable interrupts */
+	irq_save(flags);
+
 	/* no buffers in queue */
-	if (vq->last_used_idx == vq->vring.used->idx)
+	if (vq->last_used_idx == vq->vring.used->idx) {
+		irq_restore(flags);
 		return NULL;
+	}
 
 	/* get buffer */
 	i = vq->vring.used->ring[vq->last_used_idx % vq->vring.num].id;
@@ -51,6 +58,9 @@ void *virtqueue_get_buf(struct virtqueue *vq, size_t *len)
 	ret = vq->data[i];
 	detach_buf(vq, i);
 	vq->last_used_idx++;
+
+	/* restore interrupts */
+	irq_restore(flags);
 
 	return ret;
 }
@@ -62,6 +72,7 @@ int virtqueue_add_buf(struct virtqueue *vq, struct scatterlist sg[], size_t out_
 {
 	struct vring *vr = &vq->vring;
 	uint32_t prev = 0, i;
+	unsigned long flags;
 	int head, avail;
 
 	/* check counts */
@@ -70,9 +81,14 @@ int virtqueue_add_buf(struct virtqueue *vq, struct scatterlist sg[], size_t out_
 	if (out_num + in_num == 0)
 		panic("virtqueue_add_buf: out_num and in_num = 0");
 
+	/* disable interrrupts */
+	irq_save(flags);
+
 	/* no free buffer */
-	if (vq->num_free < out_num + in_num)
+	if (vq->num_free < out_num + in_num) {
+		irq_restore(flags);
 		return -ENOSPC;
+	}
 
 	/* we're about to use some buffers from the free list */
 	vq->num_free -= out_num + in_num;
@@ -109,6 +125,9 @@ int virtqueue_add_buf(struct virtqueue *vq, struct scatterlist sg[], size_t out_
 	avail = (vq->vring.avail->idx + vq->num_added++) % vq->vring.num;
 	vq->vring.avail->ring[avail] = head;
 
+	/* restore interrupts */
+	irq_restore(flags);
+
 	return 0;
 }
 
@@ -118,12 +137,15 @@ int virtqueue_add_buf(struct virtqueue *vq, struct scatterlist sg[], size_t out_
 void virtqueue_kick(struct virtqueue *vq)
 {
 	struct vring *vr = &vq->vring;
+	unsigned long flags;
 
 	/* descriptors and available array need to be set before we expose the new available array entries */
+	irq_save(flags);
 	__asm__ volatile("" ::: "memory");
 	vr->avail->idx += vq->num_added;
 	vq->num_added = 0;
 	__asm__ volatile("" ::: "memory");
+	irq_restore(flags);
 
 	/* kick queue */
 	outw(vq->vdev->io_base + VIRTIO_PCI_QUEUE_NOTIFY, vq->index);
