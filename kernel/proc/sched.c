@@ -7,6 +7,7 @@
 #include <proc/sched.h>
 #include <proc/task.h>
 #include <proc/timer.h>
+#include <proc/softirq.h>
 #include <sys/syscall.h>
 #include <lib/list.h>
 #include <proc/tqueue.h>
@@ -246,6 +247,11 @@ void schedule()
 	/* disable interrupts */
 	irq_save(flags);
 
+	/* interrupt handlers and bottom halves must never sleep */
+	if (in_interrupt())
+		printk("schedule: scheduling in interrupt (irq_count=%d, bh_running=%d) from 0x%x\n",
+			local_irq_count, local_bh_running, __builtin_return_address(0));
+
 	/* save current task */
 	prev = current;
 	current->need_resched = 0;
@@ -287,9 +293,21 @@ repeat:
 		/* update kernel stats */
 		kstat.context_switch++;
 
+		/* save interrupt context state of previous task and install next task's one */
+		prev->thread.irq_count = local_irq_count;
+		prev->thread.bh_count = local_bh_count;
+		prev->thread.bh_running = local_bh_running;
+		local_irq_count = next->thread.irq_count;
+		local_bh_count = next->thread.bh_count;
+		local_bh_running = next->thread.bh_running;
+
 		/* real switch */
 		switch_to(prev, next);
 	}
+
+	/* run pending bottom halves (only if the caller had interrupts enabled) */
+	if ((flags & EFLAGS_IF) && bh_pending())
+		do_bottom_half();
 
 	/* restore interrupts */
 	irq_restore(flags);

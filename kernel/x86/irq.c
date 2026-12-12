@@ -4,6 +4,7 @@
 #include <x86/idt.h>
 #include <sys/syscall.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
 #include <kernel_stat.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -91,6 +92,9 @@ void irq_handler(struct registers *regs)
 	if ((regs->cs & 3) == 3)
 		regs->orig_eax = -1;
 
+	/* enter interrupt context */
+	local_irq_count++;
+
 	/* update kernel statistics */
 	kstat.irqs[irq]++;
 
@@ -101,6 +105,13 @@ void irq_handler(struct registers *regs)
 			for (action = irq_desc[irq].action; action != NULL; action = action->next)
 				action->handler(regs, action->dev_id);
 	}
+
+	/* exit interrupt context */
+	local_irq_count--;
+
+	/* run bottom halves (if the interrupted code was not an interrupt handler or a bottom half) */
+	if (bh_pending())
+		do_bottom_half();
 }
 
 /*

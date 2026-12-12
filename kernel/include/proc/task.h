@@ -57,6 +57,9 @@ struct mm_struct {
  * Task's thread structure.
  */
 struct thread_struct {
+	int				irq_count;				/* saved interrupt handler nesting count */
+	int				bh_count;				/* saved bottom halves disable count */
+	int				bh_running;				/* saved bottom half running flag */
 	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
 	unsigned long			esp;					/* kernel stack pointer */

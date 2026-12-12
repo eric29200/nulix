@@ -2,6 +2,7 @@
 #include <x86/io.h>
 #include <sys/syscall.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
 #include <kernel_stat.h>
 #include <stdio.h>
 
@@ -55,7 +56,7 @@ void exception_handler(struct registers *regs)
 	/* handle exception */
 	if (exception_handlers[regs->int_no]) {
 		exception_handlers[regs->int_no](regs);
-		return;
+		goto out;
 	}
 
 	/* print exception and exit */
@@ -66,4 +67,11 @@ void exception_handler(struct registers *regs)
 		current->name,
 		regs->eip);
 	do_exit(SIGSEGV);
+
+out:
+	/* run bottom halves (only if the faulting code had interrupts enabled) */
+	if ((regs->eflags & EFLAGS_IF) && bh_pending()) {
+		irq_disable();
+		do_bottom_half();
+	}
 }
