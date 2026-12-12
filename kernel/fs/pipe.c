@@ -427,8 +427,8 @@ static struct inode *get_pipe_inode()
 		return NULL;
 	}
 
-	/* set pipe inode (2 references = reader + writer) */
-	inode->i_count = 2;
+	/* set pipe inode */
+	inode->i_count = 1;
 	inode->i_pipe = 1;
 	inode->i_mode = S_IFIFO | S_IRUSR | S_IWUSR;
 	inode->i_uid = current->fsuid;
