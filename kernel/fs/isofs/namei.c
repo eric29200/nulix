@@ -16,7 +16,7 @@ static inline int isofs_name_match(const char *name1, size_t len1, const char *n
  */
 static struct buffer_head *isofs_find_entry(struct inode *dir, const char *name, size_t name_len, ino_t *res_ino, ino_t *backlink_ino)
 {
-	char name_tmp[ISOFS_MAX_NAME_LEN + 1], de_tmp[4096];
+	char name_tmp[ISOFS_MAX_NAME_LEN + 1], de_tmp[256];
 	uint32_t offset, block, f_pos = 0, next_offset;
 	struct isofs_inode_info *isofs_inode;
 	struct iso_directory_record *de;
@@ -110,6 +110,7 @@ static struct buffer_head *isofs_find_entry(struct inode *dir, const char *name,
 
 			/* copy 2nd fragment */
 			memcpy(&de_tmp[sb->s_blocksize - offset], bh->b_data, next_offset);
+			de = (struct iso_directory_record *) de_tmp;
 		}
 		offset = next_offset;
 

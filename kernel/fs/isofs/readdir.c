@@ -11,7 +11,7 @@ int isofs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 {
 	struct isofs_inode_info *isofs_inode = &filp->f_dentry->d_inode->u.iso_i;
 	struct super_block *sb = filp->f_dentry->d_inode->i_sb;
-	char name[ISOFS_MAX_NAME_LEN + 1], de_tmp[4096];
+	char name[ISOFS_MAX_NAME_LEN + 1], de_tmp[256];
 	struct inode *inode = filp->f_dentry->d_inode;
 	uint32_t offset, next_offset, block;
 	struct iso_directory_record *de;
@@ -92,6 +92,7 @@ int isofs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 
 			/* copy 2nd fragment */
 			memcpy(&de_tmp[sb->s_blocksize - offset], bh->b_data, next_offset);
+			de = (struct iso_directory_record *) de_tmp;
 		}
 		offset = next_offset;
 
