@@ -10,7 +10,7 @@ static inline int test_bit(uint32_t *addr, uint32_t bit)
 
 	addr += bit >> 5;
 	mask = 1 << (bit & 0x1F);
-	return ((mask & *addr) != 0);
+	return ((mask & *((volatile uint32_t *) addr)) != 0);
 }
 
 /*
@@ -18,13 +18,14 @@ static inline int test_bit(uint32_t *addr, uint32_t bit)
  */
 static inline int set_bit(uint32_t *addr, uint32_t bit)
 {
-	int mask, ret;
+	int old;
 
-	addr += bit >> 5;
-	mask = 1 << (bit & 0x1F);
-	ret = (mask & *addr) != 0;
-	*addr |= mask;
-	return ret;
+	__asm__ __volatile__("btsl %2, %1\n\tsbbl %0, %0"
+		: "=r" (old), "+m" (*((volatile uint32_t *) addr))
+		: "Ir" (bit)
+		: "memory", "cc");
+
+	return old != 0;
 }
 
 /*
@@ -32,13 +33,14 @@ static inline int set_bit(uint32_t *addr, uint32_t bit)
  */
 static inline int clear_bit(uint32_t *addr, uint32_t bit)
 {
-	int mask, ret;
+	int old;
 
-	addr += bit >> 5;
-	mask = 1 << (bit & 0x1F);
-	ret = (mask & *addr) != 0;
-	*addr &= ~mask;
-	return ret;
+	__asm__ __volatile__("btrl %2, %1\n\tsbbl %0, %0"
+		: "=r" (old), "+m" (*((volatile uint32_t *) addr))
+		: "Ir" (bit)
+		: "memory", "cc");
+
+	return old != 0;
 }
 
 /*
@@ -46,9 +48,7 @@ static inline int clear_bit(uint32_t *addr, uint32_t bit)
  */
 static inline int test_and_clear_bit(uint32_t *addr, uint32_t bit)
 {
-	int ret = test_bit(addr, bit);
-	clear_bit(addr, bit);
-	return ret;
+	return clear_bit(addr, bit);
 }
 
 /*
@@ -56,9 +56,7 @@ static inline int test_and_clear_bit(uint32_t *addr, uint32_t bit)
  */
 static inline int test_and_set_bit(uint32_t *addr, uint32_t bit)
 {
-	int ret = test_bit(addr, bit);
-	set_bit(addr, bit);
-	return ret;
+	return set_bit(addr, bit);
 }
 
 /*
