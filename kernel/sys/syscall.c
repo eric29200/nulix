@@ -195,6 +195,9 @@ static void syscall_handler(struct registers *regs)
 	/* save system call number */
 	regs->orig_eax = syscall_nr;
 
+	/* system calls are interruptible (exception_handler() disables interrupts again on return) */
+	irq_enable();
+
 	/* system call not handled */
 	if (syscall_nr >= sizeof(syscalls) / sizeof(syscalls[0]) || syscalls[syscall_nr] == NULL) {
 		regs->eax = -ENOSYS;
