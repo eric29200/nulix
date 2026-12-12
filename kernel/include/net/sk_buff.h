@@ -2,6 +2,7 @@
 #define _SK_BUFF_H_
 
 #include <net/socket.h>
+#include <x86/interrupt.h>
 #include <lib/list.h>
 #include <uio.h>
 #include <stddef.h>
@@ -99,11 +100,17 @@ static inline struct sk_buff *skb_peek(struct sk_buff_head *list_)
 static inline struct sk_buff *skb_dequeue(struct sk_buff_head *list)
 {
 	struct sk_buff *next, *prev, *res;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	prev = (struct sk_buff *) list;
 	next = prev->next;
-	if (next == prev)
+	if (next == prev) {
+		irq_restore(flags);
 		return NULL;
+	}
 
 	list->len--;
 	res = next;
@@ -114,6 +121,9 @@ static inline struct sk_buff *skb_dequeue(struct sk_buff_head *list)
 	res->prev = NULL;
 	res->list = NULL;
 
+	/* restore interrupts */
+	irq_restore(flags);
+
 	return res;
 }
 
@@ -123,6 +133,10 @@ static inline struct sk_buff *skb_dequeue(struct sk_buff_head *list)
 static inline void skb_unlink(struct sk_buff *skb)
 {
 	struct sk_buff *next, *prev;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	if (skb->list) {
 		skb->list->len--;
@@ -130,9 +144,13 @@ static inline void skb_unlink(struct sk_buff *skb)
 		prev = skb->prev;
 		skb->next = NULL;
 		skb->prev = NULL;
+		skb->list = NULL;
 		next->prev = prev;
 		prev->next = next;
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
@@ -141,6 +159,10 @@ static inline void skb_unlink(struct sk_buff *skb)
 static inline void skb_queue_tail(struct sk_buff_head *list, struct sk_buff *newsk)
 {
 	struct sk_buff *prev, *next;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	list->len++;
 	newsk->list = list;
@@ -150,6 +172,9 @@ static inline void skb_queue_tail(struct sk_buff_head *list, struct sk_buff *new
 	newsk->prev = prev;
 	next->prev = newsk;
 	prev->next = newsk;
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
@@ -158,6 +183,10 @@ static inline void skb_queue_tail(struct sk_buff_head *list, struct sk_buff *new
 static inline void skb_queue_head(struct sk_buff_head *list, struct sk_buff *newsk)
 {
 	struct sk_buff *prev, *next;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	list->len++;
 	newsk->list = list;
@@ -167,6 +196,9 @@ static inline void skb_queue_head(struct sk_buff_head *list, struct sk_buff *new
 	newsk->prev = prev;
 	next->prev = newsk;
 	prev->next = newsk;
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*

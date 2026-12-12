@@ -2,6 +2,7 @@
 #include <net/inet/ip.h>
 #include <net/sock.h>
 #include <fs/proc_fs.h>
+#include <proc/softirq.h>
 #include <stdio.h>
 #include <string.h>
 #include <stderr.h>
@@ -11,7 +12,6 @@
 
 /* receive queue */
 static struct sk_buff_head *backlog = NULL;
-static DECLARE_WAIT_QUEUE_HEAD(backlog_wait);
 
 /*
  * Read net dev.
@@ -204,36 +204,20 @@ void netif_rx(struct sk_buff *skb)
 		return;
 	}
 
-	/* add it to receive queue */
+	/* add it to receive queue and handle it later */
 	skb_queue_tail(backlog, skb);
-	wake_up(&backlog_wait);
+	mark_bh(NET_BH);
 }
 
 /*
- * Handle received packets = kernel thread.
+ * Network bottom half : handle received packets.
  */
-int net_handle(void *arg)
+static void net_bh()
 {
 	struct sk_buff *skb;
 
-	UNUSED(arg);
-
-	for (;;) {
-		/* disable interrupts */
-		irq_disable();
-
-		/* get next packet or sleep */
-		skb = skb_dequeue(backlog);
-		if (!skb) {
-			sleep_on(&backlog_wait);
-			continue;
-		}
-
-		/* handle packet */
-		skb_handle(skb);
-	}
-
-	return 0;
+	while ((skb = skb_dequeue(backlog)) != NULL)
+ 		skb_handle(skb);
 }
 
 /*
@@ -250,6 +234,9 @@ int init_net_dev()
 
 	/* init receive queue */
 	skb_queue_head_init(backlog);
+
+	/* install network bottom half */
+	init_bh(NET_BH, net_bh);
 
 	/* register net/dev procfs entry */
 	de = create_proc_read_entry("dev", 0, proc_net, dev_read_proc);

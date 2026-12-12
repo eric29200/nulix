@@ -2,6 +2,8 @@
 #include <net/9p/9p.h>
 #include <lib/parser.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
+#include <x86/interrupt.h>
 #include <stderr.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
@@ -178,7 +180,9 @@ struct p9_client *p9_client_create(const char *dev_name, char *options)
 	}
 
 	/* transport create */
+	start_bh_atomic();
 	ret = client->trans_mod->create(client, dev_name, options);
+	end_bh_atomic();
 	if (ret)
 		goto err;
 
@@ -193,7 +197,9 @@ struct p9_client *p9_client_create(const char *dev_name, char *options)
 
 	return client;
 err_close_trans:
+	start_bh_atomic();
 	client->trans_mod->close(client);
+	end_bh_atomic();
 err:
 	kfree(client);
 	return ERR_PTR(ret);
@@ -208,8 +214,11 @@ void p9_client_destroy(struct p9_client *client)
 	struct p9_fid *fid;
 
 	/* close connection */
-	if (client->trans_mod)
+	if (client->trans_mod) {
+		start_bh_atomic();
 		client->trans_mod->close(client);
+		end_bh_atomic();
+	}
 
 	/* destroy fids */
 	list_for_each_safe(pos, n, &client->fid_list) {
@@ -436,8 +445,9 @@ static int p9_check_errors(struct p9_request *req)
 static struct p9_request *p9_client_rpc(struct p9_client *client, int8_t type, const char *fmt, ...)
 {
 	struct p9_request *req;
+	unsigned long flags;
+	int ret, cancelled;
 	va_list ap;
-	int ret;
 
 	/* client disconnected */
 	if (client->status == P9_CLIENT_DISCONNECTED)
@@ -451,7 +461,9 @@ static struct p9_request *p9_client_rpc(struct p9_client *client, int8_t type, c
 		return req;
 
 	/* issue request */
+	start_bh_atomic();
 	ret = client->trans_mod->request(client, req);
+	end_bh_atomic();
 	if (ret < 0) {
 		if (ret != -ERESTARTSYS && ret != -EFAULT)
 			client->status = P9_CLIENT_DISCONNECTED;
@@ -459,11 +471,10 @@ static struct p9_request *p9_client_rpc(struct p9_client *client, int8_t type, c
 	}
 
 	/* wait for reply */
-	for (;;) {
-		if (req->status >= P9_REQUEST_STATUS_RCVD)
-			break;
+	irq_save(flags);
+	while (req->status < P9_REQUEST_STATUS_RCVD)
 		sleep_on(&req->wait);
-	}
+	irq_restore(flags);
 
 	/* check request status */
 	if (req->status == P9_REQUEST_STATUS_ERROR)
@@ -471,7 +482,10 @@ static struct p9_request *p9_client_rpc(struct p9_client *client, int8_t type, c
 
 	/* handle error */
 	if (ret == -ERESTARTSYS && client->status == P9_CLIENT_CONNECTED) {
-		if (client->trans_mod->cancel(client, req))
+		start_bh_atomic();
+		cancelled = client->trans_mod->cancel(client, req);
+		end_bh_atomic();
+		if (cancelled)
 			p9_client_flush(client, req);
 		if (req->status == P9_REQUEST_STATUS_RCVD)
 			ret = 0;

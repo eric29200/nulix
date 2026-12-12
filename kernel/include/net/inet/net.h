@@ -87,7 +87,6 @@ struct net_device *net_device_find(const char *name);
 int dev_ioctl(unsigned int cmd, void *arg);
 void netif_rx(struct sk_buff *skb);
 void skb_handle(struct sk_buff *skb);
-int net_handle(void *arg);
 uint16_t net_checksum(void *data, size_t size);
 void dev_queue_xmit(struct net_device *dev, struct sk_buff *skb);
 void net_deliver_skb(struct sk_buff *skb);

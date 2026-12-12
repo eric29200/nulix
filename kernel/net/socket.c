@@ -4,6 +4,7 @@
 #include <net/inet/net.h>
 #include <sys/syscall.h>
 #include <x86/uaccess.h>
+#include <proc/softirq.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <string.h>
@@ -55,8 +56,11 @@ void sock_release(struct socket *sock)
 		sock->state = SS_DISCONNECTING;
 
 	/* release socket */
-	if (sock->ops && sock->ops->release)
+	if (sock->ops && sock->ops->release) {
+		start_bh_atomic();
 		sock->ops->release(sock);
+		end_bh_atomic();
+	}
 
 	/* release inode */
 	sock->file = NULL;
@@ -185,7 +189,11 @@ static int sock_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
 		return ret;
 
 	/* send message */
-	return sock->ops->sendmsg(sock, msg, len, &scm);
+	start_bh_atomic();
+	ret = sock->ops->sendmsg(sock, msg, len, &scm);
+	end_bh_atomic();
+
+	return ret;
 }
 
 /*
@@ -194,13 +202,18 @@ static int sock_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
 static int sock_recvmsg(struct socket *sock, struct msghdr *msg, size_t len)
 {
 	struct scm_cookie scm = { 0 };
+	int ret;
 
 	/* receive message not implemented */
 	if (!sock->ops || !sock->ops->recvmsg)
 		return -EINVAL;
 
 	/* receive message */
-	return sock->ops->recvmsg(sock, msg, len, &scm);
+	start_bh_atomic();
+	ret =  sock->ops->recvmsg(sock, msg, len, &scm);
+	end_bh_atomic();
+
+	return ret;
 }
 /*
  * Close a socket.
@@ -233,8 +246,11 @@ static int sock_poll(struct file *filp, struct poll_table *wait)
 		return -EINVAL;
 
 	/* check if there is a message in the queue */
-	if (sock->ops && sock->ops->poll)
+	if (sock->ops && sock->ops->poll) {
+		start_bh_atomic();
 		mask = sock->ops->poll(sock, wait);
+		end_bh_atomic();
+	}
 
 	return mask;
 }
@@ -255,12 +271,18 @@ static int sock_ioctl(struct inode *inode, struct file *filp, int cmd, unsigned 
 		return -EINVAL;
 
 	/* specific ioctl */
+	start_bh_atomic();
 	ret = sock->ops->ioctl(sock, cmd, arg);
+	end_bh_atomic();
 	if (ret != -ENOIOCTLCMD)
 		return ret;
 
 	/* generic device ioctl */
-	return dev_ioctl(cmd, (void *) arg);
+	start_bh_atomic();
+	ret = dev_ioctl(cmd, (void *) arg);
+	end_bh_atomic();
+
+	return ret;
 }
 
 /*
@@ -409,7 +431,9 @@ int sock_create(int family, int type, int protocol, struct socket **res)
 	sock->type = type;
 
 	/* create socket */
+	start_bh_atomic();
 	ret = net_families[family]->create(sock, protocol);
+	end_bh_atomic();
 	if (ret) {
 		sock_release(sock);
 		return ret;
@@ -508,7 +532,9 @@ int sys_bind(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 	if (!sock->ops || !sock->ops->bind)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->bind(sock, kaddr, addrlen);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -539,7 +565,9 @@ int sys_connect(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 	if (!sock->ops || !sock->ops->connect)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->connect(sock, kaddr, addrlen, sock->file->f_flags);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -563,7 +591,9 @@ int sys_listen(int sockfd, int backlog)
 	if (!sock->ops || !sock->ops->listen)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->listen(sock, backlog);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -577,7 +607,7 @@ int sys_accept(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 	struct socket *sock, *new_sock;
 	char address[MAX_SOCK_ADDR];
 	size_t len;
-	int ret;
+	int ret, r;
 
 	/* find socket */
 	sock = sockfd_lookup(sockfd, &ret);
@@ -594,7 +624,9 @@ restart:
 	/* duplicate socket */
 	new_sock->type = sock->type;
 	new_sock->ops = sock->ops;
+	start_bh_atomic();
 	ret = sock->ops->dup(new_sock, sock);
+	end_bh_atomic();
 	if (ret < 0)
 		goto out_release;
 
@@ -604,7 +636,9 @@ restart:
 		goto out_release;
 
 	/* call accept protocol */
+	start_bh_atomic();
 	ret = new_sock->ops->accept(sock, new_sock, sock->file->f_flags);
+	end_bh_atomic();
 	if (ret < 0)
 		goto out_release;
 
@@ -619,7 +653,10 @@ restart:
 	/* get address */
 	if (uaddr) {
 		len = MAX_SOCK_ADDR;
-		if (new_sock->ops->getname(new_sock, (struct sockaddr *) address, &len, 1) < 0) {
+		start_bh_atomic();
+		r = new_sock->ops->getname(new_sock, (struct sockaddr *) address, &len, 1);
+		end_bh_atomic();
+		if (r < 0) {
 			sys_close(ret);
 			goto restart;
 		}
@@ -881,7 +918,9 @@ int sys_shutdown(int sockfd, int how)
 	if (!sock->ops || !sock->ops->shutdown)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->shutdown(sock, how);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -908,7 +947,9 @@ int sys_getpeername(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 		goto out;
 
 	/* get name */
+	start_bh_atomic();
 	ret = sock->ops->getname(sock, (struct sockaddr *) address, &len, 1);
+	end_bh_atomic();
 	if (ret)
 		goto out;
 
@@ -940,7 +981,9 @@ int sys_getsockname(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 		goto out;
 
 	/* get name */
+	start_bh_atomic();
 	ret = sock->ops->getname(sock, (struct sockaddr *) address, &len, 0);
+	end_bh_atomic();
 	if (ret)
 		goto out;
 
@@ -1032,7 +1075,9 @@ int sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *opt
 
 	/* socket options */
 	if (level == SOL_SOCKET) {
+		start_bh_atomic();
 		ret = sock_getsockopt(sock, optname, optval, optlen);
+		end_bh_atomic();
 		goto out;
 	}
 
@@ -1041,7 +1086,9 @@ int sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *opt
 	if (!sock->ops || !sock->ops->getsockopt)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->getsockopt(sock, level, optname, optval, optlen);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -1062,7 +1109,9 @@ int sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optl
 
 	/* socket options */
 	if (level == SOL_SOCKET) {
+		start_bh_atomic();
 		ret = sock_setsockopt(sock, optname, optval, optlen);
+		end_bh_atomic();
 		goto out;
 	}
 
@@ -1071,7 +1120,9 @@ int sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optl
 	if (!sock->ops || !sock->ops->setsockopt)
 		goto out;
 
+	start_bh_atomic();
 	ret = sock->ops->setsockopt(sock, level, optname, optval, optlen);
+	end_bh_atomic();
 out:
 	sockfd_put(sock);
 	return ret;
@@ -1108,7 +1159,9 @@ int sys_socketpair(int domain, int type, int protocol, int sv[2])
 		goto out_put1;
 
 	/* try to connect the two sockets together */
+	start_bh_atomic();
 	ret = sock1->ops->socketpair(sock1, sock2);
+	end_bh_atomic();
 	if (ret < 0)
 		goto out_put2;
 
