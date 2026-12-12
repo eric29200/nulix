@@ -34,21 +34,25 @@ struct utsname system_utsname = {
  */
 int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
 {
+	struct kernel_timeval now;
 	struct timespec ktp;
+
+	/* get current time */
+	get_xtimes(&now);
 
 	switch (clockid) {
 		case CLOCK_REALTIME:
-			ktp.tv_sec = startup_time + xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = startup_time + now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		case CLOCK_MONOTONIC:
 		case CLOCK_MONOTONIC_RAW:
-			ktp.tv_sec = xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		case CLOCK_BOOTTIME:
-			ktp.tv_sec = xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		case CLOCK_PROCESS_CPUTIME_ID:
 			jiffies_to_timespec(current->utime + current->stime, &ktp);
@@ -67,20 +71,24 @@ int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
  */
 int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
 {
+	struct kernel_timeval now;
 	struct old_timespec ktp;
+
+	/* get current time */
+	get_xtimes(&now);
 
 	switch (clockid) {
 		case CLOCK_REALTIME:
-			ktp.tv_sec = startup_time + xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = startup_time + now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		case CLOCK_MONOTONIC:
-			ktp.tv_sec = xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		case CLOCK_BOOTTIME:
-			ktp.tv_sec = xtimes.tv_sec;
-			ktp.tv_nsec = xtimes.tv_nsec;
+			ktp.tv_sec = now.tv_sec;
+			ktp.tv_nsec = now.tv_nsec;
 			break;
 		default:
 			printk("clock_gettime32 not implement on clockid=%d\n", clockid);
@@ -96,7 +104,12 @@ int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
  */
 int sys_time(int *tloc)
 {
-	time_t ret = xtimes.tv_sec;
+	struct kernel_timeval now;
+	time_t ret;
+
+	/* get current time */
+	get_xtimes(&now);
+	ret = now.tv_sec;
 
 	if (tloc && put_user((int) ret, tloc))
 		return -EFAULT;

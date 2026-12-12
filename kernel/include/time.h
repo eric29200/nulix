@@ -85,6 +85,7 @@ struct itimerval {
 };
 
 time_t mktime(uint32_t year, uint32_t month, int32_t day, uint32_t hour, uint32_t min, uint32_t sec);
+void get_xtimes(struct kernel_timeval *tv);
 
 /*
  * Convert ms to jiffies.

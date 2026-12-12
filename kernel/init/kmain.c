@@ -369,6 +369,7 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 
 	/* init bottom halves */
 	printk("Bottom halves Init\n");
+	init_timers();
 	init_task_queues();
 
 	/* init memory */

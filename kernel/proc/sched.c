@@ -148,10 +148,12 @@ static void update_process_times()
  */
 void do_timer_interrupt()
 {
-	/* update times and timers */
+	/* update times */
 	update_times();
 	update_process_times();
-	update_timers();
+
+	/* run timers */
+	mark_bh(TIMER_BH);
 
 	/* run timer task queue */
 	if (!list_empty(&tq_timer))

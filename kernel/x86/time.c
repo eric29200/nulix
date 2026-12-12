@@ -137,6 +137,18 @@ void update_times()
 }
 
 /*
+ * Get a consistent copy of xtimes (updated by the timer interrupt).
+ */
+void get_xtimes(struct kernel_timeval *tv)
+{
+	unsigned long flags;
+
+	irq_save(flags);
+	*tv = xtimes;
+	irq_restore(flags);
+}
+
+/*
  * Get real time from cmos.
  */
 static time_t get_cmos_time()

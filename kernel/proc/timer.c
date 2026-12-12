@@ -1,5 +1,7 @@
 #include <proc/timer.h>
 #include <proc/sched.h>
+#include <proc/softirq.h>
+#include <x86/interrupt.h>
 #include <stderr.h>
 #include <stdio.h>
 
@@ -11,7 +13,7 @@ static LIST_HEAD(timers_list);
  */
 void init_timer(struct timer_event *timer, void (*func)(void *), void *data, time_t expires)
 {
-	INIT_LIST_HEAD(&timer->list);
+	timer->list.next = timer->list.prev = NULL;
 	timer->expires = expires;
 	timer->func = func;
 	timer->data = data;
@@ -22,16 +24,36 @@ void init_timer(struct timer_event *timer, void (*func)(void *), void *data, tim
  */
 void add_timer(struct timer_event *timer)
 {
-	list_add(&timer->list, &timers_list);
+	unsigned long flags;
+
+	irq_save(flags);
+
+	/* already pending : just move it */
+	if (timer_pending(timer))
+		list_del(&timer->list);
+
+ 	list_add(&timer->list, &timers_list);
+	irq_restore(flags);
 }
 
 /*
  * Delete a timer.
  */
-void del_timer(struct timer_event *timer)
+int del_timer(struct timer_event *timer)
 {
-	if (timer_pending(timer))
-		list_del(&timer->list);
+	unsigned long flags;
+	int ret = 0;
+
+	irq_save(flags);
+
+	if (timer_pending(timer)) {
+ 		list_del(&timer->list);
+		ret = 1;
+	}
+
+	irq_restore(flags);
+
+	return ret;
 }
 
 /*
@@ -39,28 +61,68 @@ void del_timer(struct timer_event *timer)
  */
 void mod_timer(struct timer_event *timer, time_t expires)
 {
-	del_timer(timer);
-	timer->expires = expires;
-	add_timer(timer);
+	unsigned long flags;
+
+	irq_save(flags);
+ 	del_timer(timer);
+ 	timer->expires = expires;
+ 	add_timer(timer);
+	irq_restore(flags);
 }
 
 /*
- * Update all timers.
+ * Run expired timers.
  */
-void update_timers()
+static void run_timer_list()
 {
 	struct list_head *pos, *n;
 	struct timer_event *timer;
+	void (*func)(void *);
+	unsigned long flags;
+	LIST_HEAD(expired);
+	void *data;
 
+	irq_save(flags);
+
+	/* move expired timers to a private list */
 	list_for_each_safe(pos, n, &timers_list) {
 		timer = list_entry(pos, struct timer_event, list);
 
-		/* timer expires : run and remove it */
 		if (timer->expires <= jiffies) {
-			del_timer(timer);
-			timer->func(timer->data);
+			list_del(&timer->list);
+			list_add_tail(&timer->list, &expired);
 		}
 	}
+
+	/* run expired timers one by one */
+	while (!list_empty(&expired)) {
+		timer = list_first_entry(&expired, struct timer_event, list);
+		list_del(&timer->list);
+		func = timer->func;
+		data = timer->data;
+
+		irq_restore(flags);
+		func(data);
+		irq_save(flags);
+	}
+
+	irq_restore(flags);
+}
+
+/*
+ * Timer bottom half.
+ */
+static void timer_bh()
+{
+	run_timer_list();
+}
+
+/*
+ * Init timers.
+ */
+void init_timers()
+{
+	init_bh(TIMER_BH, timer_bh);
 }
 
 /*
