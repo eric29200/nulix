@@ -220,20 +220,28 @@ static int mouse_release(struct inode *inode, struct file *filp)
  */
 static int mouse_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 {
+	unsigned long flags;
 	size_t i;
 
 	/* unused offset */
 	UNUSED(ppos);
 
+	/* disable interrupts */
+	irq_save(flags);
+
 	/* if queue is empty, wait for data */
 	while (queue_empty()) {
 		/* non blocking : return */
-		if (filp->f_flags & O_NONBLOCK)
+		if (filp->f_flags & O_NONBLOCK) {
+			irq_restore(flags);
 			return -EAGAIN;
+		}
 
 		/* signal pending : return */
-		if (signal_pending(current))
+		if (signal_pending(current)) {
+			irq_restore(flags);
 			return -ERESTARTNOHAND;
+		}
 
 		/* wait for data */
 		sleep_on(&queue_wait);
@@ -244,6 +252,9 @@ static int mouse_read(struct file *filp, char *buf, size_t n, off_t *ppos)
 		buf[i] = get_from_queue();
 
 	mouse_ready = !queue_empty();
+
+	/* restore interrupts */
+	irq_restore(flags);
 
 	/* upate inode */
 	if (i)
