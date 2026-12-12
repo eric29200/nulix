@@ -4,6 +4,7 @@
 #include <sys/syscall.h>
 #include <x86/uaccess.h>
 #include <x86/segment.h>
+#include <x86/interrupt.h>
 #include <x86/fpu.h>
 #include <stdio.h>
 #include <stderr.h>
@@ -73,7 +74,11 @@ void init_sigpending(struct sigpending *pending)
 void flush_signals(struct task *task)
 {
 	struct sigpending *queue = &task->pending;
+	unsigned long flags;
 	struct sigqueue *q;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* reset sigset */
 	sigemptyset(&queue->signal);
@@ -83,7 +88,11 @@ void flush_signals(struct task *task)
 		q = list_entry(queue->list.next, struct sigqueue, list);
 		list_del(&q->list);
 		kfree(q);
+		nr_queued_signals--;
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
@@ -154,18 +163,27 @@ static int deliver_signal(struct task *task, int sig, siginfo_t *info)
  */
 int send_sig_info(struct task *task, int sig, siginfo_t *info)
 {
+	unsigned long flags;
+	int ret = 0;
+
 	/* check signal */
 	if (sig < 0 || sig > _NSIG)
 		return -EINVAL;
 	if (!sig || !task->sig)
 		return 0;
 
+	/* disable interrupts */
+	irq_save(flags);
+
 	/* queue only one non RT signal */
 	if (sig < SIGRTMIN && sigismember(&task->pending.signal, sig))
-		return 0;
+		goto out;
 
 	/* deliver signal */
-	return deliver_signal(task, sig, info);
+	ret = deliver_signal(task, sig, info);
+out:
+	irq_restore(flags);
+	return ret;
 }
 
 /*
@@ -693,17 +711,23 @@ still_pending:
  */
 static int dequeue_signal(sigset_t *mask, siginfo_t *info)
 {
+	unsigned long flags;
 	int sig;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* get next signal */
 	sig = next_signal(current, mask);
 	if (!sig)
-		return 0;
+		goto out;
 
 	/* collect signal */
 	if (!collect_signal(sig, &current->pending, info))
 		sig = 0;
 
+out:
+	irq_restore(flags);
 	return sig;
 }
 
@@ -874,10 +898,10 @@ int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 	regs->eax = -EINTR;
 	for (;;) {
 		/* sleep, unless a signal is already there */
-		if (!next_signal(current, &current->blocked)) {
-			current->state = TASK_SLEEPING;
+		current->state = TASK_SLEEPING;
+		if (!next_signal(current, &current->blocked))
 			schedule();
-		}
+		current->state = TASK_RUNNING;
 
 		if (do_signal(regs))
 			return -EINTR;
@@ -1108,9 +1132,12 @@ int sys_rt_sigtimedwait(const sigset_t *usigset, void *uinfo, const struct old_t
 		if (uts)
 			timeout = old_timespec_to_jiffies(&kts) + (kts.tv_sec || kts.tv_nsec);
 
-		/* goto sleep */
+		/* goto sleep, unless a signal arrived since dequeue_signal() */
 		current->state = TASK_SLEEPING;
-		timeout = schedule_timeout(timeout);
+		if (next_signal(current, &these))
+			current->state = TASK_RUNNING;
+		else
+			timeout = schedule_timeout(timeout);
 
 		/* check signals */
 		sig = dequeue_signal(&these, &kinfo);
