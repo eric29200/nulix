@@ -202,10 +202,15 @@ static void cpu_idle()
 {
 	for (;;) {
 		/* reschedule if needed */
-		if (current->need_resched)
+		irq_disable();
+		if (current->need_resched) {
+			irq_enable();
 			schedule();
+			continue;
+		}
 
-		halt();
+		/* wait for next interrupt */
+		safe_halt();
 	}
 }
 

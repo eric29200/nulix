@@ -691,6 +691,7 @@ int do_fork(unsigned long clone_flags, unsigned long user_sp)
 	/* set registers */
 	regs = (struct task_registers *) task->thread.esp;
 	memset(regs, 0, sizeof(struct task_registers));
+	regs->eflags = TASK_INITIAL_EFLAGS;
 
 	/* set eip to function */
 	regs->parameter1 = (unsigned long) task;
@@ -727,6 +728,7 @@ struct task *create_kinit_task(void (*kinit_func)())
 	/* set registers */
 	regs = (struct task_registers *) task->thread.esp;
 	memset(regs, 0, sizeof(struct task_registers));
+	regs->eflags = TASK_INITIAL_EFLAGS;
 
 	/* set eip to function */
 	regs->parameter1 = (unsigned long) NULL;
@@ -752,6 +754,7 @@ struct task *create_init_task(struct task *parent)
 	/* set registers */
 	regs = (struct task_registers *) task->thread.esp;
 	memset(regs, 0, sizeof(struct task_registers));
+	regs->eflags = TASK_INITIAL_EFLAGS;
 
 	/* set eip */
 	regs->parameter1 = (unsigned long) task;

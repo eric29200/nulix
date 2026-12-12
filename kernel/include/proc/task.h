@@ -22,6 +22,7 @@
 #define TASK_ZOMBIE		4
 
 #define TASK_NAME_LEN		32
+#define TASK_INITIAL_EFLAGS	0x00000202	/* interrupts enabled (bit 1 is reserved and always set) */
 
 #define NR_OPEN			64
 #define MAX_PATH_LEN		1024
@@ -56,7 +57,6 @@ struct mm_struct {
  * Task's thread structure.
  */
 struct thread_struct {
-	uint8_t				in_syscall;				/* in system call ? */
 	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
 	unsigned long			esp;					/* kernel stack pointer */
@@ -165,6 +165,7 @@ struct task {
  */
 struct task_registers {
 	unsigned long 			edi, esi, ebp, esp, ebx, edx, ecx, eax;
+	unsigned long			eflags;
 	unsigned long 			eip;
 	unsigned long 			return_address;
 	unsigned long 			parameter1;

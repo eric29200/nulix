@@ -23,8 +23,8 @@ int nr_tasks = 0;
 
 struct kernel_stat kstat;				/* kernel statistics */
 
-/* switch tasks (defined in scheduler.s) */
-extern void scheduler_do_switch(unsigned long *current_esp, unsigned long next_esp, int enable_int);
+/* switch tasks (defined in x86/setup.S) */
+extern void scheduler_do_switch(unsigned long *current_esp, unsigned long next_esp);
 
 /* average run */
 unsigned long avenrun[3] = { 0, 0, 0 };
@@ -77,8 +77,8 @@ static void switch_to(struct task *prev, struct task *next)
 	load_tls(next);
 	switch_pgd(next->mm->pgd);
 
-	/* switch to next task and reenable interrupt if next task is not in a system call */
-	scheduler_do_switch(prev_esp, next->thread.esp, !next->thread.in_syscall);
+	/* switch to next task */
+	scheduler_do_switch(prev_esp, next->thread.esp);
 }
 
 /*
@@ -234,13 +234,17 @@ out:
 }
 
 /*
- * Schedule function (interruptions must be disabled and will be reenabled on function return).
+ * Schedule function.
  */
 void schedule()
 {
 	struct task *prev, *next, *task;
 	int next_counter, weight;
 	struct list_head *pos;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* save current task */
 	prev = current;
@@ -286,6 +290,9 @@ repeat:
 		/* real switch */
 		switch_to(prev, next);
 	}
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
