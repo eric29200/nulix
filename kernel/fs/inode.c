@@ -207,6 +207,7 @@ found:
 	inode->i_dev = sb ? sb->s_dev : 0;
 	inode->i_count = 1;
 	inode->i_mmap = NULL;
+	init_semaphore(&inode->i_sem, 1);
 	INIT_LIST_HEAD(&inode->i_pages);
 	INIT_LIST_HEAD(&inode->i_dentry);
 

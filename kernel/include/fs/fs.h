@@ -2,6 +2,7 @@
 #define _FS_H_
 
 #include <lib/list.h>
+#include <lib/semaphore.h>
 #include <fs/stat.h>
 #include <fs/poll.h>
 #include <fs/statfs.h>
@@ -137,6 +138,7 @@ struct inode {
 	struct super_block *		i_sb;
 	int				i_count;
 	uint32_t			i_state;
+	struct semaphore		i_sem;
 	struct inode_operations *	i_op;
 	dev_t				i_dev;
 	dev_t				i_rdev;

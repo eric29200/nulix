@@ -88,12 +88,16 @@ static int v9fs_fid_readn(struct p9_fid *fid, char *buf, uint32_t count, uint64_
  */
 int v9fs_file_read(struct file *filp, char *buf, size_t count, off_t *offset)
 {
+	struct inode *inode = filp->f_dentry->d_inode;
 	struct p9_fid *fid = filp->f_private;
 	size_t r_size;
 	int ret;
 
 	/* choose read size */
 	r_size = fid->iounit ? fid->iounit : fid->client->msize - P9_IOHDRSZ;
+
+	/* lock inode */
+	down(&inode->i_sem);
 
 	/* can be read in one time */
 	if (count <= r_size)
@@ -104,6 +108,9 @@ int v9fs_file_read(struct file *filp, char *buf, size_t count, off_t *offset)
 	/* update offset */
 	if (ret > 0)
 		*offset += ret;
+
+	/* unlock inode */
+	up(&inode->i_sem);
 
 	return ret;
 }
@@ -142,12 +149,16 @@ static int v9fs_fid_writen(struct p9_fid *fid, const char *buf, uint32_t count, 
  */
 int v9fs_file_write(struct file *filp, const char *buf, size_t count, off_t *offset)
 {
+	struct inode *inode = filp->f_dentry->d_inode;
 	struct p9_fid *fid = filp->f_private;
 	size_t w_size;
 	int ret;
 
 	/* choose write size */
 	w_size = fid->iounit ? fid->iounit : fid->client->msize - P9_IOHDRSZ;
+
+	/* lock inode */
+	down(&inode->i_sem);
 
 	/* can be written in one time */
 	if (count <= w_size)
@@ -158,6 +169,9 @@ int v9fs_file_write(struct file *filp, const char *buf, size_t count, off_t *off
 	/* update offset */
 	if (ret > 0)
 		*offset += ret;
+
+	/* unlock inode */
+	up(&inode->i_sem);
 
 	return ret;
 }

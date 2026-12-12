@@ -2,7 +2,7 @@
 #ifndef _SEMAPHORE_H_
 #define _SEMAPHORE_H_
 
-#include <proc/sched.h>
+#include <proc/wait.h>
 #include <x86/interrupt.h>
 
 /*

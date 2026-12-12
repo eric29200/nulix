@@ -92,15 +92,7 @@ void schedule();
 time_t schedule_timeout(time_t timeout);
 void do_timer_interrupt();
 
-void init_waitqueue_head(struct wait_queue_head *wq);
-void init_waitqueue_entry(struct wait_queue *wait, struct task *task);
-void init_waitqueue_func_entry(struct wait_queue *q, wait_queue_func_t func);
-void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait);
-void remove_wait_queue(struct wait_queue *wait);
-
 void wake_up_process(struct task *task);
-void sleep_on(struct wait_queue_head *wq);
-void wake_up(struct wait_queue_head *wq);
 
 int sys_sched_yield();
 pid_t sys_getpid();

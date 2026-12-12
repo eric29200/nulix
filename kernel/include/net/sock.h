@@ -9,6 +9,7 @@
 #include <net/sk_buff.h>
 #include <net/scm.h>
 #include <lib/semaphore.h>
+#include <proc/sched.h>
 
 #define MIN_WRITE_SPACE			2048
 

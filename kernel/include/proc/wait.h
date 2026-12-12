@@ -17,6 +17,7 @@
 /*
  * Wait queue callback.
  */
+struct task;
 struct wait_queue;
 typedef int (*wait_queue_func_t)(struct wait_queue *);
 
@@ -35,5 +36,13 @@ struct wait_queue {
 	wait_queue_func_t		func;
 	struct list_head		task_list;
 };
+
+void init_waitqueue_head(struct wait_queue_head *wq);
+void init_waitqueue_entry(struct wait_queue *wait, struct task *task);
+void init_waitqueue_func_entry(struct wait_queue *q, wait_queue_func_t func);
+void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait);
+void remove_wait_queue(struct wait_queue *wait);
+void sleep_on(struct wait_queue_head *wq);
+void wake_up(struct wait_queue_head *wq);
 
 #endif
