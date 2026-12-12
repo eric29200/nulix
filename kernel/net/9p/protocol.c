@@ -4,6 +4,7 @@
 #include <string.h>
 #include <mm/mm.h>
 #include <x86/endian.h>
+#include <x86/uaccess.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
 #define max(x, y)		((x) >= (y) ? (x) : (y))
@@ -118,7 +119,8 @@ size_t p9_msg_buf_size(int8_t type, const char *fmt, va_list ap)
 static size_t pdu_write(struct p9_fcall *pdu, const void *data, size_t size)
 {
 	size_t len = min(pdu->capacity - pdu->size, size);
-	memcpy(&pdu->sdata[pdu->size], data, len);
+	if (__copy_user(&pdu->sdata[pdu->size], data, len))
+		return size;
 	pdu->size += len;
 	return size - len;
 }

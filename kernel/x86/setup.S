@@ -260,3 +260,28 @@ return_user_mode:
 	mov 44(%eax), %eax
 
 	iret
+
+.global __copy_user
+__copy_user:
+	pushl %edi
+	pushl %esi
+	movl 12(%esp), %edi
+	movl 16(%esp), %esi
+	movl 20(%esp), %ecx
+	cld
+	shrl $2, %ecx
+	rep movsl
+	movl 20(%esp), %ecx
+	andl $3, %ecx
+	rep movsb
+	xorl %eax, %eax
+	popl %esi
+	popl %edi
+	ret
+
+.global __copy_user_fault
+__copy_user_fault:
+	movl 20(%esp), %eax
+	popl %esi
+	popl %edi
+	ret

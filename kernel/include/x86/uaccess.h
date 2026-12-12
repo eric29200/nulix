@@ -18,6 +18,10 @@
 #define set_fs(limit)		(current->thread.addr_limit = (limit))
 #define segment_eq(a, b)	((a) == (b))
 
+/* defined in setup.S */
+extern char __copy_user_fault[];
+unsigned long __copy_user(void *to, const void *from, unsigned long n);
+
 /*
  * Is [addr, addr + size[ inside the user address space ?
  */
@@ -64,8 +68,7 @@ static inline unsigned long copy_from_user(void *to, const void *from, unsigned 
 		return n;
 	}
 
-	memcpy(to, from, n);
-	return 0;
+	return __copy_user(to, from, n);
 }
 
 /*
@@ -76,8 +79,7 @@ static inline unsigned long copy_to_user(void *to, const void *from, unsigned lo
 	if (!access_ok(to, n))
 		return n;
 
-	memcpy(to, from, n);
-	return 0;
+	return __copy_user(to, from, n);
 }
 
 /*

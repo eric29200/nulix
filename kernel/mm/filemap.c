@@ -4,6 +4,7 @@
 #include <mm/swap.h>
 #include <drivers/block/blk_dev.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -369,11 +370,16 @@ repeat:
 found_page:
 		/* copy to user buffer */
 		kaddr = kmap(page);
-		memcpy(buf, kaddr + offset, nr);
+		if (__copy_user(buf, kaddr + offset, nr))
+			ret  = -EFAULT;
 		kunmap(page);
 
 		/* release page */
 		__free_page(page);
+
+		/* handle error */
+		if (ret)
+			break;
 
 		/* update sizes */
 		buf += nr;
@@ -434,7 +440,10 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 			nr = count;
 
 		/* copy data before locking the page */
-		memcpy(kbuf, buf, nr);
+		if (__copy_user(kbuf, buf, nr)) {
+				ret = -EFAULT;
+				break;
+		}
 
 		/* get page */
 		page = grab_cache_page(inode, *ppos & PAGE_MASK);

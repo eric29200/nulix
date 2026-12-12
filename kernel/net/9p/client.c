@@ -4,6 +4,7 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <x86/interrupt.h>
+#include <x86/uaccess.h>
 #include <stderr.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
@@ -853,7 +854,9 @@ int p9_client_readdir(struct p9_fid *fid, char *buf, uint32_t count, uint64_t of
 	p9_debug("RREADDIR count %u\n", count);
 
 	/* copy data */
-	memcpy(buf, dataptr, count);
+	ret = -EFAULT;
+	if (__copy_user(buf, dataptr, count))
+		goto err;
 
 	/* free request */
 	p9_request_free(req);
@@ -908,7 +911,9 @@ int p9_client_read(struct p9_fid *fid, char *buf, uint64_t offset, uint32_t coun
 	p9_debug("RREAD count %u\n", received);
 
 	/* get data */
-	memcpy(buf, dataptr, received);
+	ret = -EFAULT;
+	if (__copy_user(buf, dataptr, received))
+		goto err;
 
 	/* free request */
 	p9_request_free(req);

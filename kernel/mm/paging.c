@@ -592,6 +592,14 @@ good_area:
 
 	return;
 bad_area:
+	/* fault in a user copy : make it fail (caller may hold locks, don't kill it) */
+	if (!user && regs->eip >= (unsigned long) __copy_user
+		&& regs->eip < (unsigned long) __copy_user_fault
+		&& user_range_ok(fault_addr, 1)) {
+		regs->eip = (unsigned long) __copy_user_fault;
+		return;
+	}
+
 	/* output message */
 	printk("Page fault at address=0x%x | present=%d write-access=%d user-mode=%d reserved=%d instruction-fetch=%d (process %d - %s at 0x%x)\n",
 		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, regs->eip);
