@@ -639,7 +639,7 @@ repeat:
 /*
  * Shrink mmap = try to free a page.
  */
-int shrink_mmap(int priority)
+int shrink_mmap(int priority, int zone)
 {
 	static size_t clock = 0;
 	struct page *page;
@@ -653,8 +653,12 @@ int shrink_mmap(int priority)
 		if (clock >= nr_pages)
 			clock = 0;
 
-		/* skip used pages */
+		/* user pages are useless if kernel pages are needed */
 		page = &page_array[clock];
+		if (zone == GFP_KERNEL && page->priority != GFP_KERNEL)
+			continue;
+
+		/* skip used pages */
 		if (page->count > 1)
 			continue;
 

@@ -398,7 +398,7 @@ void iput(struct inode *inode)
 		return;
 
 	/* write inode while we still have a reference on it */
-	if (inode->i_count == 1 && inode->i_nlinks && test_bit(&inode->i_state, I_DIRTY))
+	if (inode->i_count == 1 && inode->i_nlinks && test_bit(&inode->i_state, I_DIRTY) && !current->memalloc)
 		write_inode(inode);
 
 	/* update inode reference count */

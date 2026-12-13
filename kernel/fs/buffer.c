@@ -284,6 +284,7 @@ static struct buffer_head *get_unused_buffer_head(int async)
 {
 	struct buffer_head *bh;
 
+repeat:
 	/* try to reuse a buffer */
 	if (nr_unused_buffer_heads > NR_RESERVED || (async && nr_unused_buffer_heads > 0)) {
 		bh = list_first_entry(&unused_list, struct buffer_head, b_list);
@@ -296,8 +297,14 @@ static struct buffer_head *get_unused_buffer_head(int async)
 
 	/* allocate a new buffer */
 	bh = (struct buffer_head *) kmalloc(sizeof(struct buffer_head));
-	if (!bh)
-		return NULL;
+	if (!bh) {
+		if (!async)
+			return NULL;
+
+		/* page i/o can't fail (we may be swapping out) : wait for the end of some i/o */
+		blk_wait_memory();
+		goto repeat;
+	}
 
 	/* set new buffer */
 	memset(bh, 0, sizeof(struct buffer_head));
@@ -576,7 +583,7 @@ int try_to_free_buffers(struct page *page)
 /*
  * Write all dirty buffers on disk.
  */
-static void sync_buffers(dev_t dev)
+void sync_buffers(dev_t dev)
 {
 	struct buffer_head *bh, *bhs_list[MAX_RW_BUFFERS];
 	size_t bhs_count, nr_dirty = 0, nr, i;
@@ -592,6 +599,10 @@ static void sync_buffers(dev_t dev)
 		list_for_each(pos, &dirty_list) {
 			bh = (struct buffer_head *) list_entry(pos, struct buffer_head, b_list);
 			if (dev && bh->b_dev != dev)
+				continue;
+
+			/* memory reclaim : don't wait for loop devices, they need memory */
+			if (current->memalloc && major(bh->b_dev) == DEV_LOOP_MAJOR)
 				continue;
 
 			bh->b_count++;

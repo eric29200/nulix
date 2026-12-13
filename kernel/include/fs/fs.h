@@ -330,6 +330,7 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 void brelse(struct buffer_head *bh);
 void bforget(dev_t dev, uint32_t block, size_t blocksize);
 void sync_dev(dev_t dev);
+void sync_buffers(dev_t dev);
 int bdflush(void *arg);
 void init_buffer();
 struct buffer_head *getblk(dev_t dev, uint32_t block, size_t blocksize);

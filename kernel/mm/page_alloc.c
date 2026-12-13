@@ -4,11 +4,14 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <x86/interrupt.h>
+#include <drivers/block/blk_dev.h>
 #include <stdio.h>
 #include <string.h>
 
 #define NR_NODES		8
-#define NR_FREE_PAGES_LOW	32
+#define NR_FREE_PAGES_LOW	64	/* start to reclaim memory */
+#define NR_FREE_PAGES_MIN	32	/* reserved for interrupts and memory reclaim */
+#define MAX_RECLAIM_RETRIES	50
 
 /*
  * Memory node.
@@ -121,12 +124,6 @@ static struct node *__find_free_node(int priority, unsigned long order)
 	if (!zone->nr_free_pages)
 		return NULL;
 
-	/* check order */
-	if (order >= NR_NODES) {
-		printk("Page allocation failed: can't allocate pages (priority %d, order %d)\n", priority, order);
-		return NULL;
-	}
-
 	/* find smallest node with free pages */
 	for (; order < NR_NODES; order++)
 		if (!list_empty(&zone->nodes[order].free_pages))
@@ -152,30 +149,27 @@ unsigned long get_order(size_t size)
 }
 
 /*
- * Reclaim pages, when memory is low.
+ * Reclaim pages, when memory is low (returns number of reclaimed pages).
  */
-static int try_to_free_pages()
+static int try_to_free_pages(int zone)
 {
-	int count = SWAP_CLUSTER_MAX, priority = 5;
-	static int lock = 0;
+	int count = SWAP_CLUSTER_MAX, priority = 6;
 
-	/* don't call reclaim pages recursively */
-	if (lock)
-		return 0;
-	else
-		lock++;
-
-	/* synchronize buffers */
-	sync_dev(0);
+	/* allocates needed to write pages must not reclaime pages recursively */
+	current->memalloc++;
 
 	do {
 		/* shrink dentries */
 		shrink_dcache_memory(priority);
 
-		/* try to free pages */
-		while (shrink_mmap(priority))
+		/* try to free clean pages */
+		while (shrink_mmap(priority, zone))
 			if (!--count)
 				goto done;
+
+		/* not enough clean pages : write dirty buffers */
+		if (priority == 5)
+			sync_buffers(0);
 
 		/* try to swap out */
 		while (swap_out(priority))
@@ -184,10 +178,23 @@ static int try_to_free_pages()
 	} while (--priority > 0);
 
 done:
-	/* unlock reclaim pages */
-	lock--;
+	current->memalloc--;
+	return SWAP_CLUSTER_MAX - count;
+}
 
-	return priority > 0;
+/*
+ * Check if pages can be allocated in a zone : last pages are reserved for interrupts and for memory reclaim.
+ */
+static int zone_available(int zone, unsigned long order)
+{
+	if (in_interrupt() || current->memalloc)
+		return 1;
+
+	/* no reserve in high memory */
+	if (zone != GFP_KERNEL)
+		return 1;
+
+	return zones[zone].nr_free_pages >= NR_FREE_PAGES_MIN + (1UL << order);
 }
 
 /*
@@ -199,18 +206,27 @@ struct page *__get_free_pages(int priority, unsigned long order)
 	unsigned long flags;
 	struct node *node;
 	struct page *page;
+	int retries = 0;
+
+	/* check order */
+	if (order >= NR_NODES) {
+		printk("Page allocation failed: can't allocate pages (priority %d, order %d)\n", priority, order);
+		return NULL;
+	}
 
 	for (;;) {
 		/* disable interrupts */
 		irq_save(flags);
 
 		/* find free node */
-		node = __find_free_node(priority, order);
-		if (node)
-			goto found;
+		if (zone_available(priority, order)) {
+			node = __find_free_node(priority, order);
+			if (node)
+				goto found;
+		}
 
 		/* try to use kernel pages */
-		if (priority != GFP_KERNEL) {
+		if (priority != GFP_KERNEL && zone_available(GFP_KERNEL, order)) {
 			node = __find_free_node(GFP_KERNEL, order);
 			if (node)
 				goto found;
@@ -219,9 +235,19 @@ struct page *__get_free_pages(int priority, unsigned long order)
 		/* restore interrupts */
 		irq_restore(flags);
 
-		/* reclaim memory */
-		if (in_interrupt() || !try_to_free_pages())
+		/* can't reclaim memory */
+		if (in_interrupt() || current->memalloc)
 			break;
+
+		/* reclaim memory */
+		if (try_to_free_pages(priority) && !order)
+			retries = 0;
+
+		/* give up or wait for pages being written */
+		if (++retries > MAX_RECLAIM_RETRIES)
+			break;
+		if (retries > 1)
+			blk_wait_memory();
 	}
 
 	return NULL;
@@ -243,8 +269,8 @@ found:
 	irq_restore(flags);
 
 	/* low memory : reclaim pages */
-	if (!in_interrupt() && nr_free_pages() < NR_FREE_PAGES_LOW)
-		try_to_free_pages();
+	if (!in_interrupt() && !current->memalloc && zones[GFP_KERNEL].nr_free_pages < NR_FREE_PAGES_LOW)
+		try_to_free_pages(GFP_KERNEL);
 
 	return page;
 }

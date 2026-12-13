@@ -1,5 +1,6 @@
 #include <drivers/block/loop.h>
 #include <drivers/block/blk_dev.h>
+#include <proc/sched.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -232,6 +233,9 @@ static void loop_request()
 	struct loop_device *lo;
 	int ret;
 
+	/* memory reclaim may be waiting for us : use reserved pages */
+	current->memalloc++;
+
 	while ((request = loop_get_next_request()) != NULL) {
 		ret = 0;
 
@@ -248,6 +252,8 @@ static void loop_request()
 			printk("loop: error on request (cmd = 0x%x, sector = %ld)\n", request->cmd, request->sector);
 		end_request(request, ret);
 	}
+
+	current->memalloc--;
 }
 
 /*

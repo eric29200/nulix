@@ -116,6 +116,16 @@ void execute_block_requests()
 }
 
 /*
+ * Wait for some memory to be released by the end of i/o.
+ */
+void blk_wait_memory()
+{
+	execute_block_requests();
+	current->state = TASK_SLEEPING;
+	schedule_timeout(1);
+}
+
+/*
  * Get a free request.
  */
 static struct request *get_request(dev_t dev)
@@ -170,14 +180,25 @@ static struct request *get_request_wait(dev_t dev)
  */
 struct buffer_head *blk_queue_bounce(int rw, struct buffer_head *bh)
 {
-	struct page *page = bh->b_page;
+	struct buffer_head *bh_bounce;
 
 	/* kernel/user page */
-	if (page < highmem_start_page)
+	if (bh->b_page < highmem_start_page)
 		return bh;
 
-	/* virtual page : create a bounce buffer */
-	return create_bounce(rw, bh);
+	/* virtual page : create a bounce buffer. Don't reclaim memory here, since reclaim could wait for a buffer already locked by us */
+	current->memalloc++;
+	for (;;) {
+		bh_bounce = create_bounce(rw, bh);
+		if (bh_bounce)
+			break;
+
+		/* previous bounce buffers will be released at the end of i/o */
+		blk_wait_memory();
+	}
+	current->memalloc--;
+
+	return bh_bounce;
 }
 
 /*

@@ -114,6 +114,7 @@ struct task_io_accounting {
  */
 struct task {
 	unsigned long			flags;				/* process flags */
+	int				memalloc;			/* > 0 : don't reclaim memory, but use reserved pages */
 	pid_t				pid;				/* process id */
 	pid_t				pgrp;				/* process group id */
 	pid_t				session;			/* process session id */
