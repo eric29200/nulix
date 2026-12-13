@@ -42,6 +42,7 @@ int tmpfs_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 int tmpfs_mknod(struct inode *dir, struct dentry *dentry, mode_t mode, dev_t dev);
 
 /* file operations */
+int tmpfs_file_read_locked(struct file *filp, char *buf, size_t count, off_t *ppos);
 int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos);
 int tmpfs_file_write(struct file *filp, const char *buf, size_t count, off_t *ppos);
 void tmpfs_update_page_cache(struct inode *inode);

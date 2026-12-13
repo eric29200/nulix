@@ -583,10 +583,11 @@ int prune_dcache(int dentries_count, int inodes_count)
  */
 void shrink_dcache_sb(struct super_block *sb)
 {
-	struct list_head *pos, *n;
+	struct list_head *pos;
 	struct dentry *dentry;
 
-	list_for_each_safe(pos, n, &dentry_unused) {
+repeat:
+	list_for_each(pos, &dentry_unused) {
 		dentry = list_entry(pos, struct dentry, d_lru);
 
 		if (dentry->d_sb != sb || dentry->d_count)
@@ -594,8 +595,12 @@ void shrink_dcache_sb(struct super_block *sb)
 
 		/* prune dentry */
 		list_del(&dentry->d_lru);
-		prune_one_dentry(dentry);
+		INIT_LIST_HEAD(&dentry->d_lru);
 		dentry_nr_unused--;
+		prune_one_dentry(dentry);
+
+		/* list can change while we sleep */
+		goto repeat;
 	}
 }
 

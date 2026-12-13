@@ -105,9 +105,14 @@ static struct dentry *real_lookup(struct dentry *parent, struct qstr *name)
 	struct inode *dir = parent->d_inode;
 	struct dentry *dentry, *res;
 
+	/* only one lookup at a time in a directory */
+	down(&dir->i_sem);
+
 	/* check cache first */
 	res = d_lookup(parent, name);
 	if (res) {
+		up(&dir->i_sem);
+
 		/* revalidate dentry */
 		if (res->d_op && res->d_op->d_revalidate)
 			res->d_op->d_revalidate(res);
@@ -116,11 +121,14 @@ static struct dentry *real_lookup(struct dentry *parent, struct qstr *name)
 
 	/* allocate a new dentry */
 	dentry = d_alloc(parent, name);
-	if (!dentry)
+	if (!dentry) {
+		up(&dir->i_sem);
 		return ERR_PTR(-ENOMEM);
+	}
 
 	/* lookup */
 	res = dir->i_op->lookup(dir, dentry);
+	up(&dir->i_sem);
 	if (res)
 		dput(dentry);
 	else
@@ -295,12 +303,130 @@ struct dentry *user_namei(int dirfd, const char *upathname, int follow_link)
 }
 
 /*
+ * Lock 2 inodes (always in the same order, to avoid deadlocks).
+ */
+static void double_down(struct inode *inode1, struct inode *inode2)
+{
+	struct inode *tmp;
+
+	if (inode1 == inode2) {
+		down(&inode1->i_sem);
+		return;
+	}
+
+	if (inode1 > inode2) {
+		tmp = inode1;
+		inode1 = inode2;
+		inode2 = tmp;
+	}
+
+	down(&inode1->i_sem);
+	down(&inode2->i_sem);
+}
+
+/*
+ * Unlock 2 inodes.
+ */
+static void double_up(struct inode *inode1, struct inode *inode2)
+{
+	up(&inode1->i_sem);
+	if (inode1 != inode2)
+		up(&inode2->i_sem);
+}
+
+/*
+ * Check if a dentry is still in its directory, once the directory is locked.
+ */
+static int check_parent(struct dentry *dir, struct dentry *dentry, int hashed)
+{
+	return dentry->d_parent == dir && (!hashed || !list_empty(&dentry->d_hash));
+}
+
+/*
+ * Resolve a path and lock its directory.
+ */
+static struct dentry *lookup_lock_parent(int dirfd, const char *pathname, int follow_link, struct dentry **dir)
+{
+	struct dentry *dentry;
+	int hashed;
+
+	for (;;) {
+		/* resolve path */
+		dentry = lookup_dentry(dirfd, NULL, pathname, follow_link);
+		if (IS_ERR(dentry))
+			return dentry;
+
+		/* lock directory */
+		hashed = !list_empty(&dentry->d_hash);
+		*dir = dget(dentry->d_parent);
+		down(&(*dir)->d_inode->i_sem);
+
+		/* directory unchanged */
+		if (check_parent(*dir, dentry, hashed))
+			return dentry;
+
+		/* file was removed or renamed while we slept : retry */
+		up(&(*dir)->d_inode->i_sem);
+		dput(*dir);
+		dput(dentry);
+	}
+}
+
+/*
+ * Unlock a directory.
+ */
+static void unlock_dir(struct dentry *dir)
+{
+	up(&dir->d_inode->i_sem);
+	dput(dir);
+}
+
+/*
+ * Check if a file can be created in a directory.
+ */
+static int may_create(struct inode *dir, struct dentry *dentry)
+{
+	/* file already exists */
+	if (dentry->d_inode)
+		return -EEXIST;
+
+	/* directory removed */
+	if (!dir->i_nlinks)
+		return -ENOENT;
+
+	/* read only filesystem */
+	if (IS_RDONLY(dir))
+		return -EROFS;
+
+	/* check permissions */
+	return permission(dir, MAY_WRITE | MAY_EXEC);
+}
+
+/*
+ * Create a regular file.
+ */
+static int do_create(struct inode *dir, struct dentry *dentry, mode_t mode)
+{
+	int ret;
+
+	ret = may_create(dir, dentry);
+	if (ret)
+		return ret;
+
+	/* create not implemented */
+	if (!dir->i_op || !dir->i_op->create)
+		return -EACCES;
+
+	return dir->i_op->create(dir, dentry, mode);
+}
+
+/*
  * Resolve and open a path name.
  */
 struct dentry *open_namei(int dirfd, const char *pathname, int flags, mode_t mode)
 {
-	struct inode *dir, *inode;
-	struct dentry *dentry;
+	struct dentry *dentry, *dir;
+	struct inode *inode;
 	int acc_mode, ret;
 
 	/* set mode (needed if new file is created) */
@@ -315,24 +441,26 @@ struct dentry *open_namei(int dirfd, const char *pathname, int flags, mode_t mod
 	/* create file if needed */
 	acc_mode = ACC_MODE(flags);
 	if (flags & O_CREAT) {
-		dir = dentry->d_parent->d_inode;
+		ret = -EEXIST;
 
-		if (dentry->d_inode) {
-			ret = 0;
-			if (flags & O_EXCL)
-				ret = -EEXIST;
-		} else if (IS_RDONLY(dir)) {
-			ret = -EROFS;
-		} else if (!dir->i_op || !dir->i_op->create) {
-			ret = -EACCES;
-		} else {
-			ret = permission(dir, MAY_WRITE | MAY_EXEC);
-			if (ret == 0) {
-				ret = dir->i_op->create(dir, dentry, mode);
+		/* file doesn't exist : lock directory and check again */
+		if (!dentry->d_inode) {
+			dput(dentry);
+			dentry = lookup_lock_parent(dirfd, pathname, 1, &dir);
+			if (IS_ERR(dentry))
+				return dentry;
+
+			/* create file */
+			ret = do_create(dir->d_inode, dentry, mode);
+			if (!ret)
 				acc_mode = 0;
-			}
+
+			unlock_dir(dir);
 		}
 
+		/* file aready exists */
+		if (ret == -EEXIST && !(flags & O_EXCL))
+			ret = 0;
 		if (ret)
 			goto err;
 	}
@@ -381,41 +509,28 @@ err:
  */
 static int do_mkdir(int dirfd, const char *pathname, mode_t mode)
 {
-	struct dentry *dentry;
-	struct inode *dir;
+	struct dentry *dentry, *dir;
 	int ret;
 
-	/* resolve path */
-	dentry = lookup_dentry(dirfd, NULL, pathname, 1);
+	/* resolve path and lock directory */
+	dentry = lookup_lock_parent(dirfd, pathname, 1, &dir);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
-	/* get directory */
-	dir = dentry->d_parent->d_inode;
-
-	/* already exists */
-	ret = -EEXIST;
-	if (dentry->d_inode)
-		goto out;
-
-	/* read only filesystem */
-	ret = -EROFS;
-	if (IS_RDONLY(dir))
-		goto out;
-
-	/* check permissions */
-	ret = permission(dir, MAY_WRITE | MAY_EXEC);
+	/* check if directory can be created */
+	ret = may_create(dir->d_inode, dentry);
 	if (ret)
 		goto out;
 
 	/* mkdir not implemented */
 	ret = -EPERM;
-	if (!dir->i_op || !dir->i_op->mkdir)
+	if (!dir->d_inode->i_op || !dir->d_inode->i_op->mkdir)
 		goto out;
 
 	/* make directory */
-	ret = dir->i_op->mkdir(dir, dentry, mode);
+	ret = dir->d_inode->i_op->mkdir(dir->d_inode, dentry, mode);
 out:
+	unlock_dir(dir);
 	dput(dentry);
 	return ret;
 }
@@ -467,8 +582,7 @@ out:
  */
 static int do_link(int olddirfd, const char *oldpath, int newdirfd, const char *newpath)
 {
-	struct dentry *old_dentry, *new_dentry;
-	struct inode *dir, *inode;
+	struct dentry *old_dentry, *new_dentry, *dir;
 	int ret;
 
 	/* resolve old path */
@@ -476,44 +590,36 @@ static int do_link(int olddirfd, const char *oldpath, int newdirfd, const char *
 	if (IS_ERR(old_dentry))
 		return PTR_ERR(old_dentry);
 
-	/* resolve new path */
-	new_dentry = lookup_dentry(newdirfd, NULL, newpath, 1);
+	/* resolve new path and lock directory */
+	new_dentry = lookup_lock_parent(newdirfd, newpath, 1, &dir);
 	ret = PTR_ERR(new_dentry);
 	if (IS_ERR(new_dentry))
 		goto out_release_old;
 
-	/* get directory */
-	dir = new_dentry->d_parent->d_inode;
-
 	/* no such entry */
 	ret = -ENOENT;
-	inode = old_dentry->d_inode;
-	if (!inode)
+	if (!old_dentry->d_inode)
 		goto out_release_new;
 
-	/* newpath already exists */
-	ret = -EEXIST;
-	if (new_dentry->d_inode)
-		goto out_release_new;
-
-	/* read only filesystem */
-	ret = -EROFS;
-	if (IS_RDONLY(dir))
-		goto out_release_new;
-
-	/* check permissions */
-	ret = permission(dir, MAY_WRITE | MAY_EXEC);
+	/* check if link can be created */
+	ret = may_create(dir->d_inode, new_dentry);
 	if (ret)
+		goto out_release_new;
+
+	/* disallow links to another device */
+	ret = -EXDEV;
+	if (dir->d_inode->i_sb != old_dentry->d_inode->i_sb)
 		goto out_release_new;
 
 	/* link not implemented */
 	ret = -EPERM;
-	if (!dir->i_op || !dir->i_op->link)
+	if (!dir->d_inode->i_op || !dir->d_inode->i_op->link)
 		goto out_release_new;
 
 	/* make link */
-	ret = dir->i_op->link(inode, dir, new_dentry);
+	ret = dir->d_inode->i_op->link(old_dentry->d_inode, dir->d_inode, new_dentry);
 out_release_new:
+	unlock_dir(dir);
 	dput(new_dentry);
 out_release_old:
 	dput(old_dentry);
@@ -585,41 +691,28 @@ out:
  */
 static int do_symlink(const char *target, int newdirfd, const char *linkpath)
 {
-	struct dentry *dentry;
-	struct inode *dir;
+	struct dentry *dentry, *dir;
 	int ret;
 
-	/* resolve path */
-	dentry = lookup_dentry(newdirfd, NULL, linkpath, 0);
+	/* resolve path and lock directory */
+	dentry = lookup_lock_parent(newdirfd, linkpath, 0, &dir);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
-	/* get directory */
-	dir = dentry->d_parent->d_inode;
-
-	/* linkpath already exists */
-	ret = -EEXIST;
-	if (dentry->d_inode)
-		goto out;
-
-	/* read only filesystem */
-	ret = -EROFS;
-	if (IS_RDONLY(dir))
-		goto out;
-
-	/* check permissions */
-	ret = permission(dir, MAY_WRITE | MAY_EXEC);
+	/* check if link can be created */
+	ret = may_create(dir->d_inode, dentry);
 	if (ret)
 		goto out;
 
 	/* symlink not implemented */
 	ret = -EPERM;
-	if (!dir->i_op || !dir->i_op->symlink)
+	if (!dir->d_inode->i_op || !dir->d_inode->i_op->symlink)
 		goto out;
 
 	/* make symbolic link */
-	ret = dir->i_op->symlink(dir, dentry, target);
+	ret = dir->d_inode->i_op->symlink(dir->d_inode, dentry, target);
 out:
+	unlock_dir(dir);
 	dput(dentry);
 	return ret;
 }
@@ -641,7 +734,7 @@ int sys_symlink(const char *target, const char *linkpath)
 	/* copy linkpath from user space */
 	klinkpath = getname(linkpath);
 	ret = PTR_ERR(klinkpath);
-	if (IS_ERR(linkpath))
+	if (IS_ERR(klinkpath))
 		goto out_put_target;
 
 	/* do symlink */
@@ -670,7 +763,7 @@ int sys_symlinkat(const char *target, int newdirfd, const char *linkpath)
 	/* copy linkpath from user space */
 	klinkpath = getname(linkpath);
 	ret = PTR_ERR(klinkpath);
-	if (IS_ERR(linkpath))
+	if (IS_ERR(klinkpath))
 		goto out_put_target;
 
 	/* do symlink */
@@ -687,22 +780,40 @@ out:
  */
 static int do_rmdir(int dirfd, const char *pathname)
 {
-	struct dentry *dentry;
-	struct inode *dir;
-	int ret;
+	struct dentry *dentry, *parent;
+	struct inode *dir, *inode;
+	int hashed, ret;
 
-	/* resolve path */
-	dentry = lookup_dentry(dirfd, NULL, pathname, 0);
-	if (IS_ERR(dentry))
-		return PTR_ERR(dentry);
+	for (;;) {
+		/* resolve path */
+		dentry = lookup_dentry(dirfd, NULL, pathname, 0);
+		if (IS_ERR(dentry))
+			return PTR_ERR(dentry);
 
-	/* get directory */
-	dir = dentry->d_parent->d_inode;
+		/* no such entry */
+		inode = dentry->d_inode;
+		if (!inode) {
+			dput(dentry);
+			return -ENOENT;
+		}
 
-	/* no such entry */
-	ret = -ENOENT;
-	if (!dentry->d_inode)
-		goto out;
+		/* lock parent directory, and directory to remove (nothing must be created in it) */
+		hashed = !list_empty(&dentry->d_hash);
+		parent = dget(dentry->d_parent);
+		dir = parent->d_inode;
+		inode->i_count++;
+		double_down(dir, inode);
+
+		/* directory unchanged */
+		if (check_parent(parent, dentry, hashed))
+			break;
+
+		/* directory was removed or renamed while we slept : retry */
+		double_up(dir, inode);
+		iput(inode);
+		dput(parent);
+		dput(dentry);
+	}
 
 	/* read only filesystem */
 	ret = -EROFS;
@@ -720,15 +831,15 @@ static int do_rmdir(int dirfd, const char *pathname)
 		goto out;
 
 	/* shrink dcache */
-	if (dentry->d_count != 2)
+	if (!list_empty(&dentry->d_subdirs))
 		shrink_dcache_parent(dentry);
-
-	if (dentry->d_count == 2)
-		d_drop(dentry);
 
 	/* remove directory */
 	ret = dir->i_op->rmdir(dir, dentry);
 out:
+	double_up(dir, inode);
+	iput(inode);
+	dput(parent);
 	dput(dentry);
 	return ret;
 }
@@ -759,17 +870,13 @@ out:
  */
 static int do_unlink(int dirfd, const char *pathname)
 {
-	struct dentry *dentry;
-	struct inode *dir;
+	struct dentry *dentry, *dir;
 	int ret;
 
-	/* resolve path */
-	dentry = lookup_dentry(dirfd, NULL, pathname, 0);
+	/* resolve path and lock directory */
+	dentry = lookup_lock_parent(dirfd, pathname, 0, &dir);
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
-
-	/* get directory */
-	dir = dentry->d_parent->d_inode;
 
 	/* no such entry */
 	ret = -ENOENT;
@@ -778,22 +885,23 @@ static int do_unlink(int dirfd, const char *pathname)
 
 	/* read only filesystem */
 	ret = -EROFS;
-	if (IS_RDONLY(dir))
+	if (IS_RDONLY(dir->d_inode))
 		goto out;
 
 	/* check permissions */
-	ret = permission(dir, MAY_WRITE | MAY_EXEC);
+	ret = permission(dir->d_inode, MAY_WRITE | MAY_EXEC);
 	if (ret)
 		goto out;
 
 	/* unlink not implemented */
 	ret = -EPERM;
-	if (!dir->i_op || !dir->i_op->unlink)
+	if (!dir->d_inode->i_op || !dir->d_inode->i_op->unlink)
 		goto out;
 
 	/* unlink */
-	ret = dir->i_op->unlink(dir, dentry);
+	ret = dir->d_inode->i_op->unlink(dir->d_inode, dentry);
 out:
+	unlock_dir(dir);
 	dput(dentry);
 	return ret;
 }
@@ -922,63 +1030,82 @@ out:
  */
 static int do_rename(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, unsigned int flags)
 {
-	struct dentry * old_dentry, *new_dentry;
+	struct dentry *old_dentry, *new_dentry, *old_parent, *new_parent;
 	struct inode *old_dir, *new_dir;
-	int ret;
+	int old_hashed, new_hashed, ret;
 
+repeat:
 	/* resolve old path */
 	old_dentry = lookup_dentry(olddirfd, NULL, oldpath, 0);
 	if (IS_ERR(old_dentry))
 		return PTR_ERR(old_dentry);
 
 	/* resolve new path */
+	old_hashed = !list_empty(&old_dentry->d_hash);
 	new_dentry = lookup_dentry(newdirfd, NULL, newpath, 0);
-	ret = PTR_ERR(new_dentry);
-	if (IS_ERR(new_dentry))
-		goto out_release_old;
+	if (IS_ERR(new_dentry)) {
+		dput(old_dentry);
+		return PTR_ERR(new_dentry);
+	}
 
-	/* get directories */
-	new_dir = new_dentry->d_parent->d_inode;
-	old_dir = old_dentry->d_parent->d_inode;
+	/* lock directories */
+	new_hashed = !list_empty(&new_dentry->d_hash);
+	old_parent = dget(old_dentry->d_parent);
+	new_parent = dget(new_dentry->d_parent);
+	old_dir = old_parent->d_inode;
+	new_dir = new_parent->d_inode;
+	double_down(old_dir, new_dir);
+
+	/* files were removed or renamed while we slept : retry */
+	if (!check_parent(old_parent, old_dentry, old_hashed) || !check_parent(new_parent, new_dentry, new_hashed)) {
+		double_up(old_dir, new_dir);
+		dput(new_parent);
+		dput(old_parent);
+		dput(new_dentry);
+		dput(old_dentry);
+		goto repeat;
+	}
 
 	/* no such entry */
 	ret = -ENOENT;
-	if (!old_dentry->d_inode)
-		goto out_release_new;
+	if (!old_dentry->d_inode || !new_dir->i_nlinks)
+		goto out;
 
 	/* check permissions */
 	ret = permission(old_dir, MAY_WRITE | MAY_EXEC);
 	if (ret)
-		goto out_release_new;
+		goto out;
 	ret = permission(new_dir, MAY_WRITE | MAY_EXEC);
 	if (ret)
-		goto out_release_new;
+		goto out;
 
 	/* disallow moves to another device */
 	ret = -EXDEV;
 	if (new_dir->i_sb != old_dir->i_sb)
-		goto out_release_new;
+		goto out;
 
 	/* read only filesystem */
 	ret = -EROFS;
 	if (IS_RDONLY(new_dir) || IS_RDONLY(old_dir))
-		goto out_release_new;
+		goto out;
 
 	/* rename not implemented */
 	ret = -EPERM;
 	if (!old_dir->i_op || !old_dir->i_op->rename)
-		goto out_release_new;
+		goto out;
 
 	/* no replace */
 	ret = -EEXIST;
 	if ((flags & RENAME_NOREPLACE) && new_dentry->d_inode && S_ISDIR(new_dentry->d_inode->i_mode))
-		goto out_release_new;
+		goto out;
 
 	/* rename */
 	ret = old_dir->i_op->rename(old_dir, old_dentry, new_dir, new_dentry);
-out_release_new:
+out:
+	double_up(old_dir, new_dir);
+	dput(new_parent);
+	dput(old_parent);
 	dput(new_dentry);
-out_release_old:
 	dput(old_dentry);
 	return ret;
 }
@@ -1075,47 +1202,34 @@ out:
  */
 struct dentry *do_mknod(int dirfd, const char *pathname, mode_t mode, dev_t dev)
 {
-	struct dentry *dentry;
-	struct inode *dir;
+	struct dentry *dentry, *dir;
 	int ret;
 
-	/* resolve path */
-	dentry = lookup_dentry(dirfd, NULL, pathname, 1);
+	/* resolve path and lock directory */
+	dentry = lookup_lock_parent(dirfd, pathname, 1, &dir);
 	if (IS_ERR(dentry))
 		return dentry;
 
-	/* get directory */
-	dir = dentry->d_parent->d_inode;
-
-	/* already exists */
-	ret = -EEXIST;
-	if (dentry->d_inode)
-		goto err;
-
-	/* read only filesystem */
-	ret = -EROFS;
-	if (IS_RDONLY(dir))
-		goto err;
-
-	/* check permissions */
-	ret = permission(dir, MAY_WRITE | MAY_EXEC);
+	/* check if node can be created */
+	ret = may_create(dir->d_inode, dentry);
 	if (ret)
-		goto err;
+		goto out;
 
 	/* mknod not implemented */
 	ret = -EPERM;
-	if (!dir->i_op || !dir->i_op->mknod)
-		goto err;
+	if (!dir->d_inode->i_op || !dir->d_inode->i_op->mknod)
+		goto out;
 
 	/* make node */
-	ret = dir->i_op->mknod(dir, dentry, mode, dev);
-	if (ret)
-		goto err;
+	ret = dir->d_inode->i_op->mknod(dir->d_inode, dentry, mode, dev);
+out:
+	unlock_dir(dir);
+	if (ret) {
+		dput(dentry);
+		return ERR_PTR(ret);
+	}
 
-	return dget(dentry);
-err:
-	dput(dentry);
-	return ERR_PTR(ret);
+	return dentry;
 }
 
 /*
@@ -1132,7 +1246,7 @@ int sys_mknod(const char *pathname, mode_t mode, dev_t dev)
 		return PTR_ERR(kpathname);
 
 	/* make node */
-	res = do_mknod(AT_FDCWD, pathname, mode, dev);
+	res = do_mknod(AT_FDCWD, kpathname, mode, dev);
 	putname(kpathname);
 	if (IS_ERR(res))
 		return PTR_ERR(res);

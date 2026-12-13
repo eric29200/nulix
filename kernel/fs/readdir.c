@@ -25,31 +25,38 @@ static int filldir64(void *__buf, const char *name, size_t name_len, off_t offse
 	struct getdents_callback64 *buf = (struct getdents_callback64 *) __buf;
 	struct dirent64 * dirent, d;
 	size_t reclen = ROUND_UP64(NAME_OFFSET(dirent) + name_len + 1);
+	char zero = 0;
 
 	/* check space */
 	buf->error = -EINVAL;
 	if (reclen > buf->count)
 		return -EINVAL;
 
+	/* directory is locked : user copies must not kill the process */
+	buf->error = -EFAULT;
+
 	/* copy previous directory entry */
 	dirent = buf->previous;
 	if (dirent) {
 		d.d_off = offset;
-		memcpy(&dirent->d_off, &d.d_off, sizeof(d.d_off));
+		if (__copy_user(&dirent->d_off, &d.d_off, sizeof(d.d_off)))
+			return -EFAULT;
 	}
 
 	/* set directory entry */
 	dirent = buf->current_dir;
-	buf->previous = dirent;
 	memset(&d, 0, NAME_OFFSET(&d));
 	d.d_inode = ino;
 	d.d_reclen = reclen;
 	d.d_type = 0;
-	memcpy(dirent, &d, NAME_OFFSET(&d));
-	memcpy(dirent->d_name, name, name_len);
-	dirent->d_name[name_len] = 0;
+	if (__copy_user(dirent, &d, NAME_OFFSET(&d))
+		|| __copy_user(dirent->d_name, name, name_len)
+		|| __copy_user(dirent->d_name + name_len, &zero, 1))
+		return -EFAULT;
 
 	/* go to next directory entry */
+	buf->previous = dirent;
+	buf->error = 0;
 	dirent = (void *) dirent + reclen;
 	buf->current_dir = dirent;
 	buf->count -= reclen;
@@ -100,7 +107,9 @@ int sys_getdents64(int fd, void *dirp, size_t count)
 	buf.previous = NULL;
 	buf.count = count;
 	buf.error = 0;
+	down(&inode->i_sem);
 	ret = filp->f_op->readdir(filp, &buf, filldir64);
+	up(&inode->i_sem);
 	if (ret < 0)
 		goto out_fput;
 
@@ -109,8 +118,9 @@ int sys_getdents64(int fd, void *dirp, size_t count)
 	lastdirent = buf.previous;
 	if (lastdirent) {
 		d.d_off = filp->f_pos;
-		memcpy(&lastdirent->d_off, &d.d_off, sizeof(d.d_off));
 		ret = count - buf.count;
+		if (copy_to_user(&lastdirent->d_off, &d.d_off, sizeof(d.d_off)))
+			ret = -EFAULT;
 	}
 
 out_fput:

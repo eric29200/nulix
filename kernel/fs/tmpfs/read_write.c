@@ -6,24 +6,16 @@
 #include <stderr.h>
 
 /*
- * Read a file.
+ * Read a file (inode must be locked).
  */
-int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
+int tmpfs_file_read_locked(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
+	struct inode *inode = filp->f_dentry->d_inode;
 	size_t page_offset, offset, nr_chars, left;
 	struct list_head *pos;
-	struct inode *inode;
 	struct page *page;
 	int err = 0;
 	void *kaddr;
-
-	/* check inode */
-	if (!filp->f_dentry || !filp->f_dentry->d_inode)
-		return -ENOENT;
-
-	/* pages must no be truncated while we copy data */
-	inode = filp->f_dentry->d_inode;
-	down(&inode->i_sem);
 
 	/* adjust size */
 	if (*ppos >= inode->i_size)
@@ -65,10 +57,28 @@ int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 		page_offset += PAGE_SIZE;
 	}
 
-	/* unlock inode */
+	return count - left ? (int) (count - left) : err;
+}
+
+/*
+ * Read a file.
+ */
+int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
+{
+	struct inode *inode;
+	int ret;
+
+	/* check inode */
+	if (!filp->f_dentry || !filp->f_dentry->d_inode)
+		return -ENOENT;
+
+	/* pages must no be truncated while we copy data */
+	inode = filp->f_dentry->d_inode;
+	down(&inode->i_sem);
+	ret = tmpfs_file_read_locked(filp, buf, count, ppos);
 	up(&inode->i_sem);
 
-	return count - left ? (int) (count - left) : err;
+	return ret;
 }
 
 /*

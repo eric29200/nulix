@@ -11,7 +11,7 @@ int tmpfs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	/* walk through all entries */
 	for (;;) {
 		/* read next drectory entry */
-		if (tmpfs_file_read(filp, (char *) &de, sizeof(struct tmpfs_dir_entry), &filp->f_pos) != sizeof(struct tmpfs_dir_entry))
+		if (tmpfs_file_read_locked(filp, (char *) &de, sizeof(struct tmpfs_dir_entry), &filp->f_pos) != sizeof(struct tmpfs_dir_entry))
 			return 0;
 
 		/* skip null entries */
