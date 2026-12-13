@@ -92,7 +92,12 @@ static int task_copy_flags(struct task *task, struct task *parent, unsigned long
  */
 static int task_copy_signals(struct task *task, struct task *parent, unsigned long clone_flags)
 {
-	/* clone files */
+	/* init signals */
+	sigemptyset(&task->blocked);
+	sigemptyset(&task->saved_sigmask);
+	init_sigpending(&task->pending);
+
+	/* clone signal handlers */
 	if (clone_flags & CLONE_SIGHAND) {
 		if (!parent)
 			return -EINVAL;
@@ -110,11 +115,6 @@ static int task_copy_signals(struct task *task, struct task *parent, unsigned lo
 	/* init signal structure */
 	memset(task->sig, 0, sizeof(struct signal_struct));
 	task->sig->count = 1;
-
-	/* init signals */
-	sigemptyset(&task->blocked);
-	sigemptyset(&task->saved_sigmask);
-	init_sigpending(&task->pending);
 
 	/* copy signals */
 	if (parent)
