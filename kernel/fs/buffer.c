@@ -21,6 +21,8 @@
 #define HASH_BITS			12
 #define HASH_SIZE			(1 << HASH_BITS)
 
+#define BLOCK_HOLE			0xFFFFFFFF
+
 #define BDFLUSH_INTERVAL_MS		5000
 
 /* global buffer table */
@@ -753,6 +755,13 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 		next->b_block = *(blocks++);
 		next->b_end_io = end_buffer_io_async;
 
+		/* hole in a file */
+		if (next->b_block == BLOCK_HOLE) {
+			memset(kaddr + bh_offset(next), 0, size);
+			mark_buffer_uptodate(next, 1);
+			continue;
+		}
+
 		/* check if buffer is already hashed */
 		tmp = find_buffer(dev, next->b_block, size);
 		if (tmp) {
@@ -814,8 +823,11 @@ int generic_readpage(struct inode *inode, struct page *page)
 	block = page->offset >> inode->i_sb->s_blocksize_bits;
 
 	/* compute blocks */
-	for (i = 0; i < nr; i++, block++)
+	for (i = 0; i < nr; i++, block++) {
 		blocks[i] = inode->i_op->bmap(inode, block);
+		if (!blocks[i])
+			blocks[i] = BLOCK_HOLE;
+	}
 
 	/* read/write page */
 	return brw_page(READ, page, inode->i_dev, blocks, nr, inode->i_sb->s_blocksize);
