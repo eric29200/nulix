@@ -73,12 +73,13 @@ static void ide_400ns_delay(struct ide_drive *drive)
 int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad, int dma)
 {
 	uint8_t stat, dma_stat;
+	int i;
 
 	/* wait 400 ns*/
 	ide_400ns_delay(drive);
 
 	/* wait for busy drive */
-	for (;;) {
+	for (i = 0; ; i++) {
 		/* get stat */
 		stat = inb(HWIF(drive)->io_base + ATA_REG_STATUS);
 		dma_stat = dma ? inb(HWIF(drive)->dma_base + 2) : 0;
@@ -86,6 +87,12 @@ int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad, int dma)
 		/* drive not busy */
 		if (!(stat & ATA_SR_BSY) && (!dma || (dma_stat & 4)))
 			break;
+
+		/* timeout */
+		if (i >= IDE_WAIT_READY * (dma ? 20 : 1)) {
+			printk("ide_wait_stat: timeout on drive %s, status = 0x%x\n", drive->name, stat);
+			return 1;
+		}
 	}
 
 	/* wait 400 ns*/
@@ -242,6 +249,7 @@ static void do_ide3_request()
 static int do_identify(struct ide_drive *drive, uint8_t cmd, struct hd_driveid *id, int io32bit)
 {
 	uint8_t status;
+	int i = 0;
 
 	/* send identify command */
 	outb(HWIF(drive)->io_base + ATA_REG_COMMAND, cmd);
@@ -249,7 +257,7 @@ static int do_identify(struct ide_drive *drive, uint8_t cmd, struct hd_driveid *
 	/* wait until BSY is clear */
 	do {
 		status = inb(HWIF(drive)->io_base + ATA_REG_STATUS);
-		if (!status)
+		if (!status || ++i > IDE_WAIT_READY * 20)
 			return 1;
 	} while (status & ATA_SR_BSY);
 
@@ -373,6 +381,7 @@ static int ide_identify(struct ide_drive *drive)
 	return 0;
 err:
 	kfree(drive->id);
+	drive->id = NULL;
 	return ret;
 }
 

@@ -8,6 +8,8 @@
 #include <fs/fs.h>
 #include <stddef.h>
 
+#define IDE_WAIT_READY			500000		/* maximum number of status reads */
+
 #define PRD_BYTES       		8
 #define PRD_ENTRIES     		(PAGE_SIZE / (2 * PRD_BYTES))
 
@@ -31,8 +33,8 @@
 #define ATA_REG_HDDEVSEL		0x06
 #define ATA_REG_STATUS			0x07
 #define ATA_REG_COMMAND			0x07
-#define ATA_REG_ALTSTATUS		0x0C
-#define ATA_REG_CONTROL			0x0C
+#define ATA_REG_ALTSTATUS		0x206
+#define ATA_REG_CONTROL			0x206
 
 /* ATA commands */
 #define ATA_CMD_READ_PIO		0x20
