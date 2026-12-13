@@ -1041,30 +1041,31 @@ int do_mprotect(unsigned long start, size_t size, int prot)
  */
 void vmtruncate(struct inode *inode, off_t offset)
 {
+	off_t first = PAGE_ALIGN_UP(offset);
 	unsigned long start, end;
 	struct vm_area *vma;
 	size_t len, diff;
 
-	/* unmap pages */
+	/* unmap pages (last partial page stays mapped) */
 	for (vma = inode->i_mmap; vma != NULL; vma = vma->vm_next_share) {
 		start = vma->vm_start;
 		end = vma->vm_end;
 		len = end - start;
 
 		/* area fully affected ? */
-		if (vma->vm_offset >= offset) {
+		if (vma->vm_offset >= first) {
 			zap_page_range(vma->vm_mm->pgd, start, len);
 			continue;
 		}
 
 		/* area unaffected ? */
-		diff = offset - vma->vm_offset;
-		if (diff >= len)
+		if (first - vma->vm_offset >= len)
 			continue;
 
 		/* area partially affected */
+		diff = first - vma->vm_offset;
 		start += diff;
-		len = (len - diff) & PAGE_MASK;
+		len -= diff;
 		zap_page_range(vma->vm_mm->pgd, start, len);
 	}
 
