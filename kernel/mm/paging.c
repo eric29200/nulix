@@ -557,7 +557,7 @@ static int handle_pte_fault(struct vm_area *vma, unsigned long address, int writ
 	if (write_access)
 		return do_wp_page(vma, address, pte);
 
-	return 0;
+	return 1;
 }
 
 /*
@@ -693,6 +693,10 @@ expand_stack:
 good_area:
 	/* write violation */
 	if (write_access && !(vma->vm_flags & VM_WRITE))
+		goto bad_area;
+
+	/* read violation (page is present but protected) */
+	if (!write_access && (present || !(vma->fm_flags & (VM_READ | VM_WRITE | VM_EXEC))))
 		goto bad_area;
 
 	/* handle fault */
