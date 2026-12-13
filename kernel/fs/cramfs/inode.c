@@ -33,6 +33,7 @@ struct inode_operations cramfs_dir_iops = {
 static int cramfs_readpage(struct inode *inode, struct page *page)
 {
 	uint32_t max_block, start_offset, blkptr_offset, compr_len, bytes_filled = 0;
+	uint32_t page_block = page->offset >> PAGE_SHIFT;
 	struct super_block *sb = inode->i_sb;
 	void *page_address;
 
@@ -40,14 +41,14 @@ static int cramfs_readpage(struct inode *inode, struct page *page)
 	page_address = kmap(page);
 
 	max_block = (inode->i_size + PAGE_SIZE - 1) >> PAGE_SHIFT;
-	if (page->offset < max_block) {
+	if (page_block < max_block) {
 		/* lock block cache */
 		cramfs_lock();
 
 		/* get offset on disk */
-		blkptr_offset = CRAMOFFSET(inode) + page->offset * 4;
+		blkptr_offset = CRAMOFFSET(inode) + page_block * 4;
 		start_offset = CRAMOFFSET(inode) + max_block * 4;
-		if (page->offset)
+		if (page_block)
 			start_offset = *(uint32_t *) cramfs_read(sb, blkptr_offset - 4, 4);
 
 		/* read compressed length */
