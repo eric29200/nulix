@@ -111,7 +111,9 @@ int minix_free_block(struct super_block *sb, uint32_t block)
  */
 int minix_free_inode(struct inode *inode)
 {
+	struct minix_sb_info *sbi;
 	struct buffer_head *bh;
+	ino_t ino;
 
 	if (!inode)
 		return 0;
@@ -120,13 +122,15 @@ int minix_free_inode(struct inode *inode)
 	if (inode->i_count > 1)
 		panic("Trying to free inode %d with ref=%d", inode->i_ino, inode->i_count);
 
-	/* update/clear inode bitmap */
-	bh = minix_sb(inode->i_sb)->s_imap[inode->i_ino >> 13];
-	MINIX_CLEAR_BITMAP(bh, inode->i_ino & 8191);
-	mark_buffer_dirty(bh);
-
-	/* clear inode */
+	/* clear inode first : its number can be reused as soon as the bitmap is updated */
+	sbi = minix_sb(inode->i_sb);
+	ino = inode->i_ino;
 	clear_inode(inode);
+
+	/* update/clear inode bitmap */
+	bh = sbi->s_imap[ino >> 13];
+	MINIX_CLEAR_BITMAP(bh, ino & 8191);
+	mark_buffer_dirty(bh);
 
 	return 0;
 }

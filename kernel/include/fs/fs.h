@@ -42,7 +42,11 @@
 #define READ				0
 #define WRITE				1
 
-#define I_DIRTY				1
+#define I_DIRTY				1		/* inode must be written on disk */
+#define I_LOCK				2		/* inode is being read or written */
+#define I_FREEING			3		/* inode is being released */
+#define I_BAD				4		/* inode can't be read */
+#define I_PINNED			5		/* inode only exists in memory : don't reuse it while it has links */
 
 #define MAY_EXEC			1
 #define MAY_WRITE			2
@@ -139,6 +143,7 @@ struct inode {
 	struct super_block *		i_sb;
 	int				i_count;
 	uint32_t			i_state;
+	struct wait_queue_head		i_wait;
 	struct semaphore		i_sem;
 	struct inode_operations *	i_op;
 	dev_t				i_dev;

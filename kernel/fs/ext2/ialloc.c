@@ -140,6 +140,8 @@ int ext2_free_inode(struct inode *inode)
 	struct ext2_group_desc *gdp;
 	struct ext2_sb_info *sbi;
 	uint32_t block_group, bit;
+	struct super_block *sb;
+	int is_dir;
 
 	/* check inode */
 	if (!inode)
@@ -152,7 +154,8 @@ int ext2_free_inode(struct inode *inode)
 	}
 
 	/* get super block */
-	sbi = ext2_sb(inode->i_sb);
+	sb = inode->i_sb;
+	sbi = ext2_sb(sb);
 
 	/* check if inode is not reserved */
 	if (inode->i_ino < sbi->s_first_ino || inode->i_ino > sbi->s_es->s_inodes_count) {
@@ -163,9 +166,13 @@ int ext2_free_inode(struct inode *inode)
 	/* get block group */
 	block_group = (inode->i_ino - 1) / sbi->s_inodes_per_group;
 	bit = (inode->i_ino - 1) % sbi->s_inodes_per_group;
+	is_dir = S_ISDIR(inode->i_mode);
+
+	/* clear inode first : its number can be reused as soon as the bitmap is updated */
+	clear_inode(inode);
 
 	/* get inode bitmap */
-	bitmap_bh = ext2_read_inode_bitmap(inode->i_sb, block_group);
+	bitmap_bh = ext2_read_inode_bitmap(sb, block_group);
 	if (!bitmap_bh)
 		return -EIO;
 
@@ -175,18 +182,15 @@ int ext2_free_inode(struct inode *inode)
 	brelse(bitmap_bh);
 
 	/* update group descriptor */
-	gdp = ext2_get_group_desc(inode->i_sb, block_group, &gdp_bh);
+	gdp = ext2_get_group_desc(sb, block_group, &gdp_bh);
 	gdp->bg_free_inodes_count = gdp->bg_free_inodes_count + 1;
-	if (S_ISDIR(inode->i_mode))
+	if (is_dir)
 		gdp->bg_used_dirs_count = gdp->bg_used_dirs_count - 1;
 	mark_buffer_dirty(gdp_bh);
 
 	/* update super block */
 	sbi->s_es->s_free_inodes_count = sbi->s_es->s_free_inodes_count + 1;
 	mark_buffer_dirty(sbi->s_sbh);
-
-	/* clear inode */
-	clear_inode(inode);
 
 	return 0;
 }

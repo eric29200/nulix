@@ -87,16 +87,40 @@ static void remove_from_inode_cache(struct inode *inode)
 }
 
 /*
+ * Wait for the end of an inode read/write.
+ */
+static void wait_on_inode(struct inode *inode)
+{
+	while (test_bit(&inode->i_state, I_LOCK))
+		sleep_on(&inode->i_wait);
+}
+
+/*
+ * Unlock an inode.
+ */
+static void unlock_inode(struct inode *inode)
+{
+	clear_bit(&inode->i_state, I_LOCK);
+	wake_up(&inode->i_wait);
+}
+
+/*
  * Clear an inode.
  */
 void clear_inode(struct inode *inode)
 {
+	/* inode can't be found anymore */
+	set_bit(&inode->i_state, I_FREEING);
+	remove_from_inode_cache(inode);
+
+	/* wait for the end of current write */
+	wait_on_inode(inode);
+
 	/* truncate inode pages */
 	truncate_inode_pages(inode, 0);
 
 	/* clear inode */
 	list_del(&inode->i_list);
-	remove_from_inode_cache(inode);
 	memset(inode, 0, sizeof(struct inode));
 
 	/* put it in free list */
@@ -111,9 +135,10 @@ static int __free_inodes()
 {
 	struct list_head *pos, *n;
 	struct inode *inode;
+	LIST_HEAD(freeable);
 	int count = 0;
 
-	/* free unused inodes */
+	/* isolate unused inodes first, since clear_inode() can sleep */
 	list_for_each_safe(pos, n, &inode_in_use) {
 		inode = list_entry(pos, struct inode, i_list);
 
@@ -121,8 +146,16 @@ static int __free_inodes()
 		if (inode->i_count || inode->i_state)
 			continue;
 
-		/* clear inode */
-		clear_inode(inode);
+		/* inode can't be found anymore */
+		set_bit(&inode->i_state, I_FREEING);
+		remove_from_inode_cache(inode);
+		list_del(&inode->i_list);
+		list_add_tail(&inode->i_list, &freeable);
+	}
+
+	/* clear inodes */
+	while (!list_empty(&freeable)) {
+		clear_inode(list_first_entry(&freeable, struct inode, i_list));
 		count++;
 	}
 
@@ -208,6 +241,7 @@ found:
 	inode->i_count = 1;
 	inode->i_mmap = NULL;
 	init_semaphore(&inode->i_sem, 1);
+	init_waitqueue_head(&inode->i_wait);
 	INIT_LIST_HEAD(&inode->i_pages);
 	INIT_LIST_HEAD(&inode->i_dentry);
 
@@ -237,52 +271,91 @@ struct inode *find_inode(struct super_block *sb, ino_t ino)
 }
 
 /*
+ * Release an inode which can't be read.
+ */
+static void put_bad_inode(struct inode *inode)
+{
+	if (!--inode->i_count)
+		clear_inode(inode);
+}
+
+/*
  * Get an inode.
  */
 struct inode *iget(struct super_block *sb, ino_t ino)
 {
-	struct inode *inode;
+	struct inode *inode, *new_inode;
 	int ret;
 
 	/* try to find inode in table */
 	inode = find_inode(sb, ino);
 	if (inode)
-		return inode;
+		goto found;
 
 	/* read inode not implemented */
 	if (!sb->s_op->read_inode)
 		return NULL;
 
 	/* get an empty inode */
-	inode = get_empty_inode(sb);
-	if (!inode)
+	new_inode = get_empty_inode(sb);
+	if (!new_inode)
 		return NULL;
 
+	/* inode may have been added while we slept */
+	inode = find_inode(sb, ino);
+	if (inode) {
+		clear_inode(new_inode);
+		goto found;
+	}
+
+	/* hash the new inode, locked until it is read */
+	inode = new_inode;
+ 	inode->i_ino = ino;
+	set_bit(&inode->i_state, I_LOCK);
+	add_to_inode_cache(inode);
+
 	/* read inode */
-	inode->i_ino = ino;
 	ret = sb->s_op->read_inode(inode);
 	if (ret) {
-		clear_inode(inode);
+		set_bit(&inode->i_state, I_BAD);
+		remove_from_inode_cache(inode);
+	}
+
+	/* wake up tasks waiting for this inode */
+	unlock_inode(inode);
+found:
+	wait_on_inode(inode);
+
+	/* inode can't be read */
+	if (test_bit(&inode->i_state, I_BAD)) {
+		put_bad_inode(inode);
 		return NULL;
 	}
 
-	/* hash the new inode */
-	add_to_inode_cache(inode);
-
-	return inode;
+ 	return inode;
 }
 
 /*
- * Write inode on disk.
+ * Write inode on disk (caller must prevent inode from being released).
  */
 static void write_inode(struct inode *inode)
 {
+	/* wait for the end of current write */
+	wait_on_inode(inode);
+
+	/* already written */
+	if (!test_bit(&inode->i_state, I_DIRTY))
+		return;
+
+	/* clear dirty state first : inode can be modified while we write it */
+	clear_bit(&inode->i_state, I_DIRTY);
+	set_bit(&inode->i_state, I_LOCK);
+
 	/* write inode */
 	if (inode->i_sb && inode->i_sb->s_op && inode->i_sb->s_op->write_inode)
 		inode->i_sb->s_op->write_inode(inode);
 
-	/* clear dirty state */
-	clear_bit(&inode->i_state, I_DIRTY);
+	unlock_inode(inode);
 }
 
 /*
@@ -290,8 +363,8 @@ static void write_inode(struct inode *inode)
  */
 void sync_inodes(dev_t dev)
 {
+	struct inode *inode, *prev = NULL;
 	struct list_head *pos;
-	struct inode *inode;
 
 	list_for_each(pos, &inode_in_use) {
 		inode = list_entry(pos, struct inode, i_list);
@@ -300,9 +373,20 @@ void sync_inodes(dev_t dev)
 		if (!test_bit(&inode->i_state, I_DIRTY) || (dev && inode->i_dev != dev))
 			continue;
 
+		/* inode is being released */
+		if (test_bit(&inode->i_state, I_FREEING))
+			continue;
+
+		/* keep a reference on inode, so that it stays in list while we sleep */
+		inode->i_count++;
+		iput(prev);
+		prev = inode;
+
 		/* write inode */
 		write_inode(inode);
 	}
+
+	iput(prev);
 }
 
 /*
@@ -313,19 +397,23 @@ void iput(struct inode *inode)
 	if (!inode)
 		return;
 
+	/* write inode while we still have a reference on it */
+	if (inode->i_count == 1 && inode->i_nlinks && test_bit(&inode->i_state, I_DIRTY))
+		write_inode(inode);
+
 	/* update inode reference count */
 	inode->i_count--;
 
-	/* put inode */
-	if (inode->i_sb && inode->i_sb->s_op->put_inode) {
-		inode->i_sb->s_op->put_inode(inode);
-		if (!inode->i_nlinks)
-			return;
-	}
+	/* put inode not implemented */
+	if (!inode->i_sb || !inode->i_sb->s_op->put_inode)
+		return;
 
-	/* write inode if needed */
-	if (test_bit(&inode->i_state, I_DIRTY))
-		write_inode(inode);
+	/* last reference on a removed inode : put_inode() will release it */
+	if (!inode->i_count && !inode->i_nlinks)
+		set_bit(&inode->i_state, I_FREEING);
+
+	/* put inode */
+	inode->i_sb->s_op->put_inode(inode);
 }
 
 /*

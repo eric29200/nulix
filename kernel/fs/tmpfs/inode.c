@@ -136,7 +136,7 @@ int tmpfs_put_inode(struct inode *inode)
 		return -EINVAL;
 
 	/* truncate and free inode */
-	if (inode->i_count <= 1 && !inode->i_nlinks) {
+	if (!inode->i_count && !inode->i_nlinks) {
 		inode->i_size = 0;
 		tmpfs_truncate(inode);
 		clear_inode(inode);
@@ -145,7 +145,7 @@ int tmpfs_put_inode(struct inode *inode)
 
 	/* inodes must not be released, since they are only in memory */
 	if (!inode->i_count)
-		inode->i_count = 1;
+		set_bit(&inode->i_state, I_PINNED);
 
 	return 0;
 }
