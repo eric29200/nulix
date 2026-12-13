@@ -60,6 +60,8 @@ extern struct inode_operations cramfs_dir_iops;
 
 /* cramfs super prototypes */
 int init_cramfs_fs();
+void cramfs_lock();
+void cramfs_unlock();
 void *cramfs_read(struct super_block *sb, uint32_t offset, size_t len);
 
 /* cramfs inode prototypes */

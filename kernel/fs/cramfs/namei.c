@@ -8,7 +8,8 @@
  */
 struct dentry *cramfs_lookup(struct inode *dir, struct dentry *dentry)
 {
-	struct cramfs_inode *de;
+	char buf[sizeof(struct cramfs_inode) + 256];
+	struct cramfs_inode *de = (struct cramfs_inode *) buf;
 	size_t offset = 0;
 	size_t name_len;
 	int dir_off;
@@ -18,7 +19,9 @@ struct dentry *cramfs_lookup(struct inode *dir, struct dentry *dentry)
 		dir_off = CRAMOFFSET(dir) + offset;
 
 		/* get next entry */
-		de = cramfs_read(dir->i_sb, CRAMOFFSET(dir) + offset, sizeof(*de) + 256);
+		cramfs_lock();
+		memcpy(buf, cramfs_read(dir->i_sb, CRAMOFFSET(dir) + offset, sizeof(buf)), sizeof(buf));
+		cramfs_unlock();
 		name = (char *)(de + 1);
 		name_len = de->namelen << 2;
 		offset += sizeof(*de) + name_len;

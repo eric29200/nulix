@@ -1,7 +1,6 @@
 #include <fs/fs.h>
 #include <fs/cramfs_fs.h>
 #include <stdio.h>
-#include <stderr.h>
 #include <fcntl.h>
 
 #define READ_BUFFERS		2
@@ -14,9 +13,26 @@ static char read_buffers[READ_BUFFERS][BUFFER_SIZE] = { 0 };
 static unsigned buffer_blocknr[READ_BUFFERS] = { 0 };
 static struct super_block * buffer_dev[READ_BUFFERS] = { 0 };
 static int next_buffer = 0;
+static struct semaphore read_sem;
+
+ /*
+ * Lock cramfs block cache : data returned by cramfs_read() is only valid while the cache is locked.
+ */
+void cramfs_lock()
+{
+	down(&read_sem);
+}
 
 /*
- * Read cramfs data (may read 2 contiguous blocks).
+ * Unlock cramfs block cache.
+ */
+void cramfs_unlock()
+{
+	up(&read_sem);
+}
+
+/*
+ * Read cramfs data (may read 2 contiguous blocks). Cache must be locked.
  */
 void *cramfs_read(struct super_block *sb, uint32_t offset, size_t len)
 {
@@ -78,10 +94,18 @@ static struct super_block *cramfs_read_super(struct super_block *sb, const char 
 	struct cramfs_super_block *csb;
 	struct buffer_head *sbh;
 	uint32_t root_offset;
+	int i;
 
 	/* unused data */
 	UNUSED(dev_name);
 	UNUSED(data);
+
+	/* super block structure can have been used by another device : forget its data */
+	cramfs_lock();
+	for (i = 0; i < READ_BUFFERS; i++)
+		if (buffer_dev[i] == sb)
+			buffer_dev[i] = NULL;
+	cramfs_unlock();
 
 	/* set default block size */
 	set_blocksize(sb->s_dev, PAGE_SIZE);
@@ -199,5 +223,6 @@ static struct file_system_type cramfs_fs = {
  */
 int init_cramfs_fs()
 {
+	init_semaphore(&read_sem, 1);
 	return register_filesystem(&cramfs_fs);
 }

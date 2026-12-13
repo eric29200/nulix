@@ -9,11 +9,15 @@
 int cramfs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 {
 	struct inode *inode = filp->f_dentry->d_inode;
+	char buf[sizeof(struct cramfs_inode) + 256];
 	struct super_block *sb = inode->i_sb;
 	uint32_t offset, next_offset;
 	struct cramfs_inode *de;
 	int name_len;
 	char *name;
+
+	/* tmp buffer */
+	de = (struct cramfs_inode *) buf;
 
 	/* get offset */
 	offset = filp->f_pos;
@@ -26,7 +30,9 @@ int cramfs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 
 	/* read block by block */
 	while (offset < inode->i_size) {
-		de = cramfs_read(sb, CRAMOFFSET(inode) + offset, sizeof(*de) + 256);
+		cramfs_lock();
+		memcpy(buf, cramfs_read(sb, CRAMOFFSET(inode) + offset, sizeof(buf)), sizeof(buf));
+		cramfs_unlock();
 		name = (char *) (de + 1);
 
 		 /* namelengths on disk are shifted by two and the name padded out to 4-byte boundaries with zeroes */

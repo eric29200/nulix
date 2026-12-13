@@ -41,6 +41,9 @@ static int cramfs_readpage(struct inode *inode, struct page *page)
 
 	max_block = (inode->i_size + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	if (page->offset < max_block) {
+		/* lock block cache */
+		cramfs_lock();
+
 		/* get offset on disk */
 		blkptr_offset = CRAMOFFSET(inode) + page->offset * 4;
 		start_offset = CRAMOFFSET(inode) + max_block * 4;
@@ -53,6 +56,9 @@ static int cramfs_readpage(struct inode *inode, struct page *page)
 		/* read and uncompress data */
 		if (compr_len)
 			bytes_filled = cramfs_uncompress_block(cramfs_read(sb, start_offset, compr_len), compr_len, page_address, PAGE_SIZE);
+
+		/* unlock block cache */
+		cramfs_unlock();
 	}
 
 	/* memzero end of page */
