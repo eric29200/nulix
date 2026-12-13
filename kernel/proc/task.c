@@ -237,8 +237,8 @@ struct mm_struct *task_dup_mm(struct mm_struct *mm)
 		vma_child->vm_mm = mm_new;
 		vma_child->vm_next = NULL;
 
-		/* copy pages */
-		copy_page_range(mm->pgd, mm_new->pgd, vma_child);
+		/* add memory region to its inode */
+		insert_shared_vma(vma_child);
 
 		/* open region */
 		if (vma_child->vm_ops && vma_child->vm_ops->open)
@@ -251,20 +251,26 @@ struct mm_struct *task_dup_mm(struct mm_struct *mm)
 			mm_new->mmap = vma_child;
 
 		prev = vma_child;
+
+		/* copy pages */
+		ret = copy_page_range(mm->pgd, mm_new->pgd, vma_child);
+		if (ret)
+			goto err;
 	}
 
 	/* build AVL tree */
 	build_mmap_avl(mm_new);
+
+	/* pages are copied : same resident memory */
+	mm_new->rss = mm->rss;
 
 	/* flush tlb */
 	flush_tlb(current->mm->pgd);
 
 	return mm_new;
 err:
-	if (mm_new->pgd && mm_new->pgd != pgd_kernel)
-		free_pgd(mm_new->pgd);
-	task_exit_mmap(mm_new);
-	kfree(mm_new);
+	flush_tlb(current->mm->pgd);
+	mmput(mm_new);
 	return NULL;
 }
 
@@ -497,16 +503,44 @@ void task_exit_mmap(struct mm_struct *mm)
 		/* unmap pages */
 		zap_page_range(mm->pgd, mpnt->vm_start, mpnt->vm_end - mpnt->vm_start);
 
+		/* remove memory region from its inode, before releasing it */
+		remove_shared_vma(mpnt);
+
 		/* release file */
 		if (mpnt->vm_file)
 			fput(mpnt->vm_file);
 
 		/* free memory region */
-		remove_shared_vma(mpnt);
 		kfree(mpnt);
 
 		mpnt = next;
 	}
+}
+
+/*
+ * Release a memory structure.
+ */
+void mmput(struct mm_struct *mm)
+{
+	if (--mm->count > 0)
+		return;
+
+	/* free areas */
+	task_exit_mmap(mm);
+
+	/* don't run on a freed page directory */
+	if (mm == current->mm)
+		switch_pgd(pgd_kernel);
+
+	/* free page directory */
+	if (mm->pgd && mm->pgd != pgd_kernel)
+		free_pgd(mm->pgd);
+
+	/* free LDT */
+	if (mm->ldt)
+		kfree(mm->ldt);
+
+	kfree(mm);
 }
 
 /*
@@ -518,22 +552,7 @@ void task_exit_mm(struct task *task)
 
 	if (mm) {
 		task_release_mmap(task);
-
-		if (--mm->count <= 0) {
-			/* free areas */
-			task_exit_mmap(mm);
-
-			/* free page directory */
-			if (mm->pgd && mm->pgd != pgd_kernel)
-				free_pgd(mm->pgd);
-
-			/* free LDT */
-			if (mm->ldt)
-				kfree(mm->ldt);
-
-			kfree(mm);
-		}
-
+		mmput(mm);
 		task->mm = NULL;
 	}
 }

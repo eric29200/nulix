@@ -53,6 +53,7 @@ void avl_remove(struct vm_area *node_to_delete, struct vm_area **ptree);
 void remove_shared_vma(struct vm_area *vma);
 unsigned long do_mmap(struct file *filp, unsigned long addr, size_t length, int prot, int flags, off_t offset);
 int do_munmap(unsigned long addr, size_t length);
+void insert_shared_vma(struct vm_area *vma);
 struct vm_area *find_vma(struct mm_struct *mm, unsigned long addr);
 struct vm_area *find_vma_intersection(struct mm_struct *mm, unsigned long start, unsigned long end);
 void vmtruncate(struct inode *inode, off_t offset);

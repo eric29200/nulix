@@ -833,7 +833,8 @@ static struct task *__find_best_task_to_swap_out(int assign)
 	list_for_each(pos, &tasks_list) {
 		task = list_entry(pos, struct task, list);
 
-		if (task->mm->rss <= 0)
+		/* dead task or nothing to swap out */
+		if (!task->mm || !task->mm->rss)
 			continue;
 
 		/* assign swap counter ? */

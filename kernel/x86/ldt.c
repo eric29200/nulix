@@ -41,7 +41,7 @@ static void load_ldt(struct task *task)
  */
 void switch_ldt(struct task *prev, struct task *next)
 {
-	if ((prev && prev->mm->ldt) || next->mm->ldt)
+	if ((prev && prev->mm && prev->mm->ldt) || next->mm->ldt)
 		load_ldt(next);
 }
 
@@ -78,6 +78,13 @@ static int alloc_ldt(size_t min_count)
 	new_ldt = kmalloc(min_count * LDT_ENTRY_SIZE);
 	if (!new_ldt)
 		return -ENOMEM;
+
+	/* LDT may haven been modified by another thread while we slept */
+	old_size = current->mm->ldt_size;
+	if (min_count <= old_size) {
+		kfree(new_ldt);
+		return 0;
+	}
 
 	/* copy old LDT */
 	if (old_size)

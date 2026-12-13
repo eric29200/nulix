@@ -123,14 +123,30 @@ struct vm_area *find_vma_intersection(struct mm_struct *mm, unsigned long start,
 }
 
 /*
+ * Add a memory region to its inode.
+ */
+void insert_shared_vma(struct vm_area *vma)
+{
+	struct vm_area **head;
+
+	if (!vma->vm_file)
+		return;
+
+	head = &vma->vm_file->f_dentry->d_inode->i_mmap;
+	vma->vm_next_share = *head;
+	if (*head)
+		(*head)->vm_pprev_share = &vma->vm_next_share;
+	*head = vma;
+	vma->vm_pprev_share = head;
+}
+
+/*
  * Insert a memory region.
  */
 static void insert_vma(struct vm_area *vma)
 {
-	struct vm_area **pprev, **head, *prev, *next;
+	struct vm_area **pprev, *prev, *next;
 	struct mm_struct *mm = vma->vm_mm;
-	struct file *filp = vma->vm_file;
-	struct inode *inode;
 
 	/* use linear list or avl tree */
 	if (!mm->mmap_avl) {
@@ -151,15 +167,7 @@ static void insert_vma(struct vm_area *vma)
 	*pprev = vma;
 
 	/* add memory region to inode */
-	if (filp) {
-		inode = filp->f_dentry->d_inode;
-		head = &inode->i_mmap;
-		vma->vm_next_share = *head;
-		if (*head)
-			(*head)->vm_pprev_share = &vma->vm_next_share;
-		*head = vma;
-		vma->vm_pprev_share = head;
-	}
+	insert_shared_vma(vma);
 
 	/* build AVL tree if needed */
 	if (!mm->mmap_avl)
@@ -667,7 +675,7 @@ int do_munmap(unsigned long addr, size_t len)
 	nr = zap_page_range(mm->pgd, addr, len);
 
 	/* update resident memory size */
-	if (nr >= mm->rss)
+	if (nr <= mm->rss)
 		mm->rss -= nr;
 	else
 		mm->rss = 0;

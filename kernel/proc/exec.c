@@ -321,7 +321,7 @@ static void flush_old_files()
  */
 static int exec_mmap()
 {
-	struct mm_struct *mm_new;
+	struct mm_struct *mm_new, *mm_old;
 	int ret;
 
 	/* clear all memory regions */
@@ -347,8 +347,8 @@ static int exec_mmap()
 	if (!mm_new->pgd)
 		goto err;
 
-	/* decrement old mm count and set new mm struct */
-	current->mm->count--;
+	/* set new mm struct */
+	mm_old = current->mm;
 	current->mm = mm_new;
 
 	/* switch to new page directory */
@@ -356,6 +356,7 @@ static int exec_mmap()
 
 	/* release mapping */
 	task_release_mmap(current);
+	mmput(mm_old);
 
 	return 0;
 err:
