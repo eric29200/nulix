@@ -8,92 +8,139 @@
 #define SECTOR_SIZE		512
 #define SECTOR_BITS		9
 #define SECTORS_PER_FRAME	(CD_FRAMESIZE / SECTOR_SIZE)
+#define MAX_PIO_FRAMES		16
 
 /*
- * End a read request.
+ * Check drive status and ack interrupt.
  */
-static int ide_end_read(struct ide_drive *drive, struct request *req)
+static int cdrom_check_status(struct ide_drive *drive, uint8_t *stat)
 {
-	int len, sectors_to_transfer;
-	char buf[SECTOR_SIZE];
-	uint32_t nskip;
+	/* reading status acks interrupt */
+	*stat = inb(HWIF(drive)->io_base + ATA_REG_STATUS);
+	if (!(*stat & (ATA_SR_BSY | ATA_SR_ERR)))
+		return 0;
 
-	/* read transfer length */
-	len = inb(HWIF(drive)->io_base + ATA_REG_LBA1) + 256 * inb(HWIF(drive)->io_base + ATA_REG_LBA2);
-
-	/* get number of sectors to transfer */
-	sectors_to_transfer = len / 512;
-
-	/* skip first sectors if needed */
-	nskip = req->current_nr_sectors - req->nr_sectors;
-	while (nskip > 0) {
-		ide_input_data_buf(drive, buf, SECTOR_SIZE);
-		req->current_nr_sectors--;
-		nskip--;
-		sectors_to_transfer--;
-	}
-
-	/* read sectors */
-	while (sectors_to_transfer > 0) {
-		/* request done : throw away remaining sectors */
-		if (req->current_nr_sectors == 0) {
-			ide_input_data_buf(drive, buf, SECTOR_SIZE);
-			sectors_to_transfer--;
-			continue;
-		}
-
-		/* read data */
-		ide_input_data(drive, req);
-
-		/* update request */
-		req->sector++;
-		req->nr_sectors--;
-		req->current_nr_sectors--;
-		req->bh_offset += SECTOR_SIZE;
-		sectors_to_transfer--;
-
-		/* go to next buffer */
-		if (req->bh_offset >= req->bh->b_size) {
-			req->bh_offset = 0;
-			req->bh = list_next_entry_or_null(req->bh, &req->bhs_list, b_list_req);
-		}
-	}
-
-	/* end request */
-	if (req->current_nr_sectors == 0)
-		end_request(req, 1);
-
-	return 0;
+	printk("ide: i/o error on drive %s, status = 0x%x, error = 0x%x\n",
+		drive->name, *stat, inb(HWIF(drive)->io_base + ATA_REG_ERROR));
+	return -EIO;
 }
 
 /*
- * Continue sending a read request.
+ * DMA interrupt : transfer is finished.
  */
-static int ide_start_read_continuation(struct ide_drive *drive, struct request *req)
+static ide_state_t cdrom_dma_intr(struct ide_drive *drive, struct request *req)
 {
-	uint32_t sector, nr_sectors, nskip, frame, nr_frames;
-	uint8_t cmd[12] = { 0 };
+	uint8_t stat;
 	int ret;
 
-	/* get sector */
-	sector = drive->part[minor(req->rq_dev) & PARTITION_MINOR_MASK].start_sect + req->sector;
-	nr_sectors = req->nr_sectors;
+	/* end dma */
+	drive->waiting_for_dma = 0;
+	ret = ide_dmaproc(drive, req, ide_dma_end);
 
-	/* request must start on a cdrom block boundary */
-	nskip = sector % SECTORS_PER_FRAME;
-	if (nskip > 0) {
-		sector -= nskip;
-		nr_sectors += nskip;
-		req->current_nr_sectors += nskip;
+	/* check status */
+	if (cdrom_check_status(drive, &stat) || ret)
+		return ide_error;
+
+	return ide_done;
+}
+
+/*
+ * PIO interrupt : some data are available, or command is finished.
+ */
+static ide_state_t cdrom_read_intr(struct ide_drive *drive, struct request *req)
+{
+	struct ide_hwif *hwif = HWIF(drive);
+	uint32_t block, len;
+	char buf[SECTOR_SIZE];
+	uint8_t stat;
+
+	if (cdrom_check_status(drive, &stat))
+		return ide_error;
+
+	/* command is finished : send another one if request is not */
+	if (!(stat & ATA_SR_DRQ)) {
+		if (!req->nr_sectors)
+			return ide_done;
+
+		/* this command didn't transfer anything */
+		if (!hwif->cd_progress) {
+			printk("ide: no data from drive %s\n", drive->name);
+			return ide_error;
+		}
+
+		block = drive->part[minor(req->rq_dev) & PARTITION_MINOR_MASK].start_sect + req->sector;
+		return ide_do_rw_cdrom(drive, req, block);
 	}
 
-	/* get frame */
-	frame = sector / SECTORS_PER_FRAME;
-	nr_frames = (nr_sectors + SECTORS_PER_FRAME - 1) / SECTORS_PER_FRAME;
+	/* get transfer length */
+	len = inb(hwif->io_base + ATA_REG_LBA1) + 256 * inb(hwif->io_base + ATA_REG_LBA2);
 
-	/* limit to 16 frames */
-	if (nr_frames > 16)
-		nr_frames = 16;
+	/* read sectors */
+	for (; len >= SECTOR_SIZE; len -= SECTOR_SIZE) {
+		/* throw away sectors before and after request */
+		if (hwif->nr_skip || !req->nr_sectors) {
+			ide_input_data_buf(drive, buf, SECTOR_SIZE);
+			if (hwif->nr_skip)
+				hwif->nr_skip--;
+			continue;
+		}
+
+		ide_input_data(drive, req);
+		ide_next_sector(req);
+		hwif->cd_progress = 1;
+	}
+
+	/* throw away remaining data */
+	for (; len > 0; len -= len > 1 ? 2 : 1)
+		inw(hwif->io_base + ATA_REG_DATA);
+
+	/* wait for more data or for the end of the command */
+	ide_set_handler(drive, cdrom_read_intr);
+	return ide_started;
+}
+
+/*
+ * Do read/write.
+ */
+ide_state_t ide_do_rw_cdrom(struct ide_drive *drive, struct request *req, uint32_t block)
+{
+	struct ide_hwif *hwif = HWIF(drive);
+	uint32_t frame, nr_frames;
+	uint8_t cmd[12] = { 0 };
+	int dma = 0;
+
+	/* read only */
+	if (req->cmd != READ) {
+		printk("ide_do_rw_cdrom: can't handle request %x\n", req->cmd);
+		hwif->errors = IDE_MAX_ERRORS;
+		return ide_error;
+	}
+
+	/* command must start on a cdrom block boundary */
+	hwif->nr_skip = block % SECTORS_PER_FRAME;
+	hwif->cd_progress = 0;
+	frame = block / SECTORS_PER_FRAME;
+	nr_frames = (hwif->nr_skip + req->nr_sectors + SECTORS_PER_FRAME - 1) / SECTORS_PER_FRAME;
+
+	/* use dma if request is made of full frames */
+	if (ide_can_dma(drive, req) && !hwif->nr_skip && req->nr_sectors % SECTORS_PER_FRAME == 0)
+		dma = ide_dmaproc(drive, req, ide_dma_read) == 0;
+
+	/* limit pio transfers (next frames will be read by another command) */
+	if (!dma && nr_frames > MAX_PIO_FRAMES)
+		nr_frames = MAX_PIO_FRAMES;
+
+	/* issue packet command */
+	outb(hwif->io_base + ATA_REG_FEATURES, dma);
+	outb(hwif->io_base + ATA_REG_LBA1, (MAX_PIO_FRAMES * CD_FRAMESIZE) & 0xFF);
+	outb(hwif->io_base + ATA_REG_LBA2, (MAX_PIO_FRAMES * CD_FRAMESIZE) >> 8);
+	outb(hwif->io_base + ATA_REG_COMMAND, ATA_CMD_PACKET);
+
+	/* wait for DRQ */
+	if (ide_wait_stat(drive, ATA_SR_DRQ, ATA_SR_BSY | ATA_SR_ERR)) {
+		printk("ide_do_rw_cdrom: no DRQ on drive %s after issuing packet command\n", drive->name);
+		return ide_error;
+	}
 
 	/* prepare read command */
 	cmd[0] = 0x28;
@@ -104,67 +151,12 @@ static int ide_start_read_continuation(struct ide_drive *drive, struct request *
 	cmd[7] = nr_frames >> 8;
 	cmd[8] = nr_frames & 0xFF;
 
-	/* wait for DRQ */
-	ret = ide_wait_stat(drive, ATA_SR_DRQ, ATA_SR_BSY | ATA_SR_ERR, 0);
-	if (ret) {
-		printk("ide_start_read_continuation: no DRQ on drive %s after issuing packet command\n", drive->name);
-		return -EIO;
-	}
+	/* send it */
+	drive->waiting_for_dma = dma;
+	ide_set_handler(drive, dma ? cdrom_dma_intr : cdrom_read_intr);
+	outsw(hwif->io_base + ATA_REG_DATA, cmd, 6);
+	if (dma)
+		ide_dmaproc(drive, req, ide_dma_begin);
 
-	/* issue read command */
-	outsw(HWIF(drive)->io_base, cmd, 6);
-
-	/* wait for completion */
-	ret = ide_wait_stat(drive, ATA_SR_DRQ, ATA_SR_BSY | ATA_SR_ERR, 0);
-	if (ret) {
-		printk("ide_start_read_continuation: no DRQ on drive %s after issuing read/write\n", drive->name);
-		return -EIO;
-	}
-
-	/* end read = get results */
-	return ide_end_read(drive, req);
-}
-
-/*
- * Start sending a read request.
- */
-static int ide_start_packet_command(struct ide_drive *drive, int xferlen, struct request *req)
-{
-	/* wait for the drive */
-	if (ide_wait_stat(drive, 0, ATA_SR_BSY, 0)) {
-		printk("ide_start_packet_command: drive %s not ready\n", drive->name);
-		return -EIO;
-	}
-
-	/* issue packet command */
-	outb(HWIF(drive)->io_base + ATA_REG_FEATURES, 0);
-	outb(HWIF(drive)->io_base + ATA_REG_LBA1, xferlen & 0xFF);
-	outb(HWIF(drive)->io_base + ATA_REG_LBA2, xferlen >> 8);
-	outb(HWIF(drive)->io_base + ATA_REG_COMMAND, ATA_CMD_PACKET);
-
-	/* continue read */
-	return ide_start_read_continuation(drive, req);
-}
-
-/*
- * Do read/write.
- */
-int ide_do_rw_cdrom(struct ide_drive *drive, struct request *req, uint32_t block)
-{
-	int minor = minor(req->rq_dev);
-
-	/* read only */
-	if (req->cmd != READ) {
-		printk("ide_do_rw_cdrom: can't handle request %x\n", req->cmd);
-		return -EIO;
-	}
-
-	/* if the request is relative to a partition, fix it up to refer to the absolute address */
-	if ((minor & PARTITION_MINOR_MASK) != 0) {
-		req->sector = block;
-		minor &= ~PARTITION_MINOR_MASK;
-		req->rq_dev = mkdev(major(req->rq_dev), minor);
-	}
-
-	return ide_start_packet_command(drive, 32768, req);
+	return ide_started;
 }

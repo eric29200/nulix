@@ -5,10 +5,14 @@
 #include <drivers/block/blk_dev.h>
 #include <drivers/pci/pci.h>
 #include <lib/scatterlist.h>
+#include <proc/timer.h>
 #include <fs/fs.h>
 #include <stddef.h>
 
 #define IDE_WAIT_READY			500000		/* maximum number of status reads */
+
+#define IDE_WAIT_IRQ			(10 * HZ)	/* maximum time to wait for an interrupt */
+#define IDE_MAX_ERRORS			3		/* maximum number of tries for a request */
 
 #define PRD_BYTES       		8
 #define PRD_ENTRIES     		(PAGE_SIZE / (2 * PRD_BYTES))
@@ -184,6 +188,20 @@ struct hd_driveid {
 	uint16_t			reserved[127];
 } __attribute__((packed));
 
+struct ide_drive;
+
+/*
+ * State of a request, returned by functions starting it and by interrupt handlers.
+ */
+typedef enum {
+	ide_started,					/* waiting for an interrupt */
+	ide_done,					/* request is done */
+	ide_error					/* error : retry or abort request */
+} ide_state_t;
+
+/* interrupt handler (called with interrupts disabled) */
+typedef ide_state_t (ide_handler_t)(struct ide_drive *drive, struct request *req);
+
 /*
  * IDE drive.
  */
@@ -193,6 +211,7 @@ struct ide_drive {
 	uint8_t				master:1;
 	uint8_t				io_32bit:1;
 	uint8_t				using_dma:1;
+	uint8_t				waiting_for_dma:1;
 	uint8_t				media;
 	struct hd_driveid *		id;
 	struct partition *		part;
@@ -214,6 +233,14 @@ struct ide_hwif {
 	unsigned long			dma_base;
 	unsigned long *			dma_table;
 	struct scatterlist *		sg_table;
+	uint8_t				irq;
+	struct request *		req;			/* current request (NULL = interface is idle) */
+	struct ide_drive *		drive;			/* drive handling current request */
+	ide_handler_t *			handler;		/* handler of next interrupt */
+	struct timer_event		timer;			/* interrupt timeout */
+	int				errors;			/* number of errors on current request */
+	uint32_t			nr_skip;		/* cdrom : number of sectors to skip */
+	int				cd_progress;		/* cdrom : current command has transferred some data */
 	uint8_t				present:1;
 };
 
@@ -233,11 +260,24 @@ typedef enum {
 int init_ide();
 int ide_setup_dma(struct ide_hwif *hwif, unsigned long dma_base);
 int ide_dmaproc(struct ide_drive *drive, struct request *req, ide_dma_action_t func);
-int ide_do_rw_disk(struct ide_drive *drive, struct request *req, uint32_t block);
-int ide_do_rw_cdrom(struct ide_drive *drive, struct request *req, uint32_t block);
+ide_state_t ide_do_rw_disk(struct ide_drive *drive, struct request *req, uint32_t block);
+ide_state_t ide_do_rw_cdrom(struct ide_drive *drive, struct request *req, uint32_t block);
+void ide_set_handler(struct ide_drive *drive, ide_handler_t *handler);
+void ide_next_sector(struct request *req);
 void ide_input_data_buf(struct ide_drive *drive, void *buf, size_t len);
 void ide_input_data(struct ide_drive *drive, struct request *req);
 void ide_output_data(struct ide_drive *drive, struct request *req);
-int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad, int dma);
+int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad);
+
+/*
+ * Can we use DMA for this request ? Use it only on first try : on error, remaining sectors are transferred in PIO mode.
+ */
+static inline int ide_can_dma(struct ide_drive *drive, struct request *req)
+{
+	return drive->using_dma
+		&& !HWIF(drive)->errors
+		&& !req->bh_offset
+		&& req->bh == list_first_entry(&req->bhs_list, struct buffer_head, b_list_req);
+}
 
 #endif

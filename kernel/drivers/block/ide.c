@@ -13,6 +13,7 @@
 /* global variables */
 static struct ide_hwif ide_hwifs[MAX_HWIFS] = { 0 };
 static uint8_t ide_hwif_to_major[MAX_HWIFS] = { DEV_IDE0_MAJOR, DEV_IDE1_MAJOR, DEV_IDE2_MAJOR, DEV_IDE3_MAJOR };
+static uint8_t default_irqs[MAX_HWIFS] = { 14, 15, 11, 10 };
 static uint16_t default_io_base[MAX_HWIFS] = { 0x1F0, 0x170, 0x1E8, 0x168 };
 
 /*
@@ -57,6 +58,24 @@ void ide_output_data(struct ide_drive *drive, struct request *req)
 }
 
 /*
+ * Go to next sector of a request.
+ */
+void ide_next_sector(struct request *req)
+{
+	/* update request */
+	req->sector++;
+	req->nr_sectors--;
+	req->current_nr_sectors--;
+	req->bh_offset += 512;
+
+	/* go to next buffer */
+	if (req->bh_offset >= req->bh->b_size) {
+		req->bh_offset = 0;
+		req->bh = list_next_entry_or_null(req->bh, &req->bhs_list, b_list_req);
+	}
+}
+
+/*
  * Wait for 400ns.
  */
 static void ide_400ns_delay(struct ide_drive *drive)
@@ -68,28 +87,24 @@ static void ide_400ns_delay(struct ide_drive *drive)
 }
 
 /*
- * Wait for a drive status.
+ * Wait for a drive status. This is only used to issue a command : end of i/o is notified by an interrupt.
  */
-int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad, int dma)
+int ide_wait_stat(struct ide_drive *drive, uint8_t good, uint8_t bad)
 {
-	uint8_t stat, dma_stat;
+	uint8_t stat;
 	int i;
 
 	/* wait 400 ns*/
 	ide_400ns_delay(drive);
 
-	/* wait for busy drive */
+	/* wait for busy drive (interrupts are disabled : don't use jiffies) */
 	for (i = 0; ; i++) {
-		/* get stat */
 		stat = inb(HWIF(drive)->io_base + ATA_REG_STATUS);
-		dma_stat = dma ? inb(HWIF(drive)->dma_base + 2) : 0;
-
-		/* drive not busy */
-		if (!(stat & ATA_SR_BSY) && (!dma || (dma_stat & 4)))
+		if (!(stat & ATA_SR_BSY))
 			break;
 
 		/* timeout */
-		if (i >= IDE_WAIT_READY * (dma ? 20 : 1)) {
+		if (i >= IDE_WAIT_READY) {
 			printk("ide_wait_stat: timeout on drive %s, status = 0x%x\n", drive->name, stat);
 			return 1;
 		}
@@ -135,76 +150,206 @@ static struct ide_drive *ide_get_drive(dev_t dev)
 }
 
 /*
- * Handle a request.
+ * Set handler of next interrupt.
  */
-static int ide_do_request(struct request *req)
+void ide_set_handler(struct ide_drive *drive, ide_handler_t *handler)
 {
+	struct ide_hwif *hwif = HWIF(drive);
+
+	hwif->handler = handler;
+	mod_timer(&hwif->timer, jiffies + IDE_WAIT_IRQ);
+}
+
+/*
+ * Start current request of an interface.
+ */
+static ide_state_t ide_start_request(struct ide_hwif *hwif)
+{
+	struct request *req = hwif->req;
 	struct ide_drive *drive;
 	uint32_t block;
-	int ret;
 
 	/* get ide drive */
-	drive = ide_get_drive(req->rq_dev);
+	drive = hwif->drive = ide_get_drive(req->rq_dev);
 	if (!drive) {
-		printk("ide_request: can't find device 0x%x\n", req->rq_dev);
-		return -EIO;
+		printk("ide_start_request: can't find device 0x%x\n", (int) req->rq_dev);
+		hwif->errors = IDE_MAX_ERRORS;
+		return ide_error;
 	}
 
-	/* select drive */
-	outb(HWIF(drive)->io_base + ATA_REG_HDDEVSEL, drive->master ? 0xE0 : 0xF0);
-	if (ide_wait_stat(drive, ATA_SR_DRDY, ATA_SR_BSY | ATA_SR_DRQ, 0)) {
-		printk("ide_request: drive %s not ready for command\n", drive->name);
-		return -EIO;
+	/* select drive (an ATAPI drive is not "ready" before first command) */
+	outb(hwif->io_base + ATA_REG_HDDEVSEL, drive->master ? 0xE0 : 0xF0);
+	if (ide_wait_stat(drive, drive->media == IDE_DISK ? ATA_SR_DRDY : 0, ATA_SR_BSY | ATA_SR_DRQ)) {
+		printk("ide_start_request: drive %s not ready for command\n", drive->name);
+		return ide_error;
 	}
 
 	/* compute block */
 	block = drive->part[minor(req->rq_dev) & PARTITION_MINOR_MASK].start_sect + req->sector;
 
-	/* handle request */
+	/* start request */
 	switch (drive->media) {
 		case IDE_DISK:
-			ret = ide_do_rw_disk(drive, req, block);
-			break;
+			return ide_do_rw_disk(drive, req, block);
 		case IDE_CDROM:
-			ret = ide_do_rw_cdrom(drive, req, block);
-			break;
+			return ide_do_rw_cdrom(drive, req, block);
 		default:
-			ret = -EIO;
-			break;
+			hwif->errors = IDE_MAX_ERRORS;
+			return ide_error;
 	}
-
-	/* print error */
-	if (ret) {
-		printk("ide_request: error on request (cmd = %x, sector = %ld)\n", req->cmd, req->sector);
-		return ret;
-	}
-
-	return 0;
 }
 
 /*
- * Handle read/write requests.
+ * Reset an interface.
+ */
+static void ide_reset(struct ide_hwif *hwif)
+{
+	int i;
+
+	/* software reset (at least 5 us) */
+	outb(hwif->io_base + ATA_REG_CONTROL, 4);
+	for (i = 0; i < 100; i++)
+		inb(hwif->io_base + ATA_REG_ALTSTATUS);
+	outb(hwif->io_base + ATA_REG_CONTROL, 0);
+
+	/* wait at least 2 ms before checking status */
+	for (i = 0; i < 20000; i++)
+		inb(hwif->io_base + ATA_REG_ALTSTATUS);
+}
+
+/*
+ * Handle new state of current request, and start next requests until the interface is busy.
+ */
+static void ide_run(struct ide_hwif *hwif, ide_state_t state)
+{
+	struct request *req;
+
+	for (;;) {
+		/* end or retry current request */
+		if (hwif->req) {
+			if (state == ide_started)
+				return;
+
+			if (state == ide_error && ++hwif->errors < IDE_MAX_ERRORS) {
+				/* last try : reset interface */
+				if (hwif->errors == IDE_MAX_ERRORS - 1)
+					ide_reset(hwif);
+
+				state = ide_start_request(hwif);
+				continue;
+			}
+
+			req = hwif->req;
+			if (state == ide_error)
+				printk("ide: error on request (dev = 0x%x, cmd = %x, sector = %ld)\n",
+					(int) req->rq_dev, req->cmd, req->sector);
+
+			hwif->req = NULL;
+			end_request(req, state == ide_done);
+		}
+
+		/* start next request */
+		hwif->req = blk_get_next_request(hwif->major);
+		if (!hwif->req)
+			return;
+
+		hwif->errors = 0;
+		state = ide_start_request(hwif);
+	}
+}
+
+/*
+ * Call interrupt handler of current request.
+ */
+static void ide_call_handler(struct ide_hwif *hwif)
+{
+	ide_handler_t *handler = hwif->handler;
+
+	hwif->handler = NULL;
+	del_timer(&hwif->timer);
+	ide_run(hwif, handler(hwif->drive, hwif->req));
+}
+
+/*
+ * Is the drive still handling current request ?
+ */
+static int ide_busy(struct ide_hwif *hwif)
+{
+	if (hwif->drive->waiting_for_dma)
+		return !(inb(hwif->dma_base + 2) & 4);
+
+	return inb(hwif->io_base + ATA_REG_ALTSTATUS) & ATA_SR_BSY;
+}
+
+/*
+ * IDE interrupt handler.
+ */
+static void ide_irq_handler(struct registers *regs, void *dev_id)
+{
+	struct ide_hwif *hwif = dev_id;
+
+	UNUSED(regs);
+
+	/* unexpected interrupt : just ack it */
+	if (!hwif->handler) {
+		inb(hwif->io_base + ATA_REG_STATUS);
+		return;
+	}
+
+	/* shared or late interrupt */
+	if (ide_busy(hwif))
+		return;
+
+	ide_call_handler(hwif);
+}
+
+/*
+ * No interrupt received in time (called by timer bottom half).
+ */
+static void ide_timeout(void *arg)
+{
+	struct ide_hwif *hwif = arg;
+	unsigned long flags;
+
+	irq_save(flags);
+
+	/* request ended (and maybe another one started) just before */
+	if (!hwif->handler || timer_pending(&hwif->timer))
+		goto out;
+
+	/* i/o is finished : interrupt was lost */
+	if (!ide_busy(hwif)) {
+		printk("ide: lost interrupt on drive %s\n", hwif->drive->name);
+		ide_call_handler(hwif);
+		goto out;
+	}
+
+	/* abort command and reset interface */
+	printk("ide: timeout on drive %s\n", hwif->drive->name);
+	hwif->handler = NULL;
+	if (hwif->drive->waiting_for_dma) {
+		hwif->drive->waiting_for_dma = 0;
+		ide_dmaproc(hwif->drive, hwif->req, ide_dma_end);
+	}
+	ide_reset(hwif);
+
+	/* retry request */
+	ide_run(hwif, ide_error);
+out:
+	irq_restore(flags);
+}
+
+/*
+ * Handle read/write requests : start first one if interface is idle.
  */
 static void ide_request(struct ide_hwif *hwif)
 {
-	struct request *req;
-	int ret;
+	unsigned long flags;
 
-	for (;;) {
-		/* get next request */
-		req = blk_get_next_request(hwif->major);
-		if (!req)
-			return;
-
-		/* handle request */
-		do {
-			ret = ide_do_request(req);
-		} while (!ret && req->rq_status == RQ_ACTIVE);
-
-		/* on failure, end this request */
-		if (ret)
-			end_request(req, 0);
-	}
+	irq_save(flags);
+	if (!hwif->req)
+		ide_run(hwif, ide_started);
+	irq_restore(flags);
 }
 
 /*
@@ -580,6 +725,19 @@ static int hwif_init(int h)
 	if (ret)
 		return ret;
 
+	/* request irq */
+	init_timer(&hwif->timer, ide_timeout, hwif, 0);
+	ret = request_irq(hwif->irq, ide_irq_handler, SA_SHIRQ, hwif->name, hwif);
+	if (ret) {
+		printk("ide: can't get irq %d for interface %s\n", hwif->irq, hwif->name);
+		unregister_blkdev(hwif->major, hwif->name);
+		hwif->present = 0;
+		return ret;
+	}
+
+	/* enable drives interrupts */
+	outb(hwif->io_base + ATA_REG_CONTROL, 0);
+
 	/* register block device */
 	switch (hwif->major) {
 		case DEV_IDE0_MAJOR:
@@ -595,6 +753,8 @@ static int hwif_init(int h)
 			blk_dev[hwif->major].request = do_ide3_request;
 			break;
 	}
+
+	blk_dev[hwif->major].irq_driven = 1;
 
 	/* init gendisk */
 	init_gendisk(hwif);
@@ -686,6 +846,7 @@ static void init_hwif_data(int index)
 	hwif->index = index;
 	hwif->major = ide_hwif_to_major[index];
 	hwif->io_base = default_io_base[index];
+	hwif->irq = default_irqs[index];
 	hwif->name[0] = 'i';
 	hwif->name[1] = 'd';
 	hwif->name[2] = 'e';
