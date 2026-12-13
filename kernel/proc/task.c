@@ -567,8 +567,10 @@ void task_exit_mm(struct task *task)
  */
 void task_release_mmap(struct task *task)
 {
-	if (task->flags & CLONE_VFORK)
+	if (task->flags & CLONE_VFORK) {
+		task->flags &= ~CLONE_VFORK;
 		up(task->parent->vfork_sem);
+	}
 }
 
 /*
