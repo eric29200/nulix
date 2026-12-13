@@ -1,6 +1,7 @@
 #include <drivers/block/blk_dev.h>
 #include <proc/sched.h>
 #include <mm/highmem.h>
+#include <x86/interrupt.h>
 #include <stderr.h>
 #include <stdio.h>
 
@@ -71,13 +72,15 @@ void set_device_ro(dev_t dev, int flag)
  */
 struct request *blk_get_next_request(int major)
 {
-	struct request *req;
+	struct request *req = NULL;
+	unsigned long flags;
 
-	if (list_empty(&blk_dev[major].queue))
-		return NULL;
-
-	req = list_first_entry(&blk_dev[major].queue, struct request, list);
-	list_del(&req->list);
+	irq_save(flags);
+	if (!list_empty(&blk_dev[major].queue)) {
+		req = list_first_entry(&blk_dev[major].queue, struct request, list);
+		list_del(&req->list);
+	}
+	irq_restore(flags);
 
 	return req;
 }
@@ -89,6 +92,10 @@ void end_request(struct request *req, int uptodate)
 {
 	struct list_head *pos, *n;
 	struct buffer_head *bh;
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
 
 	/* end i/o */
 	list_for_each_safe(pos, n, &req->bhs_list) {
@@ -100,6 +107,9 @@ void end_request(struct request *req, int uptodate)
 	/* mark request inactive */
 	req->rq_status = RQ_INACTIVE;
 	wake_up(&wait_for_request);
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
@@ -153,6 +163,7 @@ found:
 static struct request *get_request_wait(dev_t dev)
 {
 	struct request *req = NULL;
+	unsigned long flags;
 
 	for (;;) {
 		/* get a request */
@@ -163,13 +174,15 @@ static struct request *get_request_wait(dev_t dev)
 		/* execute block requests */
 		execute_block_requests();
 
-		/* retry */
+		/* retry or wait for the end of a request */
+		irq_save(flags);
 		req = get_request(dev);
+		if (!req)
+			sleep_on(&wait_for_request);
+		irq_restore(flags);
+
 		if (req)
 			break;
-
-		/* wait */
-		sleep_on(&wait_for_request);
 	}
 
 	return req;
@@ -208,6 +221,7 @@ static void make_request(int rw, struct buffer_head *bh)
 {
 	struct request *req, *prev = NULL;
 	struct blk_dev *bdev;
+	unsigned long flags;
 	uint32_t sector;
 	size_t count;
 
@@ -226,6 +240,7 @@ static void make_request(int rw, struct buffer_head *bh)
 
 	/* get block device and last request */
 	bdev = &blk_dev[major(bh->b_dev)];
+	irq_save(flags);
 	if (!list_empty(&bdev->queue))
 		prev = list_entry(bdev->queue.prev, struct request, list);
 
@@ -238,8 +253,10 @@ static void make_request(int rw, struct buffer_head *bh)
 		list_add_tail(&bh->b_list_req, &prev->bhs_list);
 		prev->nr_sectors += count;
 		prev->current_nr_sectors += count;
+		irq_restore(flags);
 		return;
 	}
+	irq_restore(flags);
 
 	/* get a free request */
 	req = get_request_wait(bh->b_dev);
@@ -259,7 +276,9 @@ static void make_request(int rw, struct buffer_head *bh)
 	list_add_tail(&bh->b_list_req, &req->bhs_list);
 
 	/* add request at the end of the queue */
+	irq_save(flags);
 	list_add_tail(&req->list, &bdev->queue);
+	irq_restore(flags);
 }
 
 /*
@@ -300,6 +319,7 @@ static int check_buffers(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 {
 	struct buffer_head *bh, *list[MAX_RW_BUFFERS];
+	struct blk_dev *bdev;
 	size_t i, nr = 0;
 	int ret;
 
@@ -321,13 +341,16 @@ void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 
 		/* set real location */
 		bh->b_rsector = bh->b_block * (bh->b_size >> 9);
-		bh->b_count++;
+		get_bh(bh);
 		list[nr++] = bh;
 	}
 
 	/* no i/o needed */
 	if (!nr)
 		return;
+
+	/* get device now : buffers can be released as soon as i/o is started */
+	bdev = &blk_dev[major(list[0]->b_dev) % MAX_BLKDEV];
 
 	/* make requests */
 	ret = check_buffers(rw, nr, list);
@@ -337,6 +360,10 @@ void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 		else
 			make_request(rw, list[i]);
 	}
+
+	/* start i/o now on irq driven devices (buffers can't be used anymore : i/o may be finished) */
+	if (!ret && bdev->irq_driven)
+		bdev->request();
 }
 
 /*

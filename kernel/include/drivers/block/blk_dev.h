@@ -40,8 +40,9 @@ struct request {
  * Block device.
  */
 struct blk_dev {
-	struct list_head	queue;
-	void 			(*request)();
+	struct list_head	queue;			/* pending requests */
+	void 			(*request)();		/* handle pending requests */
+	int			irq_driven;		/* request() only starts i/o, interrupts do the rest */
 };
 
 /* Block devices */

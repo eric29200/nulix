@@ -5,6 +5,7 @@
 #include <mm/mm.h>
 #include <mm/highmem.h>
 #include <x86/bitops.h>
+#include <x86/interrupt.h>
 #include <string.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -47,7 +48,7 @@ void wait_on_buffer(struct buffer_head *bh)
 	unsigned long flags;
 
 	/* keep a reference on buffer while sleeping */
-	bh->b_count++;
+	get_bh(bh);
 
 	while (buffer_locked(bh)) {
 		/* execute requests */
@@ -61,7 +62,7 @@ void wait_on_buffer(struct buffer_head *bh)
 	}
 
 	/* update reference */
-	bh->b_count--;
+	put_bh(bh);
 }
 
 /*
@@ -97,11 +98,15 @@ void unlock_buffer(struct buffer_head *bh)
  */
 void mark_buffer_clean(struct buffer_head *bh)
 {
+	unsigned long flags;
+
+	irq_save(flags);
 	if (buffer_dirty(bh)) {
 		clear_bit(&bh->b_state, BH_Dirty);
 		list_del(&bh->b_list);
 		list_add(&bh->b_list, &used_list);
 	}
+	irq_restore(flags);
 }
 
 /*
@@ -111,11 +116,9 @@ void mark_buffer_dirty(struct buffer_head *bh)
 {
 	struct buffer_head *next = NULL;
 	struct list_head *pos;
+	unsigned long flags;
 
 	if (!buffer_dirty(bh)) {
-		set_bit(&bh->b_state, BH_Dirty);
-		list_del(&bh->b_list);
-
 		/* keep dirty list sorted */
 		list_for_each(pos, &dirty_list) {
 			next = list_entry(pos, struct buffer_head, b_list);
@@ -126,7 +129,11 @@ void mark_buffer_dirty(struct buffer_head *bh)
 				break;
 		}
 
+		irq_save(flags);
+		set_bit(&bh->b_state, BH_Dirty);
+		list_del(&bh->b_list);
 		list_add_tail(&bh->b_list, pos);
+		irq_restore(flags);
 	}
 }
 
@@ -216,7 +223,7 @@ static void end_buffer_io_sync(struct buffer_head *bh, int uptodate)
 {
 	/* mark buffer up to date */
 	mark_buffer_uptodate(bh, uptodate);
-	bh->b_count--;
+	put_bh(bh);
 	unlock_buffer(bh);
 }
 
@@ -231,7 +238,7 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 
 	/* mark buffer up to date */
 	mark_buffer_uptodate(bh, uptodate);
-	bh->b_count--;
+	put_bh(bh);
 	unlock_buffer(bh);
 
 	/* check buffer of this page */
@@ -262,10 +269,16 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
  */
 static void put_unused_buffer_head(struct buffer_head *bh)
 {
+	unsigned long flags;
+
+	/* disable interrupts */
+	irq_save(flags);
+
 	/* free buffer */
 	if (nr_unused_buffer_heads >= MAX_UNUSED_BUFFERS) {
 		nr_buffer_heads--;
 		list_del(&bh->b_list);
+		irq_restore(flags);
 		kfree(bh);
 		return;
 	}
@@ -275,6 +288,9 @@ static void put_unused_buffer_head(struct buffer_head *bh)
 	memset(bh, 0, sizeof(struct buffer_head));
 	list_add(&bh->b_list, &unused_list);
 	nr_unused_buffer_heads++;
+
+	/* restore interrupts */
+	irq_restore(flags);
 }
 
 /*
@@ -283,17 +299,21 @@ static void put_unused_buffer_head(struct buffer_head *bh)
 static struct buffer_head *get_unused_buffer_head(int async)
 {
 	struct buffer_head *bh;
+	unsigned long flags;
 
 repeat:
 	/* try to reuse a buffer */
+	irq_save(flags);
 	if (nr_unused_buffer_heads > NR_RESERVED || (async && nr_unused_buffer_heads > 0)) {
 		bh = list_first_entry(&unused_list, struct buffer_head, b_list);
 		list_del(&bh->b_list);
 		list_add(&bh->b_list, &used_list);
 		nr_unused_buffer_heads--;
+		irq_restore(flags);
 		init_waitqueue_head(&bh->b_wait);
 		return bh;
 	}
+	irq_restore(flags);
 
 	/* allocate a new buffer */
 	bh = (struct buffer_head *) kmalloc(sizeof(struct buffer_head));
@@ -309,8 +329,10 @@ repeat:
 	/* set new buffer */
 	memset(bh, 0, sizeof(struct buffer_head));
 	init_waitqueue_head(&bh->b_wait);
+	irq_save(flags);
 	list_add(&bh->b_list, &used_list);
 	nr_buffer_heads++;
+	irq_restore(flags);
 
 	return bh;
 }
@@ -390,6 +412,7 @@ static int grow_buffers(size_t size)
 {
 	size_t isize = BUFSIZE_INDEX(size);
 	struct buffer_head *bh, *tmp;
+	unsigned long flags;
 	struct page *page;
 
 	/* get a page */
@@ -410,8 +433,10 @@ static int grow_buffers(size_t size)
 	tmp = bh;
 	do {
 		tmp->b_page = page;
+		irq_save(flags);
 		list_del(&tmp->b_list);
 		list_add_tail(&tmp->b_list, &free_list[isize]);
+		irq_restore(flags);
 		nr_buffers++;
 		tmp = tmp->b_this_page;
 	} while (tmp != bh);
@@ -432,7 +457,7 @@ struct buffer_head *find_buffer(dev_t dev, uint32_t block, size_t blocksize)
 
 	for (bh = *buffer_hash(dev, block); bh != NULL; bh = bh->b_next_hash) {
 		if (bh->b_block == block && bh->b_dev == dev && bh->b_size == blocksize) {
-			bh->b_count++;
+			get_bh(bh);
 			return bh;
 		}
 	}
@@ -447,6 +472,7 @@ struct buffer_head *getblk(dev_t dev, uint32_t block, size_t blocksize)
 {
 	size_t isize = BUFSIZE_INDEX(blocksize);
 	struct buffer_head *bh;
+	unsigned long flags;
 
 repeat:
 	/* try to find buffer in cache */
@@ -463,9 +489,11 @@ repeat:
 	}
 
 	/* get first free buffer */
+	irq_save(flags);
 	bh = list_first_entry(&free_list[isize], struct buffer_head, b_list);
 	list_del(&bh->b_list);
 	list_add(&bh->b_list, &used_list);
+	irq_restore(flags);
 
 	/* set buffer */
 	bh->b_count = 1;
@@ -515,7 +543,7 @@ void brelse(struct buffer_head *bh)
 		return;
 
 	/* update buffer reference count */
-	bh->b_count--;
+	put_bh(bh);
 }
 
 /*
@@ -605,7 +633,7 @@ void sync_buffers(dev_t dev)
 			if (current->memalloc && major(bh->b_dev) == DEV_LOOP_MAJOR)
 				continue;
 
-			bh->b_count++;
+			get_bh(bh);
 			bhs_list[bhs_count++] = bh;
 			if (bhs_count == MAX_RW_BUFFERS)
 				break;

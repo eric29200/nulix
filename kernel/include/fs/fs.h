@@ -316,6 +316,22 @@ int get_vfs_mount_list(char *buf, int count);
 #define buffer_locked(bh)			test_bit(&(bh)->b_state, BH_Lock)
 #define bh_offset(bh)				((unsigned long) (bh)->b_data & ~PAGE_MASK)
 
+/*
+ * Get a reference on a buffer (atomic : references are also released by interrupts, at the end of i/o).
+ */
+static inline void get_bh(struct buffer_head *bh)
+{
+	__asm__ __volatile__("incl %0" : "+m" (bh->b_count) : : "cc");
+}
+
+/*
+ * Release a reference on a buffer.
+ */
+static inline void put_bh(struct buffer_head *bh)
+{
+	__asm__ __volatile__("decl %0" : "+m" (bh->b_count) : : "cc");
+}
+
 void set_bh_page(struct buffer_head *bh, struct page *page, int offset);
 void wait_on_buffer(struct buffer_head *bh);
 void lock_buffer(struct buffer_head *bh);
