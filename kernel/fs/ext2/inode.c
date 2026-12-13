@@ -243,6 +243,11 @@ int ext2_put_inode(struct inode *inode)
 	if (!inode->i_count && !inode->i_nlinks) {
 		inode->i_size = 0;
 		ext2_truncate(inode);
+
+		/* write deletion on disk, or fsck would consider that this inode is still used */
+		inode->u.ext2_i.i_dtime = CURRENT_TIME;
+		ext2_write_inode(inode);
+
 		ext2_free_inode(inode);
 	}
 
