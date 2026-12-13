@@ -800,7 +800,8 @@ int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma)
 			if (pmd_none(*pmd_src)) {
 				address = (address + PMD_SIZE) & PMD_MASK;
 				if (address >= end)
-					goto next_pmd;
+					goto out;
+				goto next_pmd;
 			}
 
 			/* allocate a new pmd */
