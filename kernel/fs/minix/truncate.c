@@ -62,8 +62,11 @@ static void V1_minix_free_indirect_blocks(struct inode *inode, int offset, uint1
 		if (i < 0)
 			i = 0;
 
-		if (blocks[i])
+		if (blocks[i]) {
 			minix_free_block(inode->i_sb, blocks[i]);
+			blocks[i] = 0;
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used adress */
@@ -104,8 +107,11 @@ static void V2_minix_free_indirect_blocks(struct inode *inode, int offset, uint3
 		if (i < 0)
 			i = 0;
 
-		if (blocks[i])
+		if (blocks[i]) {
 			minix_free_block(inode->i_sb, blocks[i]);
+			blocks[i] = 0;
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used adress */
@@ -146,8 +152,10 @@ static void V1_minix_free_dindirect_blocks(struct inode *inode, int offset, uint
 		if (i < 0)
 			i = 0;
 
-		if (blocks[i])
+		if (blocks[i]) {
 			V1_minix_free_indirect_blocks(inode, offset + (i << 9), &blocks[i]);
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used adress */
@@ -188,8 +196,10 @@ static void V2_minix_free_dindirect_blocks(struct inode *inode, int offset, uint
 		if (i < 0)
 			i = 0;
 
-		if (blocks[i])
+		if (blocks[i]) {
 			V2_minix_free_indirect_blocks(inode, offset + (i << 8), &blocks[i]);
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used adress */
@@ -216,7 +226,7 @@ static void V2_minix_free_tindirect_blocks(struct inode *inode, int offset, uint
 	uint32_t *blocks;
 	int i;
 
-	if (!block)
+	if (!*block)
 		return;
 
 	/* get block */
@@ -230,8 +240,10 @@ static void V2_minix_free_tindirect_blocks(struct inode *inode, int offset, uint
 		if (i < 0)
 			i = 0;
 
-		if (blocks[i])
+		if (blocks[i]) {
 			V2_minix_free_dindirect_blocks(inode, offset + (i << 8), &blocks[i]);
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used adress */
