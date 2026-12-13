@@ -205,7 +205,7 @@ static void minix_put_super(struct super_block *sb)
 	/* release and free zmap */
 	for (i = 0; i < sbi->s_zmap_blocks; i++)
 		brelse(sbi->s_zmap[i]);
-	kfree(sbi->s_imap);
+	kfree(sbi->s_zmap);
 
 	/* release super block buffer */
 	brelse(sbi->s_sbh);
