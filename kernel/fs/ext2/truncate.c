@@ -179,8 +179,11 @@ void ext2_truncate(struct inode *inode)
 	struct ext2_inode_info *ext2_inode = &inode->u.ext2_i;
 	int addr_per_block;
 
-	/* only allowed on regular files and directories */
-	if (!inode || !(S_ISREG(inode->i_mode) || S_ISDIR(inode->i_mode)))
+	if (!inode)
+		return;
+
+	/* only allowed on regular files, directories, and symbolic links stored in a block (not in the inode) */
+	if (!S_ISREG(inode->i_mode) && !S_ISDIR(inode->i_mode) && inode->i_op != &ext2_page_symlink_iops)
 		return;
 
 	/* compute number of addressed per block */

@@ -254,8 +254,8 @@ static void V2_minix_free_tindirect_blocks(struct inode *inode, int offset, uint
  */
 static void V1_minix_truncate(struct inode *inode)
 {
-	/* only allowed on regular files and directories */
-	if (!inode || !(S_ISREG(inode->i_mode) || S_ISDIR(inode->i_mode)))
+	/* only allowed on regular files, directories and symbolic links */
+	if (!inode || !(S_ISREG(inode->i_mode) || S_ISDIR(inode->i_mode) || S_ISLNK(inode->i_mode)))
 		return;
 
 	/* free direct blocks */
@@ -276,8 +276,8 @@ static void V1_minix_truncate(struct inode *inode)
  */
 static void V2_minix_truncate(struct inode *inode)
 {
-	/* only allowed on regular files and directories */
-	if (!inode || !(S_ISREG(inode->i_mode) || S_ISDIR(inode->i_mode)))
+	/* only allowed on regular files, directories and symbolic links */
+	if (!inode || !(S_ISREG(inode->i_mode) || S_ISDIR(inode->i_mode) || S_ISLNK(inode->i_mode)))
 		return;
 
 	/* free direct blocks */
