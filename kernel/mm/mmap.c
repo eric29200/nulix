@@ -438,14 +438,14 @@ static int get_unmapped_area(unsigned long *addr, size_t len, int flags)
 	/* find a memory region */
 	*addr = UMAP_START;
 	for (vma = current->mm->mmap; vma != NULL; vma = vma->vm_next) {
-		if (*addr + len <= vma->vm_start)
+		if (vma->vm_start >= *addr && vma->vm_start - *addr >= len)
 			break;
 		if (vma->vm_end > *addr)
 			*addr = vma->vm_end;
 	}
 
 	/* check memory map overflow */
-	if (*addr + len >= UMAP_END)
+	if (*addr >= UMAP_END || len >= UMAP_END - *addr)
 		return -ENOMEM;
 
 	return 0;
@@ -486,9 +486,11 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 		return -ENODEV;
 
 	/* adjust length */
-	len = PAGE_ALIGN_UP(len);
 	if (len == 0)
 		return addr;
+	len = PAGE_ALIGN_UP(len);
+	if (len == 0)
+		return -ENOMEM;
 
 	/* get unmapped area */
 	ret = get_unmapped_area(&addr, len, flags);
@@ -624,6 +626,10 @@ int do_munmap(unsigned long addr, size_t len)
 	/* adjust length */
 	len = PAGE_ALIGN_UP(len);
 
+	/* region must be in user address space */
+	if (!len || !user_range_ok(addr, len))
+		return -EINVAL;
+
 	/* check if this memory area is ok */
 	mpnt = find_vma_prev(mm, addr, &prev);
 	if (!mpnt)
@@ -710,6 +716,8 @@ static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_
 	/* page align lengths */
 	old_size = PAGE_ALIGN_UP(old_size);
 	new_size = PAGE_ALIGN_UP(new_size);
+	if (!new_size)
+		goto err;
 
 	if (flags & MREMAP_FIXED) {
 		/* new address must be page aligned, in user space and movable */
@@ -746,6 +754,9 @@ static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_
 		/* done */
 		if (!(flags & MREMAP_FIXED) || new_address == old_address)
 			return old_address;
+
+		/* only remaining pages have to be moved */
+		old_size = new_size;
 	}
 
 	/* find old memory region */
@@ -767,7 +778,8 @@ static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_
 			vma_next = vma->vm_next;
 
 			/* just expand old region */
-			if (!vma_next || vma_next->vm_start - old_address >= new_size) {
+			if (user_range_ok(old_address, new_size)
+				&& (!vma_next || vma_next->vm_start - old_address >= new_size)) {
 				vma->vm_end = old_address + new_size;
 				return old_address;
 			}
