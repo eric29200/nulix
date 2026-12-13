@@ -329,13 +329,36 @@ int minix_put_inode(struct inode *inode)
 }
 
 /*
+ * Get the buffer of a new indirect block, filled with zeros.
+ */
+static struct buffer_head *minix_get_new_buffer(struct inode *inode, uint32_t block)
+{
+	struct buffer_head *bh;
+
+	/* get buffer */
+	bh = getblk(inode->i_dev, block, inode->i_sb->s_blocksize);
+	if (!bh)
+		return NULL;
+
+	/* a previous write can still be running */
+	wait_on_buffer(bh);
+
+	/* clear it */
+	memset(bh->b_data, 0, bh->b_size);
+	mark_buffer_dirty(bh);
+	mark_buffer_uptodate(bh, 1);
+
+	return bh;
+}
+
+/*
  * Get an inode buffer.
  */
 static int V1_minix_inode_getblk(struct inode *inode, int inode_block, struct buffer_head **bh_res, int create)
 {
 	struct minix_inode_info *minix_inode = &inode->u.minix_i;
-	struct super_block *sb = inode->i_sb;
-	int new = 0;
+	struct buffer_head *new_bh = NULL;
+	uint32_t block;
 
 	/* existing block */
 	if (minix_inode->u.i1_data[inode_block])
@@ -346,38 +369,53 @@ static int V1_minix_inode_getblk(struct inode *inode, int inode_block, struct bu
 		return -EIO;
 
 	/* create a new block */
-	new = 1;
-	minix_inode->u.i1_data[inode_block] = minix_new_block(inode->i_sb);
-	if (!minix_inode->u.i1_data[inode_block])
+	block = minix_new_block(inode->i_sb);
+	if (!block)
 		return -EIO;
 
-	/* update inode */
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = minix_get_new_buffer(inode, block);
+		if (!new_bh) {
+			minix_free_block(inode->i_sb, block);
+			return -EIO;
+		}
+	}
+
+	/* block was created by another task while we slept */
+	if (minix_inode->u.i1_data[inode_block]) {
+		brelse(new_bh);
+		minix_free_block(inode->i_sb, block);
+		goto found;
+	}
+
+	/* link block */
+	minix_inode->u.i1_data[inode_block] = block;
 	inode->i_blocks++;
 	mark_inode_dirty(inode);
-found:
-	/* set result */
-	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
 
-		(*bh_res)->b_block = minix_inode->u.i1_data[inode_block];
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
 		return 0;
 	}
 
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, minix_inode->u.i1_data[inode_block], sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
+found:
+	/* existing block */
+	block = minix_inode->u.i1_data[inode_block];
 
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+	/* set result */
+	if (*bh_res) {
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, minix_inode->u.i1_data[inode_block], inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 
@@ -390,8 +428,8 @@ found:
 static int V2_minix_inode_getblk(struct inode *inode, int inode_block, struct buffer_head **bh_res, int create)
 {
 	struct minix_inode_info *minix_inode = &inode->u.minix_i;
-	struct super_block *sb = inode->i_sb;
-	int new = 0;
+	struct buffer_head *new_bh = NULL;
+	uint32_t block;
 
 	/* existing block */
 	if (minix_inode->u.i2_data[inode_block])
@@ -401,39 +439,54 @@ static int V2_minix_inode_getblk(struct inode *inode, int inode_block, struct bu
 	if (!create)
 		return -EIO;
 
-	/* create a new block */
-	new = 1;
-	minix_inode->u.i2_data[inode_block] = minix_new_block(inode->i_sb);
-	if (!minix_inode->u.i2_data[inode_block])
+	/* create new block */
+	block = minix_new_block(inode->i_sb);
+	if (!block)
 		return -EIO;
 
-	/* update inode */
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = minix_get_new_buffer(inode, block);
+		if (!new_bh) {
+			minix_free_block(inode->i_sb, block);
+			return -EIO;
+		}
+	}
+
+	/* block was created by another task while we slept */
+	if (minix_inode->u.i2_data[inode_block]) {
+		brelse(new_bh);
+		minix_free_block(inode->i_sb, block);
+		goto found;
+	}
+
+	/* link block */
+	minix_inode->u.i2_data[inode_block] = block;
 	inode->i_blocks++;
 	mark_inode_dirty(inode);
-found:
-	/* set result */
-	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
 
-		(*bh_res)->b_block = minix_inode->u.i2_data[inode_block];
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
 		return 0;
 	}
 
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, minix_inode->u.i2_data[inode_block], sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
+found:
+	/* existing block */
+	block = minix_inode->u.i2_data[inode_block];
 
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+	/* set result */
+	if (*bh_res) {
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, minix_inode->u.i2_data[inode_block], inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 
@@ -445,58 +498,71 @@ found:
  */
 static int V1_minix_block_getblk(struct inode *inode, struct buffer_head *bh, int block_block, struct buffer_head **bh_res, int create)
 {
-	struct super_block *sb = inode->i_sb;
-	int new = 0, i;
+	struct buffer_head *new_bh = NULL;
+	uint32_t block;
 
 	if (!bh)
 		return -EIO;
 
 	/* existing block */
-	i = ((uint16_t *) bh->b_data)[block_block];
-	if (i)
+	if (((uint16_t *) bh->b_data)[block_block])
 		goto found;
 
 	/* don't create a new block */
 	if (!create)
 		goto err;
 
-	/* create a new block */
-	new = 1;
-	i = minix_new_block(inode->i_sb);
-	if (!i)
+	/* create new block */
+	block = minix_new_block(inode->i_sb);
+	if (!block)
 		goto err;
 
-	/* update parent block */
-	((uint16_t *) (bh->b_data))[block_block] = i;
-	mark_buffer_dirty(bh);
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = minix_get_new_buffer(inode, block);
+		if (!new_bh) {
+			minix_free_block(inode->i_sb, block);
+			goto err;
+		}
+	}
 
+	/* block was created by another task while we slept */
+	if (((uint16_t *) bh->b_data)[block_block]) {
+		brelse(new_bh);
+		minix_free_block(inode->i_sb, block);
+		goto found;
+	}
+
+	/* link block */
+	((uint16_t *) bh->b_data)[block_block] = block;
+	mark_buffer_dirty(bh);
+	brelse(bh);
+
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
+		return 0;
+	}
+
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
 found:
+	/* existing block */
+	block = ((uint16_t *) bh->b_data)[block_block];
+
 	/* release parent block */
 	brelse(bh);
 
 	/* set result */
 	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
-
-		(*bh_res)->b_block = i;
-		return 0;
-	}
-
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, i, sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
-
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, i, inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 
@@ -511,58 +577,71 @@ err:
  */
 static int V2_minix_block_getblk(struct inode *inode, struct buffer_head *bh, int block_block, struct buffer_head **bh_res, int create)
 {
-	struct super_block *sb = inode->i_sb;
-	int new = 0, i;
+	struct buffer_head *new_bh = NULL;
+	uint32_t block;
 
 	if (!bh)
 		return -EIO;
 
 	/* existing block */
-	i = ((uint32_t *) bh->b_data)[block_block];
-	if (i)
+	if (((uint32_t *) bh->b_data)[block_block])
 		goto found;
 
 	/* don't create a new block */
 	if (!create)
 		goto err;
 
-	/* create a new block */
-	new = 1;
-	i = minix_new_block(inode->i_sb);
-	if (!i)
+	/* create new block */
+	block = minix_new_block(inode->i_sb);
+	if (!block)
 		goto err;
 
-	/* update parent block */
-	((uint32_t *) (bh->b_data))[block_block] = i;
-	mark_buffer_dirty(bh);
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = minix_get_new_buffer(inode, block);
+		if (!new_bh) {
+			minix_free_block(inode->i_sb, block);
+			goto err;
+		}
+	}
 
+	/* block was created by another task while we slept */
+	if (((uint32_t *) bh->b_data)[block_block]) {
+		brelse(new_bh);
+		minix_free_block(inode->i_sb, block);
+		goto found;
+	}
+
+	/* link block */
+	((uint32_t *) bh->b_data)[block_block] = block;
+	mark_buffer_dirty(bh);
+	brelse(bh);
+
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
+		return 0;
+	}
+
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
 found:
+	/* existing block */
+	block = ((uint32_t *) bh->b_data)[block_block];
+
 	/* release parent block */
 	brelse(bh);
 
 	/* set result */
 	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
-
-		(*bh_res)->b_block = i;
-		return 0;
-	}
-
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, i, sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
-
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, i, inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 

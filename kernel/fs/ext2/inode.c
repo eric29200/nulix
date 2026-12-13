@@ -250,15 +250,38 @@ int ext2_put_inode(struct inode *inode)
 }
 
 /*
+ * Get the buffer of a new indirect block, filled with zeros.
+ */
+static struct buffer_head *ext2_get_new_buffer(struct inode *inode, uint32_t block)
+{
+	struct buffer_head *bh;
+
+	/* get buffer */
+	bh = getblk(inode->i_dev, block, inode->i_sb->s_blocksize);
+	if (!bh)
+		return NULL;
+
+	/* a previous write can still be running */
+	wait_on_buffer(bh);
+
+	/* clear it */
+	memset(bh->b_data, 0, bh->b_size);
+	mark_buffer_dirty(bh);
+	mark_buffer_uptodate(bh, 1);
+
+	return bh;
+}
+
+/*
  * Read a Ext2 inode block.
  */
 static int ext2_inode_getblk(struct inode *inode, int inode_block, struct buffer_head **bh_res, int create)
 {
 	struct ext2_inode_info *ext2_inode = &inode->u.ext2_i;
 	struct ext2_sb_info *sbi = ext2_sb(inode->i_sb);
-	struct super_block *sb = inode->i_sb;
-	uint32_t goal = 0;
-	int new = 0, i;
+	struct buffer_head *new_bh = NULL;
+	uint32_t goal = 0, block;
+	int i;
 
 	/* existing block */
 	if (ext2_inode->i_data[inode_block])
@@ -281,39 +304,54 @@ static int ext2_inode_getblk(struct inode *inode, int inode_block, struct buffer
 		goal = ext2_inode->i_block_group * sbi->s_blocks_per_group + sbi->s_es->s_first_data_block;
 
 	/* create new block */
-	new = 1;
-	ext2_inode->i_data[inode_block] = ext2_new_block(inode, goal);
-	if (!ext2_inode->i_data[inode_block])
+	block = ext2_new_block(inode, goal);
+	if (!block)
 		return -EIO;
 
-	/* update inode */
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = ext2_get_new_buffer(inode, block);
+		if (!new_bh) {
+			ext2_free_block(inode, block);
+			return -EIO;
+		}
+	}
+
+	/* block was created by another task while we slept */
+	if (ext2_inode->i_data[inode_block]) {
+		brelse(new_bh);
+		ext2_free_block(inode, block);
+		goto found;
+	}
+
+	/* link block */
+	ext2_inode->i_data[inode_block] = block;
 	inode->i_blocks++;
 	mark_inode_dirty(inode);
 
-found:
-	/* set result */
-	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
-
-		(*bh_res)->b_block = ext2_inode->i_data[inode_block];
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
 		return 0;
 	}
 
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, ext2_inode->i_data[inode_block], sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
 
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+found:
+	/* existing block */
+	block = ext2_inode->i_data[inode_block];
+
+	/* set result */
+	if (*bh_res) {
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, ext2_inode->i_data[inode_block], inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 
@@ -325,16 +363,15 @@ found:
  */
 static int ext2_block_getblk(struct inode *inode, struct buffer_head *bh, int block_block, struct buffer_head **bh_res, int create)
 {
-	struct super_block *sb = inode->i_sb;
-	int i, tmp, new = 0;
-	uint32_t goal = 0;
+	struct buffer_head *new_bh = NULL;
+	uint32_t goal = 0, block;
+	int tmp;
 
 	if (!bh)
 		return -EIO;
 
 	/* existing block */
-	i = ((uint32_t *) bh->b_data)[block_block];
-	if (i)
+	if (((uint32_t *) bh->b_data)[block_block])
 		goto found;
 
 	/* don't create a new block */
@@ -354,42 +391,56 @@ static int ext2_block_getblk(struct inode *inode, struct buffer_head *bh, int bl
 		goal = bh->b_block;
 
 	/* create new block */
-	new = 1;
-	i = ext2_new_block(inode, goal);
-	if (!i)
+	block = ext2_new_block(inode, goal);
+	if (!block)
 		goto err;
 
-	/* update parent block */
-	((uint32_t *) bh->b_data)[block_block] = i;
-	mark_buffer_dirty(bh);
+	/* indirect block : clear it before linking it, since other tasks can read it at once */
+	if (!*bh_res) {
+		new_bh = ext2_get_new_buffer(inode, block);
+		if (!new_bh) {
+			ext2_free_block(inode, block);
+			goto err;
+		}
+	}
 
+	/* block was created by another task while we slept */
+	if (((uint32_t *) bh->b_data)[block_block]) {
+		brelse(new_bh);
+		ext2_free_block(inode, block);
+		goto found;
+	}
+
+	/* link block */
+	((uint32_t *) bh->b_data)[block_block] = block;
+	mark_buffer_dirty(bh);
+	brelse(bh);
+
+	/* new indirect block */
+	if (new_bh) {
+		*bh_res = new_bh;
+		return 0;
+	}
+
+	/* new data block */
+	mark_buffer_new(*bh_res);
+	(*bh_res)->b_block = block;
+	return 0;
 found:
+	/* existing block */
+	block = ((uint32_t *) bh->b_data)[block_block];
+
 	/* release parent block */
 	brelse(bh);
 
 	/* set result */
 	if (*bh_res) {
-		if (new)
-			mark_buffer_new(*bh_res);
-
-		(*bh_res)->b_block = i;
-		return 0;
-	}
-
-	/* new buffer : hash and clear it */
-	if (new) {
-		*bh_res = getblk(inode->i_dev, i, sb->s_blocksize);
-		if (!*bh_res)
-			return -EIO;
-
-		memset((*bh_res)->b_data, 0, (*bh_res)->b_size);
-		mark_buffer_dirty(*bh_res);
-		mark_buffer_uptodate(*bh_res, 1);
+		(*bh_res)->b_block = block;
 		return 0;
 	}
 
 	/* read block on disk */
-	*bh_res = bread(inode->i_dev, i, inode->i_sb->s_blocksize);
+	*bh_res = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
 	if (!*bh_res)
 		return -EIO;
 
