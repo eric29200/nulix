@@ -542,7 +542,7 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 	insert_vma(vma);
 
 	/* merge segments */
-	merge_segments(current->mm, addr, add + len);
+	merge_segments(current->mm, addr, addr + len);
 
 	return addr;
 err:
