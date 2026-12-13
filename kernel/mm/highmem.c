@@ -207,8 +207,8 @@ static void bounce_end_io(struct buffer_head *bh, int uptodate)
 	struct buffer_head *bh_orig = (struct buffer_head *) bh->b_private;
 
 	/* end original buffer */
-	bh_orig->b_end_io(bh_orig, uptodate);
 	bh_orig->b_private = NULL;
+	bh_orig->b_end_io(bh_orig, uptodate);
 
 	/* free bounce buffer */
 	__free_page(bh->b_page);

@@ -466,7 +466,7 @@ int sys_chown(const char *pathname, uid_t owner, gid_t group);
 int sys_lchown(const char *pathname, uid_t owner, gid_t group);
 int sys_fchown(int fd, uid_t owner, gid_t group);
 int sys_fchownat(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags);
-int sys_utimensat(int dirfd, const char *pathname, struct timespec *times, int flags);
+int sys_utimensat(int dirfd, const char *pathname, struct old_timespec *times, int flags);
 int sys_chroot(const char *path);
 int sys_chdir(const char *path);
 int sys_fchdir(int fd);

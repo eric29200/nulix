@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <fcntl.h>
 
+#define MAX_INTERP_DEPTH		4		/* an interpreter can be a script */
+
 /*
  * Load a script.
  */
@@ -17,7 +19,7 @@ static int script_load_binary(struct binprm *bprm)
 	int ret;
 
 	/* check first characters */
-	if (bprm->buf[0] != '#' || bprm->buf[1] != '!' || bprm->sh_bang)
+	if (bprm->buf[0] != '#' || bprm->buf[1] != '!' || bprm->sh_bang >= MAX_INTERP_DEPTH)
 		return -ENOEXEC;
 
 	/* release dentry */
@@ -67,6 +69,7 @@ static int script_load_binary(struct binprm *bprm)
 	/* create new binary program */
 	memset(&bprm_new, 0, sizeof(struct binprm));
 	bprm_new.filename = bprm->filename;
+	bprm_new.sh_bang = bprm->sh_bang;
 	bprm_new.argc = 2 + (i_arg ? 1 : 0);
 	bprm_new.argv_len = strlen(interp_name) + 1 + (i_arg ? strlen(i_arg) + 1: 0) + strlen(bprm->filename) + 1;
 	bprm_new.envc = bprm->envc;

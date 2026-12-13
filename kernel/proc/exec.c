@@ -524,6 +524,7 @@ int sys_execve(const char *upath, char *const argv[], char *const envp[])
 	if (ret >= 0) {
 		fpu_reset();
 		current->dumpable = bprm.dumpable;
+		dput(bprm.dentry);
 		putname(kpath);
 		return ret;
 	}

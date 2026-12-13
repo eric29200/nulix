@@ -17,6 +17,7 @@ static int do_stat64(struct inode *inode, struct stat64 *ustatbuf)
 	/* fill in statbuf */
 	kstatbuf.__st_ino = inode->i_ino;
 	kstatbuf.st_mode = inode->i_mode;
+	kstatbuf.st_nlink = inode->i_nlinks;
 	kstatbuf.st_uid = inode->i_uid;
 	kstatbuf.st_gid = inode->i_gid;
 	kstatbuf.st_dev = inode->i_dev;
@@ -180,7 +181,7 @@ int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, str
 	kstatbuf.stx_mode = inode->i_mode;
 	kstatbuf.stx_ino = inode->i_ino;
 	kstatbuf.stx_size = inode->i_size;
-	kstatbuf.stx_blocks = inode->i_size / 512;
+	kstatbuf.stx_blocks = inode->i_blocks ? inode->i_blocks : (inode->i_size + 511) / 512;
 	kstatbuf.stx_atime.tv_sec = inode->i_atime;
 	kstatbuf.stx_btime.tv_sec = inode->i_atime;
 	kstatbuf.stx_ctime.tv_sec = inode->i_ctime;

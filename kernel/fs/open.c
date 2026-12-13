@@ -8,6 +8,9 @@
 #include <fcntl.h>
 #include <string.h>
 
+#define UTIME_NOW		((1L << 30) - 1L)
+#define UTIME_OMIT		((1L << 30) - 2L)
+
 /*
  * Open system call.
  */
@@ -48,13 +51,6 @@ static int do_open(int dirfd, const char *pathname, int flags, mode_t mode)
 	ret = -EINVAL;
 	if (!inode->i_op)
 		goto err_cleanup_dentry;
-
-	/* check permissions */
-	if (filp->f_mode & FMODE_WRITE) {
-		ret = permission(inode, MAY_WRITE);
-		if (ret)
-			goto err_cleanup_dentry;
-	}
 
 	/* set file */
 	filp->f_dentry = dentry;
@@ -480,26 +476,48 @@ static int do_utimensat(int dirfd, const char *pathname, struct kernel_timeval *
 {
 	struct dentry *dentry;
 	struct inode *inode;
+	struct file *filp;
 	int ret;
 
-	/* resolve path */
-	dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
-	if (IS_ERR(dentry))
-		return PTR_ERR(dentry);
+	/* no path : use file descriptor, else resolve path */
+	if (!pathname) {
+		filp = fget(dirfd);
+		if (!filp)
+			return -EBADF;
+
+		dentry = dget(filp->f_dentry);
+		fput(filp);
+	} else {
+		dentry = namei(dirfd, pathname, flags & AT_SYMLINK_NO_FOLLOW ? 0 : 1);
+		if (IS_ERR(dentry))
+			return PTR_ERR(dentry);
+	}
 
 	/* get inode */
 	inode = dentry->d_inode;
 
-	/* check permissions */
-	ret = permission(inode, MAY_WRITE);
+	/* read only file system */
+	ret = -EROFS;
+	if (IS_RDONLY(inode))
+		goto out;
+
+	/* check permissions (owner can always change times) */
+	ret = 0;
+	if (current->fsuid != inode->i_uid)
+		ret = permission(inode, MAY_WRITE);
 	if (ret)
 		goto out;
 
-	/* set time */
-	if (times)
-		inode->i_atime = inode->i_mtime = times[0].tv_sec;
-	else
-		inode->i_atime = inode->i_mtime = CURRENT_TIME;
+	/* set times */
+	if (!times || times[0].tv_nsec == UTIME_NOW)
+		inode->i_atime = CURRENT_TIME;
+	else if (times[0].tv_nsec != UTIME_OMIT)
+		inode->i_atime = times[0].tv_sec;
+	if (!times || times[1].tv_nsec == UTIME_NOW)
+		inode->i_mtime = CURRENT_TIME;
+	else if (times[1].tv_nsec != UTIME_OMIT)
+		inode->i_mtime = times[1].tv_sec;
+	inode->i_ctime = CURRENT_TIME;
 
 	/* mark inode dirty */
 	mark_inode_dirty(inode);
@@ -511,20 +529,22 @@ out:
 /*
  * Utimensat system call.
  */
-int sys_utimensat(int dirfd, const char *pathname, struct timespec *times, int flags)
+int sys_utimensat(int dirfd, const char *pathname, struct old_timespec *times, int flags)
 {
 	struct kernel_timeval ktimes[2];
-	struct timespec utimes[2];
+	struct old_timespec utimes[2];
 	char *kpathname = NULL;
-	int ret;
+	int ret, i;
 
 	/* convert times to kernel timevals */
 	if (times) {
 		if (copy_from_user(utimes, times, sizeof(utimes)))
 			return -EFAULT;
 
-		timespec_to_kernel_timeval(&times[0], &ktimes[0]);
-		timespec_to_kernel_timeval(&times[1], &ktimes[1]);
+		for (i = 0; i < 2; i++) {
+			ktimes[i].tv_sec = utimes[i].tv_sec;
+			ktimes[i].tv_nsec = utimes[i].tv_nsec;
+		}
 	}
 
 	/* copy path from user space */
@@ -535,7 +555,7 @@ int sys_utimensat(int dirfd, const char *pathname, struct timespec *times, int f
 	}
 
 	/* do utimensat */
-	ret = do_utimensat(dirfd, pathname, times ? ktimes : NULL, flags);
+	ret = do_utimensat(dirfd, kpathname, times ? ktimes : NULL, flags);
 
 	if (kpathname)
 		putname(kpathname);
@@ -568,7 +588,7 @@ int sys_chroot(const char *path)
 	/* release current root directory and change it */
 	dput(current->fs->root);
 	current->fs->root = dentry;
-	ret = 0;
+	return 0;
 out:
 	dput(dentry);
 	return ret;

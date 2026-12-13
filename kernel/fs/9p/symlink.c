@@ -15,13 +15,17 @@ struct dentry *v9fs_follow_link(struct dentry *dentry, struct dentry *base)
 
 	/* lookup for fid */
 	fid = v9fs_fid_lookup(dentry);
-	if (IS_ERR(fid))
+	if (IS_ERR(fid)) {
+		dput(base);
 		return ERR_CAST(fid);
+	}
 
 	/* issue read link request */
 	ret = p9_client_readlink(fid, &target);
-	if (ret)
+	if (ret) {
+		dput(base);
 		return ERR_PTR(ret);
+	}
 
 	/* lookup target */
 	res = lookup_dentry(AT_FDCWD, base, target, 1);

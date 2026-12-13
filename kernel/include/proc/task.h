@@ -156,6 +156,7 @@ struct task {
 	struct timer_event		real_timer;			/* timer */
 	struct wait_queue_head 		wait_child_exit;		/* wait queue for child exit */
 	struct thread_struct		thread;				/* thread stuff */
+	int				link_count;			/* number of nested symbolic links being resolved */
 	struct fs_struct *		fs;				/* file system stuff */
 	struct files_struct *		files;				/* opened files */
 	struct mm_struct *		mm;				/* memory regions */

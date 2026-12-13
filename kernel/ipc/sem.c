@@ -406,9 +406,10 @@ int sys_semop(int semid, struct sembuf *sops, size_t nsops)
 	}
 
 update:
-	/* wake up processes */
-	wake_up(&sma->sem_wait);
-	return 0;
+	/* wake up processes, if semaphores were updated */
+	if (!ret)
+		wake_up(&sma->sem_wait);
+	return ret;
 }
 
 /*

@@ -8,7 +8,9 @@
 #include <fcntl.h>
 #include <string.h>
 
-#define ACC_MODE(x) ("\000\004\002\006"[(x)&O_ACCMODE])
+#define MAX_NESTED_LINKS	8
+
+#define ACC_MODE(x) 		("\000\004\002\006"[(x)&O_ACCMODE])
 
 /*
  * Check permission.
@@ -43,7 +45,16 @@ static struct dentry *do_follow_link(struct dentry *base, struct dentry *dentry)
 	struct dentry *res;
 
 	if (inode && inode->i_op && inode->i_op->follow_link) {
+		/* too many nested links */
+		if (current->link_count >= MAX_NESTED_LINKS) {
+			dput(base);
+			dput(dentry);
+			return ERR_PTR(-ELOOP);
+		}
+
+		current->link_count++;
 		res = inode->i_op->follow_link(dentry, base);
+		current->link_count--;
 		dput(dentry);
 		return res;
 	}
@@ -1026,6 +1037,21 @@ out:
 }
 
 /*
+ * Check if a dentry is in a directory (or in one of its sub directories).
+ */
+static int is_subdir(struct dentry *dentry, struct dentry *dir)
+{
+	for (;;) {
+		if (dentry == dir)
+			return 1;
+		if (dentry == dentry->d_parent)
+			return 0;
+
+		dentry = dentry->d_parent;
+	}
+}
+
+/*
  * Rename a file.
  */
 static int do_rename(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, unsigned int flags)
@@ -1033,6 +1059,10 @@ static int do_rename(int olddirfd, const char *oldpath, int newdirfd, const char
 	struct dentry *old_dentry, *new_dentry, *old_parent, *new_parent;
 	struct inode *old_dir, *new_dir;
 	int old_hashed, new_hashed, ret;
+
+	/* check flags */
+	if (flags & ~RENAME_NOREPLACE)
+		return -EINVAL;
 
 repeat:
 	/* resolve old path */
@@ -1096,8 +1126,25 @@ repeat:
 
 	/* no replace */
 	ret = -EEXIST;
-	if ((flags & RENAME_NOREPLACE) && new_dentry->d_inode && S_ISDIR(new_dentry->d_inode->i_mode))
+	if ((flags & RENAME_NOREPLACE) && new_dentry->d_inode)
 		goto out;
+
+	if (S_ISDIR(old_dentry->d_inode->i_mode)) {
+		/* a directory can only replace a directory */
+		ret = -ENOTDIR;
+		if (new_dentry->d_inode && !S_ISDIR(new_dentry->d_inode->i_mode))
+			goto out;
+
+		/* a directory can't be moved into itself */
+		ret = -EINVAL;
+		if (old_dentry != new_dentry && is_subdir(new_dentry, old_dentry))
+			goto out;
+	} else {
+		/* a file can't replace a directory */
+		ret = -EISDIR;
+		if (new_dentry->d_inode && S_ISDIR(new_dentry->d_inode->i_mode))
+			goto out;
+	}
 
 	/* rename */
 	ret = old_dir->i_op->rename(old_dir, old_dentry, new_dir, new_dentry);
@@ -1330,6 +1377,10 @@ struct dentry *page_follow_link(struct dentry *dentry, struct dentry *base)
 
 	/* read into page cache */
 	s = page_getlink(dentry, &page);
+	if (IS_ERR(s)) {
+		dput(base);
+		return (struct dentry *) s;
+	}
 
 	/* resolve target */
 	res = lookup_dentry(AT_FDCWD, base, s, 1);
