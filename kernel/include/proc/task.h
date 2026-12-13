@@ -32,6 +32,7 @@
  */
 struct mm_struct {
 	int				count;				/* reference counter */
+	struct semaphore		mmap_sem;			/* protects memory regions and page tables */
 	pgd_t *				pgd;				/* page directory */
 	unsigned long			start_code;			/* user code segment start */
 	unsigned long			end_code;			/* user code segment end */

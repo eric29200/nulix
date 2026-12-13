@@ -168,6 +168,7 @@ struct mm_struct *task_alloc_mm()
 	/* init memory structure */
 	memset(mm_new, 0, sizeof(struct mm_struct));
 	mm_new->count = 1;
+	init_semaphore(&mm_new->mmap_sem, 1);
 
 	return mm_new;
 }
@@ -290,7 +291,11 @@ static int task_copy_mm(struct task *task, struct task *parent, unsigned long cl
 	}
 
 	/* duplicate mm struct */
+	if (parent)
+		down(&parent->mm->mmap_sem);
 	task->mm = task_dup_mm(parent ? parent->mm : NULL);
+	if (parent)
+		up(&parent->mm->mmap_sem);
 	if (!task->mm)
 		return -ENOMEM;
 

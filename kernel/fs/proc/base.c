@@ -1,5 +1,6 @@
 #include <fs/proc_fs.h>
 #include <proc/sched.h>
+#include <x86/uaccess.h>
 #include <string.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -416,7 +417,7 @@ static struct inode_operations proc_self_iops = {
 static int proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
 	struct inode *inode = filp->f_dentry->d_inode;
-	char *page, *line, perms[5], *destptr = buf;
+	char *page, *kbuf, *line, perms[5], *destptr;
 	ssize_t column, i = 0, len;
 	size_t j, maxlen = 60;
 	struct vm_area *vma;
@@ -426,18 +427,29 @@ static int proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t
 	ino_t ino;
 	int err;
 
-	/* get task */
-	task = get_proc_task(inode);
-	if (!task)
-		return -ESRCH;
-
-	if (!task->mm || count == 0)
-		return 0;
-
-	/* get a page */
+	/* get a page to build lines, and a page for the result */
 	page = get_free_page();
 	if (!page)
 		return -ENOMEM;
+	destptr = kbuf = get_free_page();
+	if (!kbuf) {
+		free_page(page);
+		return -ENOMEM;
+	}
+
+	/* limit result to one page */
+	if (count > PAGE_SIZE)
+		count = PAGE_SIZE;
+
+	/* get task */
+	err = -ESRCH;
+	task = get_proc_task(inode);
+	if (!task)
+		goto out;
+
+	err = 0;
+	if (!task->mm || count == 0)
+		goto out;
 
 	/* decode file position */
 	lineno = *ppos >> MAPS_LINE_SHIFT;
@@ -501,7 +513,7 @@ static int proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t
 		if (j > count)
 			j = count;
 
-		/* copy to user buffer */
+		/* copy to result */
 		memcpy(destptr, line + column, j);
 
 		/* update sizes */
@@ -520,13 +532,21 @@ static int proc_base_maps_read(struct file *filp, char *buf, size_t count, off_t
 			break;
 	}
 
+	/* copy to user buffer */
+	err = -EFAULT;
+	if (copy_to_user(buf, kbuf, destptr - kbuf))
+		goto out;
+
 	/* encode file position */
 	*ppos = (lineno << MAPS_LINE_SHIFT) + column;
 
-	/* free page */
-	free_page(page);
+	err = destptr - kbuf;
+out:
+	/* free pages */
+ 	free_page(page);
+	free_page(kbuf);
 
-	return destptr - buf;
+	return err;
 }
 
 /*
@@ -553,15 +573,17 @@ static int proc_base_read(struct file *filp, char *buf, size_t count, off_t *ppo
 	size_t len;
 	char *page;
 
-	/* get task */
-	task = get_proc_task(inode);
-	if (!task)
-		return -ESRCH;
-
 	/* get a free page */
 	page = get_free_page();
 	if (!page)
 		return -ENOMEM;
+
+	/* get task */
+	task = get_proc_task(inode);
+	if (!task) {
+		free_page(page);
+		return -ESRCH;
+	}
 
 	/* read informations */
 	len = inode->u.proc_i.op.proc_read(task, page);

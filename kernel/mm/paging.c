@@ -7,6 +7,7 @@
 #include <sys/syscall.h>
 #include <x86/uaccess.h>
 #include <x86/interrupt.h>
+#include <proc/softirq.h>
 #include <stdio.h>
 #include <string.h>
 #include <stderr.h>
@@ -493,10 +494,20 @@ static int do_wp_page(struct vm_area *vma, unsigned long address, pte_t *pte)
 		return 1;
 	}
 
-	/* get a new page */
+	/* get a new page (keep a reference on old page, since we can sleep) */
+	get_page(old_page);
 	new_page = __get_free_page(GFP_HIGHUSER);
-	if (!new_page)
+	if (!new_page) {
+		__free_page(old_page);
 		return 0;
+	}
+
+	/* old page was swapped out while we slept : retry */
+	if (!pte_present(*pte) || pte_page(*pte) != old_page) {
+		__free_page(new_page);
+		__free_page(old_page);
+		return 1;
+	}
 
 	/* copy page */
 	copy_user_highpage(new_page, old_page);
@@ -505,7 +516,8 @@ static int do_wp_page(struct vm_area *vma, unsigned long address, pte_t *pte)
 	*pte = pte_mkdirty(pte_mkwrite(mk_pte(new_page, vma->vm_page_prot)));
 	flush_tlb_page(vma->vm_mm->pgd, address);
 
-	/* free old page */
+	/* free old page (our reference, and the one of the page table) */
+	__free_page(old_page);
 	__free_page(old_page);
 
 	return 1;
@@ -571,11 +583,63 @@ static int handle_mm_fault(struct vm_area *vma, unsigned long address, int write
 }
 
 /*
+ * Read the memory of a process (return number of bytes read).
+ */
+size_t read_process_memory(struct mm_struct *mm, unsigned long addr, void *buf, size_t len)
+{
+	struct vm_area *vma;
+	struct page *page;
+	size_t n, done;
+	pmd_t *pmd;
+	pte_t *pte;
+
+	down(&mm->mmap_sem);
+
+	for (done = 0; done < len; done += n, addr += n) {
+		/* get memory region */
+		vma = find_vma(mm, addr);
+		if (!vma || vma->vm_start > addr || !(vma->vm_flags & (VM_READ | VM_EXEC)))
+			break;
+
+		/* load page (it can be swapped out as soon as we sleep) */
+		for (;;) {
+			pmd = pmd_offset(pgd_offset(mm->pgd, addr));
+			if (!pmd_none(*pmd)) {
+				pte = pte_offset(pmd, addr);
+				if (pte_present(*pte))
+					break;
+			}
+
+			if (handle_mm_fault(vma, addr, 0) <= 0)
+				goto out;
+		}
+
+		/* not a memory page */
+		page = pte_page(*pte);
+		if (!VALID_PAGE(page))
+			break;
+
+		/* copy data */
+		n = PAGE_SIZE - (addr & ~PAGE_MASK);
+		if (n > len - done)
+			n = len - done;
+		get_page(page);
+		memcpy(buf + done, kmap(page) + (addr & ~PAGE_MASK), n);
+		kunmap(page);
+		__free_page(page);
+	}
+out:
+	up(&mm->mmap_sem);
+	return done;
+}
+
+/*
  * Page fault handler.
  */
 void page_fault_handler(struct registers *regs)
 {
 	int present, write_access, user, reserved, id, ret;
+	struct mm_struct *mm = current->mm;
 	unsigned long fault_addr;
 	struct vm_area *vma;
 
@@ -599,8 +663,15 @@ void page_fault_handler(struct registers *regs)
 	reserved = regs->err_code & 0x8 ? 1 : 0;
 	id = regs->err_code & 0x10 ? 1 : 0;
 
+	/* kernel bug : don't try to lock memory map */
+	if (!mm || in_interrupt() || (!user && !user_range_ok(fault_addr, 1)))
+		goto bad_area_nolock;
+
+	/* lock memory map : other tasks can share it, and we can sleep */
+	down(&mm->mmap_sem);
+
 	/* get memory region */
-	vma = find_vma(current->mm, fault_addr);
+	vma = find_vma(mm, fault_addr);
 	if (!vma)
 		goto bad_area;
 
@@ -617,6 +688,7 @@ void page_fault_handler(struct registers *regs)
 expand_stack:
 	if (expand_stack(vma, fault_addr))
 		goto bad_area;
+	up(&mm->mmap_sem);
 	return;
 good_area:
 	/* write violation */
@@ -628,8 +700,11 @@ good_area:
 	if (ret <= 0)
 		goto bad_area;
 
+	up(&mm->mmap_sem);
 	return;
 bad_area:
+	up(&mm->mmap_sem);
+bad_area_nolock:
 	/* fault in a user copy : make it fail (caller may hold locks, don't kill it) */
 	if (!user && regs->eip >= (unsigned long) __copy_user
 		&& regs->eip < (unsigned long) __copy_user_fault

@@ -230,6 +230,7 @@ static void merge_segments(struct mm_struct *mm, unsigned long start_addr, unsig
 			avl_remove(vma, &mm->mmap_avl);
 		prev->vm_end = vma->vm_end;
 		prev->vm_next = vma->vm_next;
+		mm->mmap_cache = NULL;
 		if (vma->vm_ops && vma->vm_ops->close) {
 			vma->vm_offset += vma->vm_end - vma->vm_start;
 			vma->vm_start = vma->vm_end;
@@ -451,7 +452,7 @@ static int get_unmapped_area(unsigned long *addr, size_t len, int flags)
 }
 
 /*
- * Memory map system call.
+ * Memory map system call (memory map must be locked).
  */
 unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int prot, int flags, off_t offset)
 {
@@ -608,7 +609,7 @@ static struct vm_area *unmap_fixup(struct vm_area *vma, unsigned long addr, size
 }
 
 /*
- * Memory unmap system call.
+ * Memory unmap system call (memory map must be locked).
  */
 int do_munmap(unsigned long addr, size_t len)
 {
@@ -647,6 +648,9 @@ int do_munmap(unsigned long addr, size_t len)
 		if (mm->mmap_avl)
 			avl_remove(mpnt, &mm->mmap_avl);
 	}
+
+	/* kill the cache : swap_out() can use it while we sleep */
+	mm->mmap_cache = NULL;
 
 	/* release memory regions */
 	while ((mpnt = free) != NULL) {
@@ -1076,7 +1080,9 @@ int old_mmap(struct mmap_arg_struct *arg)
 	}
 
 	/* do mmap */
+	down(&current->mm->mmap_sem);
 	ret = do_mmap(filp, arg->addr, arg->len, arg->prot, arg->flags, arg->offset);
+	up(&current->mm->mmap_sem);
 
 	/* release file */
 	if (filp)
@@ -1101,7 +1107,9 @@ int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, of
 	}
 
 	/* do mmap */
+	down(&current->mm->mmap_sem);
 	ret = do_mmap(filp, addr, length, prot, flags, pgoffset * PAGE_SIZE);
+	up(&current->mm->mmap_sem);
 
 	/* release file */
 	if (filp)
@@ -1115,7 +1123,13 @@ int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, of
  */
 int sys_munmap(unsigned long addr, size_t length)
 {
-	return do_munmap(addr, length);
+	int ret;
+
+	down(&current->mm->mmap_sem);
+	ret = do_munmap(addr, length);
+	up(&current->mm->mmap_sem);
+
+	return ret;
 }
 
 /*
@@ -1123,7 +1137,13 @@ int sys_munmap(unsigned long addr, size_t length)
  */
 int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
-	return do_mremap(old_address, old_size, new_size, flags, new_address);
+	int ret;
+
+	down(&current->mm->mmap_sem);
+	ret = do_mremap(old_address, old_size, new_size, flags, new_address);
+	up(&current->mm->mmap_sem);
+
+	return ret;
 }
 
 /*
@@ -1142,7 +1162,13 @@ int sys_madvise(unsigned long addr, size_t length, int advice)
  */
 int sys_mprotect(unsigned long addr, size_t len, int prot)
 {
-	return do_mprotect(addr, len, prot);
+	int ret;
+
+	down(&current->mm->mmap_sem);
+	ret = do_mprotect(addr, len, prot);
+	up(&current->mm->mmap_sem);
+
+	return ret;
 }
 
 /*
@@ -1150,7 +1176,9 @@ int sys_mprotect(unsigned long addr, size_t len, int prot)
  */
 unsigned long sys_brk(unsigned long brk)
 {
-	unsigned long newbrk, oldbrk;
+	unsigned long newbrk, oldbrk, ret;
+
+	down(&current->mm->mmap_sem);
 
 	/* current brk is asked */
 	if (brk < current->mm->end_code)
@@ -1179,7 +1207,9 @@ unsigned long sys_brk(unsigned long brk)
 set_brk:
 	current->mm->end_brk = brk;
 out:
-	return current->mm->end_brk;
+	ret = current->mm->end_brk;
+	up(&current->mm->mmap_sem);
+	return ret;
 }
 
 /*

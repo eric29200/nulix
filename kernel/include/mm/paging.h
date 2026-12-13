@@ -175,6 +175,7 @@ pgd_t *create_page_directory();
 void free_pgd(pgd_t *pgd);
 void flush_tlb_page(pgd_t *pgd, unsigned long address);
 void flush_tlb(pgd_t *pgd);
+size_t read_process_memory(struct mm_struct *mm, unsigned long addr, void *buf, size_t len);
 void wait_on_page(struct page *page);
 int trylock_page(struct page *page);
 void lock_page(struct page *page);

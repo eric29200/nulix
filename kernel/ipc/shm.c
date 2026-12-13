@@ -483,10 +483,15 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 	filp = shp->shm_file;
 	size = filp->f_dentry->d_inode->i_size;
 
+	/* keep a reference on segment while we sleep */
+	shp->shm_nattch++;
+	down(&current->mm->mmap_sem);
+
 	/* check memory region intersection */
+	ret = -EINVAL;
 	if (addr && !(shmflg & SHM_REMAP))
 		if (find_vma_intersection(current->mm, addr, addr + size))
-			return -EINVAL;
+			goto out;
 
 	/* do mmap */
 	buf = do_mmap(shp->shm_file, addr, size, prot, flags, 0);
@@ -499,6 +504,9 @@ int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 	*addr_ret = (unsigned long) buf;
 	ret = 0;
 out:
+	up(&current->mm->mmap_sem);
+	shp->shm_nattch--;
+
 	/* destroy memory segment ? */
 	if (shp->shm_nattch == 0 && shp->shm_perm.mode & SHM_DEST)
 		shm_destroy(shp);
@@ -513,12 +521,15 @@ int sys_shmdt(char *shmaddr)
 {
 	unsigned long addr = (unsigned long) shmaddr;
 	struct vm_area *vma;
+	int ret = -EINVAL;
 
+	down(&current->mm->mmap_sem);
 	vma = find_vma(current->mm, addr);
-	if (!vma || vma->vm_start != addr || vma->vm_ops != &shm_vm_ops)
-		return -EINVAL;
+	if (vma && vma->vm_start == addr && vma->vm_ops == &shm_vm_ops)
+		ret = do_munmap(vma->vm_start, vma->vm_end - vma->vm_start);
+	up(&current->mm->mmap_sem);
 
-	return do_munmap(vma->vm_start, vma->vm_end - vma->vm_start);
+	return ret;
 }
 
 /*

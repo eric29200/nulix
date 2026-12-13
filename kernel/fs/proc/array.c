@@ -278,40 +278,48 @@ int proc_statm_read(struct task *task, char *page)
 }
 
 /*
+ * Read strings of a process (from an array of pointers, in process memory).
+ */
+static int proc_read_strings(struct mm_struct *mm, unsigned long start, unsigned long end, char *page)
+{
+	unsigned long str;
+	size_t len = 0, n;
+
+	for (; start < end && len < PAGE_SIZE; start += sizeof(char *)) {
+		/* get string address */
+		if (read_process_memory(mm, start, &str, sizeof(char *)) != sizeof(char *))
+			break;
+
+		/* copy string (limited to the end of the buffer) */
+		n = read_process_memory(mm, str, page + len, PAGE_SIZE - len);
+		if (!n)
+			break;
+
+		/* go to next string */
+		while (n-- && page[len++]);
+	}
+
+	return len;
+}
+
+/*
  * Read process command line.
  */
 int proc_cmdline_read(struct task *task, char *page)
 {
-	char *p, *arg_str;
-	unsigned long arg;
+	struct mm_struct *mm = task->mm;
+	int ret;
 
 	/* dead task */
-	if (!task->mm)
+	if (!mm)
 		return 0;
 
-	/* switch to task's pgd */
-	switch_pgd(task->mm->pgd);
+	/* task can exit while we sleep : keep a reference on its memory */
+	mm->count++;
+	ret = proc_read_strings(mm, mm->arg_start, mm->arg_end, page);
+	mmput(mm);
 
-	/* get arguments */
-	for (arg = task->mm->arg_start, p = page; arg != task->mm->arg_end; arg += sizeof(char *)) {
-		arg_str = *((char **) arg);
-
-		/* copy argument */
-		while (*arg_str && p - page < PAGE_SIZE - 1)
-			*p++ = *arg_str++;
-
-		/* end argument */
-		*p++ = 0;
-
-		/* overflow */
-		if (p - page >= PAGE_SIZE)
-			break;
-	}
-
-	/* switch back to current's pgd */
-	switch_pgd(current->mm->pgd);
-
-	return p - page;
+	return ret;
 }
 
 /*
@@ -319,36 +327,22 @@ int proc_cmdline_read(struct task *task, char *page)
  */
 int proc_environ_read(struct task *task, char *page)
 {
-	char *p, *environ_str;
-	unsigned long environ;
+	struct mm_struct *mm = task->mm;
+	int ret;
 
 	/* dead task */
-	if (!task->mm)
+	if (!mm)
 		return 0;
 
 	/* switch to task's pgd */
 	switch_pgd(task->mm->pgd);
 
-	/* get environs */
-	for (environ = task->mm->env_start, p = page; environ != task->mm->env_end; environ += sizeof(char *)) {
-		environ_str = *((char **) environ);
+	/* task can exit while we sleep : keep a reference on its memory */
+	mm->count++;
+	ret = proc_read_strings(mm, mm->env_start, mm->env_end, page);
+	mmput(mm);
 
-		/* copy environ */
-		while (*environ_str && p - page < PAGE_SIZE)
-			*p++ = *environ_str++;
-
-		/* overflow */
-		if (p - page >= PAGE_SIZE)
-			break;
-
-		/* end environ */
-		*p++ = 0;
-	}
-
-	/* switch back to current's pgd */
-	switch_pgd(current->mm->pgd);
-
-	return p - page;
+	return ret;
 }
 
 /*
