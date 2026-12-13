@@ -542,9 +542,9 @@ unsigned long do_mmap(struct file *filp, unsigned long addr, size_t len, int pro
 	insert_vma(vma);
 
 	/* merge segments */
-	merge_segments(current->mm, vma->vm_start, vma->vm_end);
+	merge_segments(current->mm, addr, add + len);
 
-	return vma->vm_start;
+	return addr;
 err:
 	kfree(vma);
 	return ret;
