@@ -252,7 +252,7 @@ static void end_buffer_io_async(struct buffer_head *bh, int uptodate)
 
 	/* free buffers */
 	free_async_buffers(bh);
-	UnlockPage(page);
+	unlock_page(page);
 }
 
 /*
@@ -728,7 +728,7 @@ void free_async_buffers(struct buffer_head *bh)
 }
 
 /*
- * Read/write a page.
+ * Read/write a page (page must be locked).
  */
 int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_blocks, size_t size)
 {
@@ -740,7 +740,7 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 	/* create buffers */
 	if (!page->buffers) {
 		if (!create_buffers(page, dev, size, 1)) {
-			UnlockPage(page);
+			unlock_page(page);
 			return -ENOMEM;
 		}
 	}
@@ -796,14 +796,14 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 		if (uptodate)
 			SetPageUptodate(page);
 		free_async_buffers(bh);
-		UnlockPage(page);
+		unlock_page(page);
 	}
 
 	return 0;
 }
 
 /*
- * Read a page.
+ * Read a page (page must be locked).
  */
 int generic_readpage(struct inode *inode, struct page *page)
 {
@@ -813,20 +813,16 @@ int generic_readpage(struct inode *inode, struct page *page)
 	nr = PAGE_SIZE >> inode->i_sb->s_blocksize_bits;
 	block = page->offset >> inode->i_sb->s_blocksize_bits;
 
-	/* lock page */
-	LockPage(page);
-
 	/* compute blocks */
 	for (i = 0; i < nr; i++, block++)
 		blocks[i] = inode->i_op->bmap(inode, block);
 
 	/* read/write page */
-	brw_page(READ, page, inode->i_dev, blocks, nr, inode->i_sb->s_blocksize);
-	return 0;
+	return brw_page(READ, page, inode->i_dev, blocks, nr, inode->i_sb->s_blocksize);
 }
 
 /*
- * Prepare write = make up to date buffers.
+ * Prepare write = make up to date buffers (page must be locked).
  */
 int generic_prepare_write(struct inode *inode, struct page *page, uint32_t from, uint32_t to)
 {
@@ -839,7 +835,7 @@ int generic_prepare_write(struct inode *inode, struct page *page, uint32_t from,
 
 	if (!page->buffers) {
 		if (!create_buffers(page, inode->i_dev, sb->s_blocksize, 1)) {
-			UnlockPage(page);
+			unlock_page(page);
 			return -ENOMEM;
 		}
 	}
@@ -914,7 +910,7 @@ err:
 	kunmap(page);
 err_free:
 	free_async_buffers(head);
-	UnlockPage(page);
+	unlock_page(page);
 	return ret;
 }
 
@@ -955,7 +951,7 @@ int generic_commit_write(struct inode *inode, struct page *page, uint32_t from, 
 		ll_rw_block(WRITE, bhs_count, bhs_list);
 	} else {
 		free_async_buffers(bh);
-		UnlockPage(page);
+		unlock_page(page);
 	}
 
 	return 0;

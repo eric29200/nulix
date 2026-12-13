@@ -126,6 +126,13 @@ static struct page *shm_nopage(struct vm_area *vma, unsigned long address)
 	/* memzero page */
 	memset((void *) new_page, 0, PAGE_SIZE);
 
+	/* page may haven been added by another task while we slept */
+	page = find_page(inode, offset);
+	if (page) {
+		free_page((void *) new_page);
+		return page;
+	}
+
 	/* get page and add it to cache */
 	page = virt_to_page(new_page);
 	add_to_page_cache(page, inode, offset);

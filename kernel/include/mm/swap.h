@@ -55,6 +55,7 @@ union swap_header {
 
 void si_swapinfo(struct sysinfo *info);
 void swap_free(unsigned long entry);
+void delete_from_swap_cache(struct page *page);
 void free_page_and_swap_cache(struct page *page);
 int swap_out(int priority);
 int swap_in(struct vm_area *vma, pte_t *pte, unsigned long entry, int write_access);

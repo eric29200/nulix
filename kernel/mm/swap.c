@@ -106,8 +106,10 @@ static struct page *lookup_swap_cache(unsigned long entry)
 			goto err;
 		if (!PageLocked(page))
 			return page;
-		__free_page(page);
+
+		/* wait for the end of i/o, then search again */
 		wait_on_page(page);
+		__free_page(page);
 	}
 
 err:
@@ -127,7 +129,7 @@ static int add_to_swap_cache(struct page *page, unsigned long entry)
 	}
 
 	SetPageSwapCache(page);
-	page->flags = page->flags & ~(1 << PG_uptodate);
+	ClearPageUptodate(page);
 	add_to_page_cache(page, &swapper_inode, entry);
 
 	return 1;
@@ -335,7 +337,7 @@ err:
 }
 
 /*
- * Read/write a swap page.
+ * Read/write a swap page (page must be locked, it is unlocked at the end).
  */
 static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 {
@@ -350,7 +352,7 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 	type = SWP_TYPE(entry);
 	if (type >= nr_swapfiles) {
 		printk("rw_swap_page_base: bad swap file/device\n");
-		return;
+		goto err;
 	}
 
 	/* check offset */
@@ -358,31 +360,31 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 	offset = SWP_OFFSET(entry);
 	if (offset >= p->max) {
 		printk("rw_swap_page_base: bad offset\n");
-		return;
+		goto err;
 	}
 
 	/* check offset */
 	if (p->swap_map && !p->swap_map[offset]) {
 		printk("rw_swap_page_base: Trying to %s unallocated swap (%08lx)\n", rw == READ ? "read" : "write", entry);
-		return;
+		goto err;
 	}
 
 	/* check swap file */
 	if (!(p->flags & SWP_USED)) {
 		printk("rw_swap_page_base: trying to swap to unused swap file/device\n");
-		return;
+		goto err;
 	}
 
 	/* swap page must be locked */
 	if (!PageLocked(page)) {
 		printk("rw_swap_page_base: swap page is not locked\n");
-		return;
+		goto err;
 	}
 
 	/* check page */
 	if (PageSwapCache(page) && page->offset != entry) {
 		printk("rw_swap_page_base: swap entry mismatch\n");
-		return;
+		goto err;
 	}
 
 	if (rw == READ) {
@@ -391,9 +393,6 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 	} else {
 		kstat.pswpout++;
 	}
-
-	/* update page reference count */
-	page->count++;
 
 	/* get blocks to read/write */
 	if (p->swap_device) {
@@ -411,7 +410,7 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 			blocks[i] = swap_i->i_op->bmap(swap_i, block++);
 			if (!blocks[i]) {
 				printk("rw_swap_page_base: bad swap file\n");
-				return;
+				goto err;
 			}
 		}
 
@@ -419,32 +418,33 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 		dev = swap_i->i_dev;
 	} else {
 		printk("rw_swap_page_base: no swap file or device\n");
-		page->count--;
-		return;
+		goto err;
 	}
 
 	 /* read/write page */
  	brw_page(rw, page, dev, blocks, nr_blocks, block_size);
 	wait_on_page(page);
-	__free_page(page);
+	return;
+err:
+	unlock_page(page);
 }
 
 /*
  * Read/write a swap page.
  */
-static void rw_swap_page(int rw, unsigned long entry, char *buffer)
+static void rw_swap_page(int rw, unsigned long entry, struct page *page)
 {
-	struct page *page = virt_to_page(buffer);
-
 	/* check page */
 	if (page->inode && page->inode != &swapper_inode)
 		panic("rw_swap_page: tried to swap a non swapper page");
 	if (!PageSwapCache(page)) {
 		printk("rw_swap_page: swap page is not in swap cache");
+		unlock_page(page);
 		return;
 	}
 	if (page->offset != entry) {
 		printk("rw_swap_page: swap entry mismatch\n");
+		unlock_page(page);
 		return;
 	}
 
@@ -474,7 +474,7 @@ static void rw_swap_page_nocache(int rw, unsigned long entry, char *buffer)
 	page->inode = &swapper_inode;
 	page->offset = entry;
 	page->count++;
-	rw_swap_page(rw, entry, buffer);
+	rw_swap_page(rw, entry, page);
 	page->count--;
 	page->inode = NULL;
 	clear_bit(&page->flags, PG_swap_cache);
@@ -506,13 +506,15 @@ static struct page *read_swap_cache(unsigned long entry)
 	if (found_page)
 		goto out_free_page;
 
-	/* add it to the swap cache */
-	if (!add_to_swap_cache(new_page, entry))
+	/* lock page and add it to the swap cache */
+	lock_page(new_page);
+	if (!add_to_swap_cache(new_page, entry)) {
+		unlock_page(new_page);
 		goto out_free_page;
+	}
 
 	/* read page from disk */
-	set_bit(&new_page->flags, PG_lock);
-	rw_swap_page(READ, entry, page_address(new_page));
+	rw_swap_page(READ, entry, new_page);
 
 	return new_page;
 out_free_page:
@@ -543,7 +545,7 @@ static int is_page_shared(struct page *page)
 /*
  * Delete a page from swap cache.
  */
-static void delete_from_swap_cache(struct page *page)
+void delete_from_swap_cache(struct page *page)
 {
 	unsigned long entry = page->offset;
 
@@ -587,6 +589,12 @@ int swap_in(struct vm_area *vma, pte_t *pte, unsigned long entry, int write_acce
 	if (!page)
 		return -1;
 
+	/* i/o error */
+	if (!PageUptodate(page)) {
+		__free_page(page);
+		return -1;
+	}
+
 	/* free swap entry */
 	vma->vm_mm->rss++;
 	swap_free(entry);
@@ -621,8 +629,8 @@ static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pt
 	if (!VALID_PAGE(page))
 		return 0;
 
-	/* skip reserved pages */
-	if (PageReserved(page))
+	/* skip reserved and locked pages */
+	if (PageReserved(page) || PageLocked(page))
 		return 0;
 
 	/* page already in swap cache */
@@ -645,10 +653,15 @@ static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pt
 		if (!vma->vm_ops || !vma->vm_ops->swapout)
 			return 0;
 
+		/* drop pte first : memory region can be unmapped while we sleep */
+		pte_clear(pte);
+		vma->vm_mm->rss--;
+		flush_tlb_page(vma->vm_mm->pgd, address);
+
 		/* swap out page */
 		vma->vm_ops->swapout(vma, page);
-		pte_clear(pte);
-		goto drop_pte;
+		__free_page(page);
+		return 1;
 	}
 
 	/* get a free swap page */
@@ -663,11 +676,12 @@ static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pt
 
 	/* store page in swap cache */
 	swap_duplicate(entry);
+	lock_page(page);
 	add_to_swap_cache(page, entry);
-	set_bit(&page->flags, PG_lock);
+	SetPageUptodate(page);
 
 	/* write page on disk */
-	rw_swap_page(WRITE, entry, page_address(page));
+	rw_swap_page(WRITE, entry, page);
 	__free_page(page);
 
 	return 1;

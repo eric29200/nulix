@@ -24,4 +24,7 @@ void tmpfs_truncate(struct inode *inode)
 		/* update offset */
 		offset += PAGE_SIZE;
 	}
+
+	/* update mmap pages */
+	tmpfs_update_page_cache(inode);
 }

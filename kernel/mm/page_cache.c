@@ -106,6 +106,7 @@ void remove_from_page_cache(struct page *page)
 
 	/* remove it from inode list */
 	list_del(&page->list);
+	page->inode = NULL;
 
 	/* update cache size */
 	page_cache_size--;

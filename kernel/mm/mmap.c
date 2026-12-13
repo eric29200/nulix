@@ -1021,9 +1021,6 @@ void vmtruncate(struct inode *inode, off_t offset)
 	struct vm_area *vma;
 	size_t len, diff;
 
-	/* truncate inode pages */
-	truncate_inode_pages(inode, offset);
-
 	/* unmap pages */
 	for (vma = inode->i_mmap; vma != NULL; vma = vma->vm_next_share) {
 		start = vma->vm_start;
@@ -1046,6 +1043,9 @@ void vmtruncate(struct inode *inode, off_t offset)
 		len = (len - diff) & PAGE_MASK;
 		zap_page_range(vma->vm_mm->pgd, start, len);
 	}
+
+	/* truncate inode pages */
+	truncate_inode_pages(inode, offset);
 }
 
 /*

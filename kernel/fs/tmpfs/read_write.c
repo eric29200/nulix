@@ -18,6 +18,10 @@ int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	if (!filp->f_dentry || !filp->f_dentry->d_inode)
 		return -ENOENT;
 
+	/* end of file */
+	if (*ppos >= filp->f_dentry->d_inode->i_size)
+		return 0;
+
 	/* adjust size */
 	if (*ppos + count > filp->f_dentry->d_inode->i_size)
 		count = filp->f_dentry->d_inode->i_size - *ppos;
@@ -58,6 +62,17 @@ int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	}
 
 	return count - left;
+}
+
+/*
+ * File modified : cached pages (used by mmap) must be read again.
+ */
+void tmpfs_update_page_cache(struct inode *inode)
+{
+	struct list_head *pos;
+
+	list_for_each(pos, &inode->i_pages)
+		ClearPageUptodate(list_entry(pos, struct page, list));
 }
 
 /*
@@ -113,6 +128,9 @@ int tmpfs_file_write(struct file *filp, const char *buf, size_t count, off_t *pp
 			break;
 	}
 
+	/* update mmap pages */
+	tmpfs_update_page_cache(filp->f_dentry->d_inode);
+
 	return count - left;
 }
 
@@ -137,6 +155,10 @@ int tmpfs_readpage(struct inode *inode, struct page *page)
 		copy_user_highpage(page, inode_page);
 		break;
 	}
+
+	/* set page up to date */
+	SetPageUptodate(page);
+	unlock_page(page);
 
 	return 0;
 }

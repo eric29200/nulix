@@ -36,8 +36,7 @@ static int cramfs_readpage(struct inode *inode, struct page *page)
 	struct super_block *sb = inode->i_sb;
 	void *page_address;
 
-	/* lock and map page */
-	LockPage(page);
+	/* map page */
 	page_address = kmap(page);
 
 	max_block = (inode->i_size + PAGE_SIZE - 1) >> PAGE_SHIFT;
@@ -60,9 +59,9 @@ static int cramfs_readpage(struct inode *inode, struct page *page)
 	memset(page_address + bytes_filled, 0, PAGE_SIZE - bytes_filled);
 
 	/* set page up to date*/
-	SetPageUptodate(page);
-	UnlockPage(page);
 	kunmap(page);
+	SetPageUptodate(page);
+	unlock_page(page);
 
 	return 0;
 }

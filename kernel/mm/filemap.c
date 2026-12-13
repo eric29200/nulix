@@ -16,7 +16,7 @@
  */
 static struct page *grab_cache_page(struct inode *inode, off_t offset)
 {
-	struct page *page;
+	struct page *page, *new_page;
 
 	/* try to get page from cache */
 	page = find_page(inode, offset);
@@ -24,14 +24,58 @@ static struct page *grab_cache_page(struct inode *inode, off_t offset)
 		return page;
 
 	/* get a new page */
-	page = __get_free_page(GFP_HIGHUSER);
-	if (!page)
+	new_page = __get_free_page(GFP_HIGHUSER);
+	if (!new_page)
 		return NULL;
 
-	/* add it to cache */
-	add_to_page_cache(page, inode, offset);
+	/* page may haven been added by another task while we slept */
+	page = find_page(inode, offset);
+	if (page) {
+		__free_page(new_page);
+		return page;
+	}
 
-	return page;
+	/* add it to cache */
+	add_to_page_cache(new_page, inode, offset);
+
+	return new_page;
+}
+
+/*
+ * Make a cached page up to date.
+ */
+static int read_page(struct inode *inode, struct page *page)
+{
+	int ret;
+
+	/* already up to date */
+	if (PageUptodate(page))
+		return 0;
+
+	/* lock page */
+	lock_page(page);
+
+	/* page was read by another task while we slept */
+	if (PageUptodate(page)) {
+		unlock_page(page);
+		return 0;
+	}
+
+	/* page was truncate while we slept : caller must search it again */
+	if (page->inode != inode) {
+		unlock_page(page);
+		return -EAGAIN;
+	}
+
+	/* read page */
+	ret = inode->i_op->readpage(inode, page);
+	if (ret)
+		return ret;
+
+	/* wait for the end of i/o */
+	wait_on_page(page);
+
+	return PageUptodate(page) ? 0 : -EIO;
 }
 
 /*
@@ -42,51 +86,50 @@ static struct page *filemap_nopage(struct vm_area *vma, unsigned long address)
 	struct inode *inode = vma->vm_file->f_dentry->d_inode;
 	unsigned long offset;
 	struct page *page;
+	int ret;
 
 	/* page align address */
 	address = PAGE_ALIGN_DOWN(address);
 
 	/* compute offset */
 	offset = address - vma->vm_start + vma->vm_offset;
-	if (offset >= inode->i_size)
-		return NULL;
 
-	/* get page */
-	page = grab_cache_page(inode, offset);
-	if (!page)
-		return NULL;
+	for (;;) {
+		/* check offset (file can be truncated while we sleep) */
+		if (offset >= inode->i_size)
+			return NULL;
 
-	/* page up to date */
-	if (PageUptodate(page))
-		goto success;
+		/* get page */
+		page = grab_cache_page(inode, offset);
+		if (!page)
+			return NULL;
 
-	/* page locked : wait */
-	if (PageLocked(page)) {
-		wait_on_page(page);
-		if (PageUptodate(page))
-			goto success;
+		/* read page */
+		ret = read_page(inode, page);
+		if (!ret && offset < inode->i_size)
+			return page;
+
+		__free_page(page);
+		if (ret && ret != -EAGAIN)
+			return NULL;
 	}
-
-	/* read page */
-	if (inode->i_op->readpage(inode, page))
-		goto err;
-
-	/* wait on page */
-	wait_on_page(page);
-success:
-	return page;
-err:
-	__free_page(page);
-	return NULL;
 }
 
 /*
  * Write a page.
  */
-static int filemap_writepage(struct vm_area *vma, struct page *page)
+static int filemap_writepage(struct inode *inode, struct page *page)
 {
-	struct inode *inode = vma->vm_file->f_dentry->d_inode;
 	int ret;
+
+	/* lock page */
+	lock_page(page);
+
+	/* page was truncated while we slept */
+	if (page->inode != inode) {
+		unlock_page(page);
+		return 0;
+	}
 
 	/* prepare write */
 	ret = inode->i_op->prepare_write(inode, page, 0, PAGE_SIZE);
@@ -124,8 +167,8 @@ static int filemap_sync_pte(pte_t *pte, struct vm_area *vma, unsigned long addre
 
 	/* write page */
 	page = pte_page(*pte);
-	page->count++;
-	ret = filemap_writepage(vma, page);
+	get_page(page);
+	ret = filemap_writepage(vma->vm_file->f_dentry->d_inode, page);
 	__free_page(page);
 
 	return ret;
@@ -218,7 +261,15 @@ static void filemap_unmap(struct vm_area *vma, unsigned long start, size_t len)
  */
 static int filemap_swapout(struct vm_area *vma, struct page *page)
 {
-	return filemap_writepage(vma, page);
+	struct file *filp = vma->vm_file;
+	int ret;
+
+	/* memory region can be unmapped while we sleep : keep a reference on file */
+	filp->f_count++;
+	ret = filemap_writepage(filp->f_dentry->d_inode, page);
+	fput(filp);
+
+	return ret;
 }
 
 /*
@@ -249,6 +300,10 @@ int generic_file_mmap(struct file *filp, struct vm_area *vma)
 	if ((vma->vm_flags & VM_SHARED) && (vma->vm_flags & VM_WRITE)) {
 		ops = &file_shared_mmap;
 
+		/* inode must implement write */
+		if (!inode->i_op || !inode->i_op->prepare_write || !inode->i_op->commit_write)
+			return -EINVAL;
+
 		/* offset must be page aligned */
 		if (vma->vm_offset & (PAGE_SIZE - 1))
 			return -EINVAL;
@@ -278,12 +333,13 @@ int generic_file_mmap(struct file *filp, struct vm_area *vma)
 }
 
 /*
- * Read ahead some pages = try to grab maximum up to date ahead pages.
+ * Read ahead some pages = start reading pages, without waiting for the end of i/o.
  */
-static int generic_file_readahead(struct inode *inode, off_t page_offset, size_t max_pages)
+static void generic_file_readahead(struct inode *inode, off_t page_offset, size_t max_pages)
 {
-	struct page *page, *pages_list[MAX_RW_AHEAD_PAGES];
+	struct page *page;
 	size_t i;
+	int ret;
 
 	/* limit max pages */
 	if (max_pages > MAX_RW_AHEAD_PAGES)
@@ -296,31 +352,18 @@ static int generic_file_readahead(struct inode *inode, off_t page_offset, size_t
 		if (!page)
 			break;
 
-		/* page up to date */
-		if (PageUptodate(page))
+		/* page up to date or i/o already in progress */
+		ret = 0;
+		if (PageUptodate(page) || !trylock_page(page))
 			goto next;
 
 		/* read page */
-		if (inode->i_op->readpage(inode, page)) {
-			__free_page(page);
-			break;
-		}
-
+		ret = inode->i_op->readpage(inode, page);
 next:
-		pages_list[i] = page;
+		__free_page(page);
+		if (ret)
+			break;
 	}
-
-	/* no way to get a page */
-	if (i == 0)
-		return -EINVAL;
-
-	/* release pages */
-	while (i--) {
-		wait_on_page(pages_list[i]);
-		__free_page(pages_list[i]);
-	}
-
-	return 0;
 }
 
 /*
@@ -342,12 +385,14 @@ int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	/* get inode */
 	inode = filp->f_dentry->d_inode;
 
-	/* fix number of characters to read */
-	if (*ppos + count > inode->i_size)
-		count = inode->i_size - *ppos;
-
 	/* read */
 	while (count) {
+		/* fix number of characters to read (file can be truncated while we sleep) */
+		if (*ppos >= inode->i_size)
+			break;
+		if (*ppos + count > inode->i_size)
+			count = inode->i_size - *ppos;
+
 		/* compute offset in page */
 		page_offset = *ppos & PAGE_MASK;
 		offset = *ppos & ~PAGE_MASK;
@@ -355,19 +400,31 @@ int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 		if (nr > count)
 			nr = count;
 
-repeat:
-		/* try to find page in cache */
+		/* try to find page in cache, otherwise read ahead some pages */
 		page = find_page(inode, page_offset);
-		if (page)
-			goto found_page;
+		if (!page) {
+			generic_file_readahead(inode, page_offset, ((*ppos + count) >> PAGE_SHIFT) - (*ppos >> PAGE_SHIFT) + 1);
 
-		/* try to read some pages */
-		ret = generic_file_readahead(inode, page_offset, ((*ppos + count) >> PAGE_SHIFT) - (*ppos >> PAGE_SHIFT) + 1);
-		if (ret)
-			break;
+			/* get page */
+			page = grab_cache_page(inode, page_offset);
+			if (!page) {
+				ret = -ENOMEM;
+				break;
+			}
+		}
 
-		goto repeat;
-found_page:
+		/* wait for the page and read it if needed */
+		ret = read_page(inode, page);
+		if (ret) {
+			__free_page(page);
+			if (ret != -EAGAIN)
+				break;
+
+			/* page was truncated : retry */
+			ret = 0;
+			continue;
+		}
+
 		/* copy to user buffer */
 		kaddr = kmap(page);
 		if (__copy_user(buf, kaddr + offset, nr))
@@ -453,7 +510,14 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 		}
 
 		/* lock page */
-		LockPage(page);
+		lock_page(page);
+
+		/* page was truncated while we slept : retry */
+		if (page->inode != inode) {
+			unlock_page(page);
+			__free_page(page);
+			continue;
+		}
 
 		/* prepare write */
 		ret = inode->i_op->prepare_write(inode, page, offset, offset + nr);
@@ -474,15 +538,12 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 			break;
 		}
 
-		/* wait on pages */
+		/* wait on pages and release them */
 		pages_list[pages_count++] = page;
 		if (pages_count == MAX_RW_AHEAD_PAGES) {
 			wait_on_pages(pages_count, pages_list);
 			pages_count = 0;
 		}
-
-		/* release page */
-		__free_page(page);
 
 		/* update sizes */
 		buf += nr;
@@ -493,7 +554,7 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 			inode->i_size = *ppos;
 	}
 
-	/* wait on last pages */
+	/* wait on last pages and release them */
 	if (pages_count)
 		wait_on_pages(pages_count, pages_list);
 
@@ -524,7 +585,6 @@ void invalidate_inode_pages(struct inode *inode)
 
 		/* remove page from cache */
 		remove_from_page_cache(page);
-		page->inode = NULL;
 		__free_page(page);
 	}
 }
@@ -538,9 +598,20 @@ void truncate_inode_pages(struct inode *inode, off_t start)
 	struct page *page;
 	off_t offset;
 
+repeat:
 	list_for_each_safe(pos, n, &inode->i_pages) {
 		page = list_entry(pos, struct page, list);
 		offset = page->offset;
+
+		/* unaffected page */
+		if (offset + PAGE_SIZE <= start)
+			continue;
+
+		/* wait for the end of i/o */
+		if (PageLocked(page)) {
+			wait_on_page(page);
+			goto repeat;
+		}
 
 		/* full page truncate */
 		if (offset >= start) {
@@ -578,6 +649,10 @@ int shrink_mmap(int priority)
 		if (page->count > 1)
 			continue;
 
+		/* skip locked pages */
+		if (PageLocked(page))
+			continue;
+
 		/* skip shared memory pages */
 		if (page->inode && page->inode->i_shm == 1)
 			continue;
@@ -588,6 +663,13 @@ int shrink_mmap(int priority)
 				return 1;
 
 			continue;
+		}
+
+		/* free swap cached page */
+		if (PageSwapCache(page)) {
+			delete_from_swap_cache(page);
+			__free_page(page);
+			return 1;
 		}
 
 		/* free cached page */
@@ -612,24 +694,19 @@ struct page *read_cache_page(struct inode *inode, off_t offset)
 	/* page allign offset */
 	offset &= PAGE_MASK;
 
-	/* try to find page in cache */
-	page = grab_cache_page(inode, offset);
-	if (!page)
-		return ERR_PTR(-ENOMEM);
+	for (;;) {
+		/* try to find page in cache */
+		page = grab_cache_page(inode, offset);
+		if (!page)
+			return ERR_PTR(-ENOMEM);
 
-	/* page up to date */
-	if (PageUptodate(page))
-		return page;
+		/* read it if needed */
+		ret = read_page(inode, page);
+		if (!ret)
+			return page;
 
-	/* read page */
-	ret = inode->i_op->readpage(inode, page);
-	if (ret) {
 		__free_page(page);
-		return ERR_PTR(ret);
+		if (ret != -EAGAIN)
+			return ERR_PTR(ret);
 	}
-
-	/* wait on page */
-	wait_on_page(page);
-
-	return page;
 }

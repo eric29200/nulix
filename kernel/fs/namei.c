@@ -1153,13 +1153,6 @@ char *page_getlink(struct dentry *dentry, struct page **ppage)
 	if (IS_ERR(page))
 		return (char *) page;
 
-	/* wait on page */
-	wait_on_page(page);
-	if (!PageUptodate(page)) {
-		__free_page(page);
-		return ERR_PTR(-EIO);
-	}
-
 	*ppage = page;
 	return kmap(page);
 }

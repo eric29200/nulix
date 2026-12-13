@@ -81,8 +81,6 @@ typedef unsigned long pte_t;
 #define ClearPageUptodate(page)		clear_bit(&(page)->flags, PG_uptodate)
 #define SetPageUptodate(page)		set_bit(&(page)->flags, PG_uptodate)
 #define PageLocked(page)		test_bit(&(page)->flags, PG_lock)
-#define UnlockPage(page)		clear_bit(&(page)->flags, PG_lock);
-#define LockPage(page)			set_bit(&(page)->flags, PG_lock)
 #define PageSwapCache(page)		test_bit(&(page)->flags, PG_swap_cache)
 #define SetPageSwapCache(page)		set_bit(&(page)->flags, PG_swap_cache)
 #define ClearPageSwapCache(page)	clear_bit(&(page)->flags, PG_swap_cache)
@@ -138,7 +136,7 @@ static inline pte_t pte_mkold(pte_t pte)
 #define __free_page(page)		__free_pages(page, 0)
 #define get_free_page()			get_free_pages(0)
 #define free_page(addr)			free_pages(addr, 0)
-
+#define get_page(page)			((page)->count++)
 
 /* defined in paging.c */
 extern unsigned long nr_pages;
@@ -162,6 +160,7 @@ struct page {
 	struct list_head	list;					/* next page */
 	struct page *		next_hash;				/* next page in hash table */
 	struct page *		prev_hash;				/* previous page in hash table */
+	struct wait_queue_head	wait;					/* tassks waiting for this page */
 };
 
 /* paging */
@@ -177,10 +176,12 @@ void free_pgd(pgd_t *pgd);
 void flush_tlb_page(pgd_t *pgd, unsigned long address);
 void flush_tlb(pgd_t *pgd);
 void wait_on_page(struct page *page);
+int trylock_page(struct page *page);
+void lock_page(struct page *page);
+void unlock_page(struct page *page);
 void wait_on_pages(size_t pages_count, struct page **pages);
 pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address);
 pte_t *pte_alloc(pmd_t *pmd, unsigned long address);
-void unlock_page(struct page *page);
 
 /* page allocation */
 int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end);

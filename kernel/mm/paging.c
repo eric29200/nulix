@@ -26,24 +26,62 @@ extern char kernel_text_end[];
  */
 void wait_on_page(struct page *page)
 {
-	if (!PageLocked(page))
-		return;
+	unsigned long flags;
 
-	execute_block_requests();
+	/* keep a reference on page while sleeping */
+	get_page(page);
 
-	if (PageLocked(page))
-		panic("wait_on_page: page still locked after execute_block_requests()");
+	while (PageLocked(page)) {
+		/* execute requests */
+		execute_block_requests();
+
+		/* wait for the end of i/o */
+		irq_save(flags);
+		if (PageLocked(page))
+			sleep_on(&page->wait);
+		irq_restore(flags);
+	}
+
+	__free_page(page);
 }
 
 /*
- * Wait on pages.
+ * Try to lock a page.
+ */
+int trylock_page(struct page *page)
+{
+	return !test_and_set_bit(&page->flags, PG_lock);
+}
+
+/*
+ * Lock a page.
+ */
+void lock_page(struct page *page)
+{
+	while (!trylock_page(page))
+		wait_on_page(page);
+}
+
+/*
+ * Unlock a page.
+ */
+void unlock_page(struct page *page)
+{
+	clear_bit(&page->flags, PG_lock);
+	wake_up(&page->wait);
+}
+
+/*
+ * Wait on pages and release them.
  */
 void wait_on_pages(size_t pages_count, struct page **pages)
 {
 	size_t i;
 
-	for (i = 0; i < pages_count; i++)
+	for (i = 0; i < pages_count; i++) {
 		wait_on_page(pages[i]);
+		__free_page(pages[i]);
+	}
 }
 
 /*
