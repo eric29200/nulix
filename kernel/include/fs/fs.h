@@ -127,7 +127,7 @@ struct super_block {
  */
 struct inode {
 	uint16_t			i_mode;
-	uint8_t				i_nlinks;
+	uint16_t			i_nlinks;
 	uid_t				i_uid;
 	gid_t				i_gid;
 	uint32_t			i_size;
