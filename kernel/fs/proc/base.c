@@ -106,6 +106,17 @@ static struct task *get_proc_task(struct inode *inode)
 }
 
 /*
+ * Get an opened file of a task (a dead task has no files anymore).
+ */
+static struct file *get_proc_file(struct task *task, int fd)
+{
+	if (!task->files || fd < 0 || fd >= NR_OPEN)
+		return NULL;
+
+	return task->files->filp[fd];
+}
+
+/*
  * Count number of directories.
  */
 static size_t pid_entry_count_dirs(const struct pid_entry *entries, size_t n)
@@ -273,6 +284,10 @@ static int proc_cwd_link(struct task *task, struct dentry **dentry)
 static int proc_exe_link(struct task *task, struct dentry **dentry)
 {
 	struct vm_area *vma;
+
+	/* dead task */
+	if (!task->mm)
+		return -ENOENT;
 
 	/* find first executable memory region */
 	for (vma = task->mm->mmap; vma != NULL; vma = vma->vm_next)
@@ -601,7 +616,7 @@ static int pid_fd_revalidate(struct dentry *dentry)
 
 	/* check file */
 	fd = inode->u.proc_i.fd;
-	if (fd < 0 || fd >= NR_OPEN || !task->files->filp[fd]) {
+	if (!get_proc_file(task, fd)) {
 		d_drop(dentry);
 		return 0;
 	}
@@ -647,11 +662,11 @@ static struct dentry *proc_fd_follow_link(struct dentry *dentry, struct dentry *
 
 	/* get file */
 	fd = inode->u.proc_i.fd;
-	if (fd < 0 || fd >= NR_OPEN || !task->files->filp[fd])
+	filp = get_proc_file(task, fd);
+	if (!filp)
 		return ERR_PTR(-ENOENT);
-	filp = task->files->filp[fd];
 
-	/* get file */
+	/* get dentry */
 	return dget(filp->f_dentry);
 }
 
@@ -660,6 +675,8 @@ static struct dentry *proc_fd_follow_link(struct dentry *dentry, struct dentry *
  */
 static ssize_t proc_fd_readlink(struct dentry *dentry, char *buf, size_t bufsize)
 {
+	ssize_t ret;
+
 	/* follow link */
 	dentry = proc_fd_follow_link(dentry, NULL);
 	if (IS_ERR(dentry))
@@ -669,7 +686,10 @@ static ssize_t proc_fd_readlink(struct dentry *dentry, char *buf, size_t bufsize
 		return -ENOENT;
 
 	/* read link */
-	return do_proc_readlink(dentry, buf, bufsize);
+	ret = do_proc_readlink(dentry, buf, bufsize);
+	dput(dentry);
+
+	return ret;
 }
 
 /*
@@ -691,14 +711,20 @@ static struct dentry *proc_fd_instantiate(struct inode *dir, struct dentry *dent
 	struct file *filp;
 
 	/* get file */
-	if (fd < 0 || fd >= NR_OPEN || !task->files->filp[fd])
+	if (!get_proc_file(task, fd))
 		return ERR_PTR(-ENOENT);
-	filp = task->files->filp[fd];
 
 	/* make inode */
 	inode = proc_pid_make_inode(dir->i_sb, task);
 	if (!inode)
 		return ERR_PTR(-ENOENT);
+
+	/* file may have been closed while we slept */
+	filp = get_proc_file(task, fd);
+	if (!filp) {
+		iput(inode);
+		return ERR_PTR(-ENOENT);
+	}
 
 	/* set inode */
 	ei = &inode->u.proc_i;
@@ -751,8 +777,13 @@ static int proc_fd_readdir(struct file *filp, void *dirent, filldir_t filldir)
 
 	/* add all files descriptors */
 	for (fd = 0, i = 2; fd < NR_OPEN; fd++) {
+		/* task may have exited while we slept */
+		task = get_proc_task(inode);
+		if (!task)
+			return 0;
+
 		/* skip empty slots */
-		if (!task->files->filp[fd])
+		if (!get_proc_file(task, fd))
 			continue;
 
 		/* skip files before offset */
