@@ -15,6 +15,9 @@ int do_truncate(struct inode *inode, off_t length)
 	if (ret)
 		return ret;
 
+	/* no write during truncate */
+	down(&inode->i_sem);
+
 	/* set new size */
 	inode->i_size = length;
 
@@ -27,6 +30,7 @@ int do_truncate(struct inode *inode, off_t length)
 
 	/* release inode */
 	mark_inode_dirty(inode);
+	up(&inode->i_sem);
 
 	return 0;
 }

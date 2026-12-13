@@ -1,8 +1,7 @@
 #include <fs/fs.h>
 #include <drivers/block/blk_dev.h>
 #include <stderr.h>
-#include <fcntl.h>
-#include <dev.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +12,7 @@ int generic_block_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
 	size_t blocksize, pos, nr_chars, left;
 	struct buffer_head *bh;
+	unsigned long ret;
 	off_t size;
 	dev_t dev;
 
@@ -52,10 +52,14 @@ int generic_block_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 		nr_chars = blocksize - pos <= left ? blocksize - pos : left;
 
 		/* copy into buffer */
-		memcpy(buf, bh->b_data + pos, nr_chars);
+		ret = __copy_user(buf, bh->b_data + pos, nr_chars);
 
 		/* release block */
 		brelse(bh);
+
+		/* bad user buffer */
+		if (ret)
+			return left == count ? -EFAULT : (int) (count - left);
 
 		/* update sizes */
 		*ppos += nr_chars;
@@ -73,6 +77,7 @@ int generic_block_write(struct file *filp, const char *buf, size_t count, off_t 
 {
 	size_t blocksize, pos, nr_chars, left;
 	struct buffer_head *bh;
+	unsigned long ret;
 	off_t size;
 	dev_t dev;
 
@@ -112,11 +117,15 @@ int generic_block_write(struct file *filp, const char *buf, size_t count, off_t 
 		nr_chars = blocksize - pos <= left ? blocksize - pos : left;
 
 		/* copy into block buffer */
-		memcpy(bh->b_data + pos, buf, nr_chars);
+		ret = __copy_user(bh->b_data + pos, buf, nr_chars);
 
 		/* release block */
 		mark_buffer_dirty(bh);
 		brelse(bh);
+
+		/* bad user buffer */
+		if (ret)
+			return left == count ? -EFAULT : (int) (count - left);
 
 		/* update sizes */
 		*ppos += nr_chars;

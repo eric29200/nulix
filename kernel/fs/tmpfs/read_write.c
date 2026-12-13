@@ -1,5 +1,6 @@
 #include <fs/tmp_fs.h>
 #include <mm/highmem.h>
+#include <x86/uaccess.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stderr.h>
@@ -11,30 +12,35 @@ int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
 	size_t page_offset, offset, nr_chars, left;
 	struct list_head *pos;
+	struct inode *inode;
 	struct page *page;
+	int err = 0;
 	void *kaddr;
 
 	/* check inode */
 	if (!filp->f_dentry || !filp->f_dentry->d_inode)
 		return -ENOENT;
 
-	/* end of file */
-	if (*ppos >= filp->f_dentry->d_inode->i_size)
-		return 0;
+	/* pages must no be truncated while we copy data */
+	inode = filp->f_dentry->d_inode;
+	down(&inode->i_sem);
 
 	/* adjust size */
-	if (*ppos + count > filp->f_dentry->d_inode->i_size)
-		count = filp->f_dentry->d_inode->i_size - *ppos;
-
-	if (count <= 0)
-		return 0;
+	if (*ppos >= inode->i_size)
+		count = 0;
+	if (*ppos + count > inode->i_size)
+		count = inode->i_size - *ppos;
 
 	/* walk through all pages */
 	page_offset = 0;
 	left = count;
-	list_for_each(pos, &filp->f_dentry->d_inode->u.tmp_i.i_pages) {
+	list_for_each(pos, &inode->u.tmp_i.i_pages) {
+		/* end of read */
+		if (!left)
+			break;
+
 		page = list_entry(pos, struct page, list);
-		if (page_offset + PAGE_SIZE < *ppos) {
+		if (page_offset + PAGE_SIZE <= *ppos) {
 			page_offset += PAGE_SIZE;
 			continue;
 		}
@@ -47,21 +53,22 @@ int tmpfs_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 
 		/* copy data */
 		kaddr = kmap(page);
-		memcpy(buf, kaddr + offset, nr_chars);
+		err = __copy_user(buf, kaddr + offset, nr_chars) ? -EFAULT : 0;
 		kunmap(page);
+		if (err)
+			break;
 
 		/* update sizes */
 		*ppos += nr_chars;
 		buf += nr_chars;
 		left -= nr_chars;
 		page_offset += PAGE_SIZE;
-
-		/* end of read */
-		if (left <= 0)
-			break;
 	}
 
-	return count - left;
+	/* unlock inode */
+	up(&inode->i_sem);
+
+	return count - left ? (int) (count - left) : err;
 }
 
 /*
@@ -82,26 +89,38 @@ int tmpfs_file_write(struct file *filp, const char *buf, size_t count, off_t *pp
 {
 	size_t page_offset, left, offset, nr_chars;
 	struct list_head *pos;
+	struct inode *inode;
 	struct page *page;
 	void *kaddr;
+	int err;
 
 	/* check inode */
 	if (!filp->f_dentry || !filp->f_dentry->d_inode)
 		return -ENOENT;
 
+	/* only one writer at a time */
+	inode = filp->f_dentry->d_inode;
+	down(&inode->i_sem);
+
 	/* handle append flag */
 	if (filp->f_flags & O_APPEND)
-		*ppos = filp->f_dentry->d_inode->i_size;
+		*ppos = inode->i_size;
 
 	/* grow inode size */
-	tmpfs_inode_grow_size(filp->f_dentry->d_inode, *ppos + count);
+	left = count;
+	err = tmpfs_inode_grow_size(inode, *ppos + count);
+	if (err)
+		goto out;
 
 	/* walk through all pages */
 	page_offset = 0;
-	left = count;
-	list_for_each(pos, &filp->f_dentry->d_inode->u.tmp_i.i_pages) {
+	list_for_each(pos, &inode->u.tmp_i.i_pages) {
+		/* end of write */
+		if (!left)
+			break;
+
 		page = list_entry(pos, struct page, list);
-		if (page_offset + PAGE_SIZE < *ppos) {
+		if (page_offset + PAGE_SIZE <= *ppos) {
 			page_offset += PAGE_SIZE;
 			continue;
 		}
@@ -114,24 +133,23 @@ int tmpfs_file_write(struct file *filp, const char *buf, size_t count, off_t *pp
 
 		/* copy data */
 		kaddr = kmap(page);
-		memcpy(kaddr + offset, buf, nr_chars);
+		err = __copy_user(kaddr + offset, buf, nr_chars) ? -EFAULT : 0;
 		kunmap(page);
+		if (err)
+			break;
 
 		/* update sizes */
 		*ppos += nr_chars;
 		buf += nr_chars;
 		left -= nr_chars;
 		page_offset += PAGE_SIZE;
-
-		/* end of write */
-		if (left <= 0)
-			break;
 	}
 
 	/* update mmap pages */
-	tmpfs_update_page_cache(filp->f_dentry->d_inode);
-
-	return count - left;
+	tmpfs_update_page_cache(inode);
+out:
+	up(&inode->i_sem);
+	return count - left ? (int) (count - left) : err;
 }
 
 /*

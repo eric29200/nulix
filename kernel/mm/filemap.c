@@ -371,7 +371,7 @@ next:
  */
 int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 {
-	off_t offset, page_offset;
+	off_t offset, page_offset, pos = *ppos;
 	int read = 0, ret = 0;
 	struct inode *inode;
 	struct page *page;
@@ -385,17 +385,17 @@ int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	/* get inode */
 	inode = filp->f_dentry->d_inode;
 
-	/* read */
+	/* read with a local position : file can be shared and we sleep */
 	while (count) {
 		/* fix number of characters to read (file can be truncated while we sleep) */
-		if (*ppos >= inode->i_size)
+		if (pos >= inode->i_size)
 			break;
-		if (*ppos + count > inode->i_size)
-			count = inode->i_size - *ppos;
+		if (pos + count > inode->i_size)
+			count = inode->i_size - pos;
 
 		/* compute offset in page */
-		page_offset = *ppos & PAGE_MASK;
-		offset = *ppos & ~PAGE_MASK;
+		page_offset = pos & PAGE_MASK;
+		offset = pos & ~PAGE_MASK;
 		nr = PAGE_SIZE - offset;
 		if (nr > count)
 			nr = count;
@@ -403,7 +403,7 @@ int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 		/* try to find page in cache, otherwise read ahead some pages */
 		page = find_page(inode, page_offset);
 		if (!page) {
-			generic_file_readahead(inode, page_offset, ((*ppos + count) >> PAGE_SHIFT) - (*ppos >> PAGE_SHIFT) + 1);
+			generic_file_readahead(inode, page_offset, ((pos + count) >> PAGE_SHIFT) - (pos >> PAGE_SHIFT) + 1);
 
 			/* get page */
 			page = grab_cache_page(inode, page_offset);
@@ -440,10 +440,13 @@ int generic_file_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 
 		/* update sizes */
 		buf += nr;
-		*ppos += nr;
+		pos += nr;
 		read += nr;
 		count -= nr;
 	}
+
+	/* update file position */
+	*ppos = pos;
 
 	/* update inode */
 	update_atime(inode);
@@ -461,7 +464,7 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	size_t pages_count = 0;
 	struct inode *inode;
 	char *kaddr, *kbuf;
-	off_t offset;
+	off_t offset, pos;
 	size_t nr;
 
 	/* check inode */
@@ -475,10 +478,6 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	if (is_read_only(inode->i_rdev))
 		return -EPERM;
 
-	/* handle append flag */
-	if (filp->f_flags & O_APPEND)
-		*ppos = inode->i_size;
-
 	/* nothing to write */
 	if (!count)
 		return 0;
@@ -488,10 +487,16 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	if (!kbuf)
 		return -ENOMEM;
 
+	/* only one writer at a time */
+	down(&inode->i_sem);
+
+	/* get position or handle append flag */
+	pos = filp->f_flags & O_APPEND ? inode->i_size : *ppos;
+
 	/* write page by page */
 	while (count) {
 		/* compute offset in page */
-		offset = *ppos & ~PAGE_MASK;
+		offset = pos & ~PAGE_MASK;
 		nr = PAGE_SIZE - offset;
 		if (nr > count)
 			nr = count;
@@ -503,7 +508,7 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 		}
 
 		/* get page */
-		page = grab_cache_page(inode, *ppos & PAGE_MASK);
+		page = grab_cache_page(inode, pos & PAGE_MASK);
 		if (!page) {
 			ret = -ENOMEM;
 			break;
@@ -547,23 +552,27 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 
 		/* update sizes */
 		buf += nr;
-		*ppos += nr;
+		pos += nr;
 		written += nr;
 		count -= nr;
-		if (*ppos > inode->i_size)
-			inode->i_size = *ppos;
+		if (pos > inode->i_size)
+			inode->i_size = pos;
 	}
 
 	/* wait on last pages and release them */
 	if (pages_count)
 		wait_on_pages(pages_count, pages_list);
 
-	/* free bounce buffer */
-	free_page(kbuf);
+	/* update file position */
+	*ppos = pos;
 
 	/* update inode */
 	inode->i_mtime = inode->i_ctime = CURRENT_TIME;
 	mark_inode_dirty(inode);
+	up(&inode->i_sem);
+
+	/* free bounce buffer */
+	free_page(kbuf);
 
 	return written ? written : ret;
 }
