@@ -696,7 +696,7 @@ good_area:
 		goto bad_area;
 
 	/* read violation (page is present but protected) */
-	if (!write_access && (present || !(vma->fm_flags & (VM_READ | VM_WRITE | VM_EXEC))))
+	if (!write_access && (present || !(vma->vm_flags & (VM_READ | VM_WRITE | VM_EXEC))))
 		goto bad_area;
 
 	/* handle fault */
