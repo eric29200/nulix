@@ -120,6 +120,7 @@ static struct page *filemap_nopage(struct vm_area *vma, unsigned long address)
  */
 static int filemap_writepage(struct inode *inode, struct page *page)
 {
+	size_t len = PAGE_SIZE;
 	int ret;
 
 	/* lock page */
@@ -131,13 +132,21 @@ static int filemap_writepage(struct inode *inode, struct page *page)
 		return 0;
 	}
 
+	/* don't write (and don't allocate blocks) after the end of file */
+	if (page->offset >= inode->i_size) {
+		unlock_page(page);
+		return 0;
+	}
+	if (page->offset + PAGE_SIZE > inode->i_size)
+		len = inode->i_size - page->offset;
+
 	/* prepare write */
-	ret = inode->i_op->prepare_write(inode, page, 0, PAGE_SIZE);
+	ret = inode->i_op->prepare_write(inode, page, 0, len);
 	if (ret)
 		return ret;
 
 	/* commit write */
-	return inode->i_op->commit_write(inode, page, 0, PAGE_SIZE);
+	return inode->i_op->commit_write(inode, page, 0, len);
 }
 
 /*
