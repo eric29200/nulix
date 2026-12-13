@@ -108,27 +108,37 @@ typedef unsigned long pte_t;
 
 static inline pte_t pte_mkwrite(pte_t pte)
 {
-	pte |= PAGE_RW; return pte;
+	pte |= PAGE_RW;
+	return pte;
 }
 
 static inline pte_t pte_wrprotect(pte_t pte)
 {
-	pte &= ~PAGE_RW; return pte;
+	pte &= ~PAGE_RW;
+	return pte;
 }
 
 static inline pte_t pte_mkdirty(pte_t pte)
 {
-	pte |= PAGE_DIRTY; return pte;
+	pte |= PAGE_DIRTY;
+	return pte;
 }
 
 static inline pte_t pte_mkclean(pte_t pte)
 {
-	pte &= ~PAGE_DIRTY; return pte;
+	pte &= ~PAGE_DIRTY;
+	return pte;
 }
 
 static inline pte_t pte_mkold(pte_t pte)
 {
-	pte &= ~PAGE_ACCESSED; return pte;
+	pte &= ~PAGE_ACCESSED;
+	return pte;
+}
+
+static inline pte_t pte_modify(pte_t pte, unsigned long prot)
+{
+	return (pte & (PAGE_MASK | PAGE_PCD | PAGE_ACCESSED | PAGE_DIRTY)) | prot;
 }
 
 /* page allocation */
@@ -166,6 +176,7 @@ struct page {
 /* paging */
 int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end);
 size_t zap_page_range(pgd_t *pgd, unsigned long start_address, size_t size);
+void change_protection(pgd_t *pgd, unsigned long start, unsigned long end, int pgprot);
 int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma);
 int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);
 int ioremap(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);

@@ -405,6 +405,35 @@ size_t zap_page_range(pgd_t *pgd, unsigned long address, size_t size)
 }
 
 /*
+ * Change protection of present pages.
+ */
+void change_protection(pgd_t *pgd, unsigned long start, unsigned long end, int pgprot)
+{
+	unsigned long address;
+	pmd_t *pmd;
+	pte_t *pte;
+
+	for (address = start; address < end;) {
+		/* no page table : go to next */
+		pmd = pmd_offset(pgd_offset(pgd, address));
+		if (pmd_none(*pmd)) {
+			address = (address + PMD_SIZE) & PMD_MASK;
+			continue;
+		}
+
+		/* change protection */
+		pte = pte_offset(pmd, address);
+		if (pte_present(*pte))
+			*pte = pte_modify(*pte, pgprot);
+
+		address += PAGE_SIZE;
+	}
+
+	/* flush tlb */
+	flush_tlb(pgd);
+}
+
+/*
  * Anonymous page mapping.
  */
 static int do_anonymous_page(struct vm_area *vma, pte_t *pte, int write_access)

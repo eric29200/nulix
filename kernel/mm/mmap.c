@@ -963,6 +963,10 @@ static int mprotect_fixup(struct vm_area *vma, unsigned long start, unsigned lon
 	else
 		ret = mprotect_fixup_middle(vma, start, end, newflags, newprot);
 
+	/* change protection of pages already present */
+	if (!ret)
+		change_protection(current->mm->pgd, start, end, newprot);
+
 	return ret;
 }
 
