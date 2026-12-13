@@ -5,7 +5,8 @@
 #include <proc/sched.h>
 
 static unsigned long last_pkmap_nr = LAST_PKMAP;
-static int pkmap_count[LAST_PKMAP];
+static int pkmap_count[LAST_PKMAP]; /* 0 = free, 1 = mapped but not used anymore, > 1 = used */
+static DECLARE_WAIT_QUEUE_HEAD(pkmap_wait);
 struct page *highmem_start_page;
 pte_t *pkmap_page_table;
 
@@ -17,7 +18,7 @@ static void flush_all_zero_pkmaps()
 	struct page *page;
 	int i;
 
-	for (i = 0; i < LAST_PKMAP; i++) {
+	for (i = PKMAP_ATOMIC + 1; i < LAST_PKMAP; i++) {
 		/* still used */
 		if (pkmap_count[i] != 1)
 			continue;
@@ -62,14 +63,19 @@ static unsigned long map_new_virtual(struct page *page)
 		}
 
 		/* free entry found */
-		if (!pkmap_count[last_pkmap_nr])
+		if (last_pkmap_nr != PKMAP_ATOMIC && !pkmap_count[last_pkmap_nr])
 			break;
 
 		/* try next entry */
 		if (--count)
 			continue;
 
-		return 0;
+		/* all entries are used : wait and check if the page was mapped by another task */
+		sleep_on(&pkmap_wait);
+		if (page->virtual)
+			return (unsigned long) page->virtual;
+
+		count = LAST_PKMAP;
 	}
 
 	/* set pte */
@@ -102,10 +108,6 @@ void *kmap(struct page *page)
 
 	/* map page in kernel space */
 	vaddr = map_new_virtual(page);
-	if (vaddr)
-		goto mapped;
-
-	return NULL;
 mapped:
 	/* update reference count */
 	pkmap_count[PKMAP_NR(vaddr)]++;
@@ -119,16 +121,18 @@ void kunmap(struct page *page)
 {
 	unsigned long vaddr;
 
-	/* page not mapped */
-	vaddr = (unsigned long) page->virtual;
-	if (!vaddr)
+	/* not a highmem page */
+	if (page < highmem_start_page)
 		return;
 
-	/* reset virtual address */
-	page->virtual = NULL;
+	/* page not mapped */
+	vaddr = (unsigned long) page->virtual;
+	if (!vaddr || pkmap_count[PKMAP_NR(vaddr)] <= 1)
+		return;
 
-	/* decrement reference count */
-	pkmap_count[PKMAP_NR(vaddr)]--;
+	/* decrement reference count (entry stays valid until next flush : page can be used by another task) */
+	if (--pkmap_count[PKMAP_NR(vaddr)] == 1)
+		wake_up(&pkmap_wait);
 }
 
 /*
@@ -185,9 +189,14 @@ static void copy_from_high_bh(struct buffer_head *to, struct buffer_head *from)
  */
 static void copy_to_high_bh(struct buffer_head *to, struct buffer_head *from)
 {
-	struct page *p_to = to->b_page;
-	memcpy(kmap(p_to) + bh_offset(to), from->b_data, to->b_size);
-	kunmap(p_to);
+	unsigned long flags, vaddr = PKMAP_ADDR(PKMAP_ATOMIC);
+
+	/* this can be called at the end of i/o, from an interrupt : use a dedicated entry */
+	irq_save(flags);
+	pkmap_page_table[PKMAP_ATOMIC] = mk_pte(to->b_page, PAGE_KERNEL);
+	__asm__ __volatile__("invlpg (%0)" :: "r" (vaddr) : "memory");
+	memcpy((char *) vaddr + bh_offset(to), from->b_data, to->b_size);
+	irq_restore(flags);
 }
 
 /*

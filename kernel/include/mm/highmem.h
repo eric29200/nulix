@@ -8,6 +8,8 @@
 #define LAST_PKMAP		1024
 #define LAST_PKMAP_MASK		(LAST_PKMAP - 1)
 
+#define PKMAP_ATOMIC		0			/* entry used in interrupts */
+
 #define PKMAP_NR(vaddr)		(((vaddr) - PKMAP_BASE) >> PAGE_SHIFT)
 #define PKMAP_ADDR(nr)		(PKMAP_BASE + ((nr) << PAGE_SHIFT))
 
