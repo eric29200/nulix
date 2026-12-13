@@ -551,6 +551,9 @@ void delete_from_swap_cache(struct page *page)
 
 	remove_from_swap_cache(page);
 	swap_free(entry);
+
+	/* release cache reference (caller still has its own one) */
+	__free_page(page);
 }
 
 /*

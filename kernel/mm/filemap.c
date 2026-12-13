@@ -668,7 +668,6 @@ int shrink_mmap(int priority)
 		/* free swap cached page */
 		if (PageSwapCache(page)) {
 			delete_from_swap_cache(page);
-			__free_page(page);
 			return 1;
 		}
 
