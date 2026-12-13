@@ -354,7 +354,7 @@ void ll_rw_block(int rw, size_t nr_bhs, struct buffer_head *bhs[])
 
 	/* make requests */
 	ret = check_buffers(rw, nr, list);
-	for (i = 0; i < nr_bhs; i++) {
+	for (i = 0; i < nr; i++) {
 		if (ret)
 			list[i]->b_end_io(list[i], 0);
 		else

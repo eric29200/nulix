@@ -91,6 +91,7 @@ void lock_buffer(struct buffer_head *bh)
 void unlock_buffer(struct buffer_head *bh)
 {
 	clear_bit(&bh->b_state, BH_Lock);
+	wake_up(&bh->b_wait);
 }
 
 /*
