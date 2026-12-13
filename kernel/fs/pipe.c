@@ -30,6 +30,7 @@ static int pipe_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	struct inode *inode = filp->f_dentry->d_inode;
 	size_t chars, size, read = 0;
 	char *pipebuf;
+	int ret = 0;
 
 	/* check position */
 	if (ppos != &filp->f_pos)
@@ -39,27 +40,30 @@ static int pipe_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	if (!count)
 		return 0;
 
+	/* lock pipe : copies to user space can sleep */
+	down(&inode->i_sem);
+
 	/* sleep while empty */
-	if (filp->f_flags & O_NONBLOCK) {
-		if (PIPE_EMPTY(inode)) {
-			if (PIPE_WRITERS(inode))
-				return -EAGAIN;
-			else
-				return 0;
-		}
-	} else {
-		while (PIPE_EMPTY(inode)) {
-			/* no writer : return */
-			if (!PIPE_WRITERS(inode))
-				return 0;
+	while (PIPE_EMPTY(inode)) {
+		/* no writer : return */
+		if (!PIPE_WRITERS(inode))
+			goto out;
 
-			/* process interruption */
-			if (signal_pending(current))
-				return -ERESTARTSYS;
+		/* non blocking */
+		ret = -EAGAIN;
+		if (filp->f_flags & O_NONBLOCK)
+			goto out;
 
-			/* wait for some data */
-			sleep_on(&PIPE_WAIT(inode));
-		}
+		/* process interruption */
+		ret = -ERESTARTSYS;
+		if (signal_pending(current))
+			goto out;
+
+		/* wait for some data */
+		ret = 0;
+		up(&inode->i_sem);
+		sleep_on(&PIPE_WAIT(inode));
+		down(&inode->i_sem);
 	}
 
 	/* read available data */
@@ -76,33 +80,33 @@ static int pipe_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 		if (chars > size)
 			chars = size;
 
-		/* update size */
-		count -= chars;
-		read += chars;
+		/* copy data to buffer */
+		pipebuf = PIPE_BASE(inode) + PIPE_START(inode);
+		if (__copy_user(buf, pipebuf, chars)) {
+			ret = -EFAULT;
+			break;
+		}
 
 		/* update pipe read position */
-		pipebuf = PIPE_BASE(inode) + PIPE_START(inode);
 		PIPE_START(inode) += chars;
 		PIPE_START(inode) &= (PIPE_BUF - 1);
 		PIPE_LEN(inode) -= chars;
 
-		/* copy data to buffer */
-		memcpy(buf, pipebuf, chars);
+		/* update size */
+		count -= chars;
+		read += chars;
 		buf += chars;
 	}
 
 	/* wake up writer */
 	wake_up(&PIPE_WAIT(inode));
 
-	if (read) {
+	if (read)
 		update_atime(inode);
-		return read;
-	}
 
-	if (PIPE_WRITERS(inode))
-		return -EAGAIN;
-
-	return 0;
+out:
+	up(&inode->i_sem);
+	return read ? (int) read : ret;
 }
 
 /*
@@ -139,8 +143,12 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 	if (!count)
 		return 0;
 
+	/* lock pipe : copies from user space can sleep */
+	down(&inode->i_sem);
+
 	/* no readers */
 	if (!PIPE_READERS(inode)) {
+		up(&inode->i_sem);
 		send_sig(current, SIGPIPE, 0);
 		return -EPIPE;
 	}
@@ -169,7 +177,9 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 			}
 
 			/* wait for free space */
+			up(&inode->i_sem);
 			sleep_on(&PIPE_WAIT(inode));
+			down(&inode->i_sem);
 		}
 
 		while (count > 0) {
@@ -185,16 +195,19 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 			if (chars > free)
 				chars = free;
 
+			/* copy data to buffer */
+			pipebuf = PIPE_BASE(inode) + PIPE_END(inode);
+			if (__copy_user(pipebuf, buf, chars)) {
+				ret = -EFAULT;
+				goto out;
+			}
+
+			/* update pipe size (position is updated by readers) */
+			PIPE_LEN(inode) += chars;
+
 			/* update size */
 			count -= chars;
 			written += chars;
-
-			/* update pipe read position */
-			pipebuf = PIPE_BASE(inode) + PIPE_END(inode);
-			PIPE_LEN(inode) += chars;
-
-			/* copy data to buffer */
-			memcpy(pipebuf, buf, chars);
 			buf += chars;
 		}
 
@@ -204,8 +217,13 @@ static int pipe_write(struct file *filp, const char *buf, size_t count, off_t *p
 	}
 
 out:
+	/* some data may have been written before an error */
+	if (ret)
+		wake_up(&PIPE_WAIT(inode));
+
 	inode->i_ctime = inode->i_mtime = CURRENT_TIME;
 	mark_inode_dirty(inode);
+	up(&inode->i_sem);
 	return written ? written : ret;
 }
 
