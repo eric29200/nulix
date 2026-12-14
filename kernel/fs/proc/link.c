@@ -41,5 +41,8 @@ int do_proc_readlink(struct dentry *dentry, char *buf, size_t bufsize)
 	/* copy result */
 	memcpy(buf, path, len);
 
+	/* free page */
+	free_page(page);
+
 	return len;
 }

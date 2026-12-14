@@ -167,10 +167,21 @@ static int shm_mmap(struct file *filp, struct vm_area *vma)
 }
 
 /*
+ * Release a shared memory file.
+ */
+static int shm_release(struct inode *inode, struct file *filp)
+{
+	UNUSED(filp);
+	truncate_inode_pages(inode, 0);
+	return 0;
+}
+
+/*
  * Shared memory file operations.
  */
 static struct file_operations shm_fops = {
 	.mmap		= shm_mmap,
+	.release	= shm_release,
 };
 
 /*
@@ -191,21 +202,11 @@ static int shm_anon_mmap(struct file *filp, struct vm_area *vma)
 }
 
 /*
- * Release a shared anonymous memory file.
- */
-static int shm_anon_release(struct inode *inode, struct file *filp)
-{
-	UNUSED(filp);
-	truncate_inode_pages(inode, 0);
-	return 0;
-}
-
-/*
  * Shared anonymous memory file operations.
  */
 static struct file_operations shm_anon_fops = {
 	.mmap		= shm_anon_mmap,
-	.release	= shm_anon_release,
+	.release	= shm_release,
 };
 
 /*
@@ -254,80 +255,6 @@ err:
 }
 
 /*
- * Get a new shared memory inode.
- */
-static struct inode *shm_get_inode(struct super_block *sb, mode_t mode, dev_t dev, size_t size)
-{
-	struct inode *inode;
-
-	/* create an inode */
-	inode = tmpfs_new_inode(sb, mode, dev);
-	if (!inode)
-		return NULL;
-
-	/* set inode */
-	inode->i_shm = 1;
-	inode->i_size = size;
-
-	return inode;
-}
-
-/*
- * Set up a temporary file.
- */
-static struct file *shm_file_setup(const char *name, size_t size)
-{
-	struct dentry *d_root, *dentry;
-	struct inode *inode;
-	struct file *filp;
-	struct qstr this;
-	int ret;
-
-	/* get tmpfs root */
-	d_root = namei(AT_FDCWD, "/tmp", 0);
-	if (IS_ERR(d_root))
-		return (void *) d_root;
-
-	/* allocate a new dentry */
-	ret = -ENOMEM;
-	this.name = (char *) name;
-	this.len = strlen(name);
-	this.hash = 0;
-	dentry = d_alloc(d_root, &this);
-	if (!dentry)
-		goto err;
-
-	/* get an empty file */
-	ret = -ENFILE;
-	filp = get_empty_filp();
-	if (!filp)
-		goto err_dput;
-
-	/* get an inode */
-	ret = -ENOSPC;
-	inode = shm_get_inode(d_root->d_sb, S_IFREG | S_IRWXUGO, 0, size);
-	if (!inode)
-		goto err_fput;
-
-	/* instantiate dentry */
-	d_instantiate(dentry, inode);
-
-	/* set file */
-	filp->f_dentry = dentry;
-	filp->f_mode = FMODE_READ | FMODE_WRITE;
-	filp->f_op = &shm_fops;
-
-	return filp;
-err_fput:
-	fput(filp);
-err_dput:
-	dput(dentry);
-err:
-	dput(d_root);
-	return ERR_PTR(ret);
-}
-
-/*
  * Create a new shared memory segment.
  */
 static int shm_newseg(key_t key, int shmflg, size_t size)
@@ -335,7 +262,6 @@ static int shm_newseg(key_t key, int shmflg, size_t size)
 	size_t npages = (size + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	struct shmid_kernel *shp;
 	struct file *filp;
-	char name[32];
 	int id;
 
 	/* check size */
@@ -350,12 +276,13 @@ static int shm_newseg(key_t key, int shmflg, size_t size)
 		return -ENOMEM;
 
 	/* setup segment */
-	sprintf(name, "SYSV%08x", key);
-	filp = shm_file_setup(name, size);
+	filp = shm_anon_file(size);
 	if (IS_ERR(filp)) {
 		kfree(shp);
 		return PTR_ERR(filp);
 	}
+
+	filp->f_op = &shm_fops;
 
 	/* register segment */
 	id = ipc_addid(&shm_ids, &shp->shm_perm, SHMMNI);

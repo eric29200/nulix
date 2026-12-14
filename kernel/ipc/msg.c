@@ -113,7 +113,7 @@ static void msg_freeque(int id)
 	msg_bytes -= msq->q_cbytes;
 
 	/* wakeup processes */
-	wake_up(&msq->q_wait);
+	release_wait_queue(&msq->q_wait);
 
 	/* free message queue */
 	kfree(msq);
@@ -214,47 +214,13 @@ int sys_msgsnd(int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg)
 {
 	struct msg_queue *msq;
 	struct msg *msg;
+	int ret;
 
 	/* check parameters */
 	if (msgsz > MSGMAX || (long) msgsz < 0 || msqid < 0 || msgp->mtype < 1)
 		return -EINVAL;
 
-	/* get message queue */
-	msq = (struct msg_queue *) ipc_get(&msg_ids, msqid);
-	if (!msq)
-		return -EINVAL;
-
-retry:
-	/* check message id */
-	if (msg_checkid(msq, msqid))
-		return -EIDRM;
-
-	/* check permissions */
-	if (ipcperms(&msq->q_perm, S_IWUGO))
-		return -EACCES;
-
-	/* message too big */
-	if (msgsz + msq->q_cbytes > msq->q_qbytes || msq->q_qnum + 1 > msq->q_qbytes) {
-		/* don't wait */
-		if (msgflg & IPC_NOWAIT)
-			return -EAGAIN;
-
-		/* go to sleep */
-		sleep_on(&msq->q_wait);
-
-		/* reget message queue */
-		msq = (struct msg_queue *) ipc_get(&msg_ids, msqid);
-		if (!msq)
-			return -EIDRM;
-
-		/* handle signals */
-		if (signal_pending(current))
-			return -EINTR;
-
-		goto retry;
-	}
-
-	/* allocate a new message */
+	/* allocate a new message first : message queue can be removed while we sleep */
 	msg = (struct msg *) kmalloc(sizeof(struct msg));
 	if (!msg)
 		return -ENOMEM;
@@ -271,6 +237,47 @@ retry:
 	msg->m_type = msgp->mtype;
 	msg->m_ts = msgsz;
 	memcpy(msg->m_text, msgp->mtext, msgsz);
+
+	/* get message queue */
+	ret = -EINVAL;
+	msq = (struct msg_queue *) ipc_get(&msg_ids, msqid);
+	if (!msq)
+		goto err;
+
+retry:
+	/* check message id */
+	ret = -EIDRM;
+	if (msg_checkid(msq, msqid))
+		goto err;
+
+	/* check permissions */
+	ret = -EACCES;
+	if (ipcperms(&msq->q_perm, S_IWUGO))
+		goto err;
+
+	/* message too big */
+	if (msgsz + msq->q_cbytes > msq->q_qbytes || msq->q_qnum + 1 > msq->q_qbytes) {
+		/* don't wait */
+		ret = -EAGAIN;
+		if (msgflg & IPC_NOWAIT)
+			goto err;
+
+		/* go to sleep */
+		sleep_on(&msq->q_wait);
+
+		/* reget message queue */
+		ret = -EIDRM;
+		msq = (struct msg_queue *) ipc_get(&msg_ids, msqid);
+		if (!msq)
+			goto err;
+
+		/* handle signals */
+		ret = -EINTR;
+		if (signal_pending(current))
+			goto err;
+
+		goto retry;
+	}
 
 	/* insert message */
 	list_add_tail(&msg->m_list, &msq->q_messages);
@@ -289,6 +296,10 @@ retry:
 	wake_up(&msq->q_wait);
 
 	return 0;
+err:
+	kfree(msg->m_text);
+	kfree(msg);
+	return ret;
 }
 
 /*
@@ -338,6 +349,10 @@ retry:
 		}
 	}
 
+	/* message with the lowest type */
+	if (found_msg)
+		goto found;
+
 	/* no message found */
 	if (msgflg & IPC_NOWAIT)
 		return -ENOMSG;
@@ -362,11 +377,6 @@ found:
 	if (msgsz < msg->m_ts && !(msgflg & MSG_NOERROR))
 		return -E2BIG;
 
-	/* copy message to user space */
-	msgsz = msgsz > msg->m_ts ? msg->m_ts : msgsz;
-	msgp->mtype = msg->m_type;
-	memcpy(msgp->mtext, msg->m_text, msgsz);
-
 	/* remove message from queue */
 	list_del(&msg->m_list);
 
@@ -382,6 +392,11 @@ found:
 
 	/* wake up eventual senders */
 	wake_up(&msq->q_wait);
+
+	/* copy message to user space (can sleep : message must not be in queue anymore) */
+	msgsz = msgsz > msg->m_ts ? msg->m_ts : msgsz;
+	msgp->mtype = msg->m_type;
+	memcpy(msgp->mtext, msg->m_text, msgsz);
 
 	/* free message */
 	kfree(msg->m_text);

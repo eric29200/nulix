@@ -162,7 +162,7 @@ install:
  */
 static int read_default_ldt(void *ptr, uint32_t bytecount)
 {
-	memcpy(ptr, 0, bytecount);
+	memset(ptr, 0, bytecount);
 	return bytecount;
 }
 
@@ -182,7 +182,7 @@ static int read_ldt(void *ptr, uint32_t bytecount)
 		bytecount = LDT_ENTRY_SIZE * LDT_ENTRIES;
 
 	/* number of entries to read */
-	entries_size = current->mm->ldt_size * LDT_ENTRIES;
+	entries_size = current->mm->ldt_size * LDT_ENTRY_SIZE;
 	if (entries_size > bytecount)
 		entries_size = bytecount;
 

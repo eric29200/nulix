@@ -612,10 +612,10 @@ static void handle_signal(struct registers *regs, int sig, siginfo_t *info, stru
 
 	/* sigmask to restore at the end of the handler (sigsuspend : sigmask before sigsuspend) */
 	oldset = current->blocked;
- 	if (!sigisemptyset(&current->saved_sigmask)) {
+	if (current->restore_sigmask) {
 		oldset = current->saved_sigmask;
- 		sigemptyset(&current->saved_sigmask);
- 	}
+		current->restore_sigmask = 0;
+	}
 
 	/* build signal frame on user stack */
 	if (act->sa_flags & SA_SIGINFO)
@@ -809,15 +809,15 @@ int do_signal(struct registers *regs)
 		if (!sig)
 			break;
 
-		/* get signal action */
-		act = &current->sig->action[sig - 1];
-
 		/* traced process */
 		if (sig != SIGKILL) {
 			sig = ptrace_signal(sig, &info);
 			if (!sig)
 				continue;
 		}
+
+		/* get signal action (signal can have been changed by the tracer) */
+		act = &current->sig->action[sig - 1];
 
 		/* ignore signal handler */
 		if (act->sa_handler == SIG_IGN)
@@ -856,9 +856,9 @@ int do_signal(struct registers *regs)
 	}
 
 	/* restore sigmask */
-	if (!sigisemptyset(&current->saved_sigmask)) {
+	if (current->restore_sigmask) {
 		current->blocked = current->saved_sigmask;
-		sigemptyset(&current->saved_sigmask);
+		current->restore_sigmask = 0;
 	}
 
 	/* interrupted system call, no handler : redo it */
@@ -876,7 +876,7 @@ int do_signal(struct registers *regs)
 int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 {
 	struct registers *regs = &current->thread.regs;
-	sigset_t knewset;
+	sigset_t knewset, oldset;
 
 	/* check sigset size */
 	if (sigsetsize != sizeof(sigset_t))
@@ -886,10 +886,8 @@ int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 	if (copy_from_user(&knewset, unewset, sizeof(sigset_t)))
 		return -EFAULT;
 
-	/* set new sigmask */
-	current->saved_sigmask = current->blocked;
-	current->blocked = knewset;
-	sigdelsetmask(&current->blocked, sigmask(SIGKILL) | sigmask(SIGSTOP));
+	sigdelsetmask(&knewset, sigmask(SIGKILL) | sigmask(SIGSTOP));
+	oldset = current->blocked;
 
 	/* get registers */
 	memcpy(regs, &current->thread.regs, sizeof(struct registers));
@@ -897,6 +895,11 @@ int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 	/* wait for signal */
 	regs->eax = -EINTR;
 	for (;;) {
+		/* set new sigmask (an ignored signal restores the old one) */
+		current->saved_sigmask = oldset;
+		current->restore_sigmask = 1;
+		current->blocked = knewset;
+
 		/* sleep, unless a signal is already there */
 		current->state = TASK_SLEEPING;
 		if (!next_signal(current, &current->blocked))

@@ -393,7 +393,7 @@ static ssize_t proc_self_readlink(struct dentry *dentry, char *buf, size_t bufsi
 	UNUSED(dentry);
 
 	/* set target link */
-	len = sprintf(tmp, "%d", current->pid) + 1;
+	len = sprintf(tmp, "%d", current->pid);
 	if (bufsize < len)
 		len = bufsize;
 

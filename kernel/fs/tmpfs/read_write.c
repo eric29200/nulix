@@ -12,6 +12,7 @@ int tmpfs_file_read_locked(struct file *filp, char *buf, size_t count, off_t *pp
 {
 	struct inode *inode = filp->f_dentry->d_inode;
 	size_t page_offset, offset, nr_chars, left;
+	static const char zero[256] = { 0 };
 	struct list_head *pos;
 	struct page *page;
 	int err = 0;
@@ -55,6 +56,19 @@ int tmpfs_file_read_locked(struct file *filp, char *buf, size_t count, off_t *pp
 		buf += nr_chars;
 		left -= nr_chars;
 		page_offset += PAGE_SIZE;
+	}
+
+	/* file was extended without data : missing pages are filled with zeros */
+	while (left && !err) {
+		nr_chars = left > sizeof(zero) ? sizeof(zero) : left;
+		err = __copy_user(buf, zero, nr_chars) ? -EFAULT : 0;
+		if (err)
+			break;
+
+		/* update sizes */
+		*ppos += nr_chars;
+		buf += nr_chars;
+		left -= nr_chars;
 	}
 
 	return count - left ? (int) (count - left) : err;

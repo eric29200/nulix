@@ -15,6 +15,7 @@ static int script_load_binary(struct binprm *bprm)
 	char *s, *interp, *interp_name, *i_arg = NULL;
 	struct binprm bprm_new;
 	struct dentry *dentry;
+	const char *script;
 	size_t t;
 	int ret;
 
@@ -66,12 +67,16 @@ static int script_load_binary(struct binprm *bprm)
 	if (IS_ERR(dentry))
 		return PTR_ERR(dentry);
 
+	/* script to execute : if an interpreter is itself a script, execute this interpreter */
+	script = bprm->interp[0] ? bprm->interp : bprm->filename;
+
 	/* create new binary program */
 	memset(&bprm_new, 0, sizeof(struct binprm));
 	bprm_new.filename = bprm->filename;
+	strncpy(bprm_new.interp, interp, sizeof(bprm_new.interp) - 1);
 	bprm_new.sh_bang = bprm->sh_bang;
 	bprm_new.argc = 2 + (i_arg ? 1 : 0);
-	bprm_new.argv_len = strlen(interp_name) + 1 + (i_arg ? strlen(i_arg) + 1: 0) + strlen(bprm->filename) + 1;
+	bprm_new.argv_len = strlen(interp_name) + 1 + (i_arg ? strlen(i_arg) + 1: 0) + strlen(script) + 1;
 	bprm_new.envc = bprm->envc;
 	bprm_new.envp_len = bprm->envp_len;
 
@@ -92,7 +97,7 @@ static int script_load_binary(struct binprm *bprm)
 	copy_strings(&bprm_new, 1, &interp_name);
 	if (i_arg)
 		copy_strings(&bprm_new, 1, &i_arg);
-	copy_strings(&bprm_new, 1, (char **) &bprm->filename);
+	copy_strings(&bprm_new, 1, (char **) &script);
 
 	/* copy old arguments */
 	if (bprm->argc > 1) {

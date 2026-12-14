@@ -93,8 +93,12 @@ static int task_copy_flags(struct task *task, struct task *parent, unsigned long
 static int task_copy_signals(struct task *task, struct task *parent, unsigned long clone_flags)
 {
 	/* init signals */
-	sigemptyset(&task->blocked);
+	if (parent)
+		task->blocked = parent->blocked;
+	else
+		sigemptyset(&task->blocked);
 	sigemptyset(&task->saved_sigmask);
+	task->restore_sigmask = 0;
 	init_sigpending(&task->pending);
 
 	/* clone signal handlers */

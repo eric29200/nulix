@@ -88,13 +88,13 @@ static pid_t do_wait(pid_t pid, int *wstatus, int options, struct rusage *ru)
 			task = list_entry(pos, struct task, list);
 
 			/* check task (see man waitpid) */
-			if (pid > 0 && task->pid != pid)
+			if (task->parent != current)
+				continue;
+			else if (pid > 0 && task->pid != pid)
 				continue;
 			else if (pid == 0 && task->pgrp != current->pgrp)
 				continue;
 			else if (pid < -1 && task->pgrp != -pid)
-				continue;
-			else if (pid == -1 && task->parent != current)
 				continue;
 
 			has_children = 1;

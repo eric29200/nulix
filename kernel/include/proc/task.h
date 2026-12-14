@@ -149,6 +149,7 @@ struct task {
 	struct sigpending		pending;			/* pending signals */
 	sigset_t			blocked;			/* blocked signals */
 	sigset_t			saved_sigmask;			/* saved signals mask */
+	int				restore_sigmask;		/* saved signals mask must be restored */
 	struct task_io_accounting	ioac;				/* i/o accounting */
 	struct rlimit			rlim[RLIM_NLIMITS];		/* resource limits */
 	unsigned long			sas_ss_sp;			/* alternate signal stack address */
@@ -184,6 +185,7 @@ struct task_registers {
  */
 struct binprm {
 	char				buf[128];
+	char				interp[128];
 	const char *			filename;
 	struct dentry *			dentry;
 	char *				buf_args;

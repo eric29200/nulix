@@ -95,7 +95,7 @@ static void sem_freeary(int id)
 		un->semid = -1;
 
 	/* wake up processes */
-	wake_up(&sma->sem_wait);
+	release_wait_queue(&sma->sem_wait);
 
 	/* update global stats */
 	used_sems -= sma->sem_nsems;
@@ -240,6 +240,12 @@ static int sem_allocundos(struct sem_array *sma, struct sem_undo **unp, int semi
 	un = (struct sem_undo *) kmalloc(size);
 	if (!un)
 		return -ENOMEM;
+
+	/* semaphores array may have been removed while we slept */
+	if (ipc_get(&sem_ids, semid) != &sma->sem_perm || sem_checkid(sma, semid)) {
+		kfree(un);
+		return -EIDRM;
+	}
 
 	/* set undo requests structure */
 	memset(un, 0, size);

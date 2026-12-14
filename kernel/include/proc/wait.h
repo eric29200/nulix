@@ -42,6 +42,7 @@ void init_waitqueue_entry(struct wait_queue *wait, struct task *task);
 void init_waitqueue_func_entry(struct wait_queue *q, wait_queue_func_t func);
 void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait);
 void remove_wait_queue(struct wait_queue *wait);
+void release_wait_queue(struct wait_queue_head *head);
 void sleep_on(struct wait_queue_head *wq);
 void wake_up(struct wait_queue_head *wq);
 

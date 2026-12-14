@@ -425,6 +425,28 @@ void wake_up(struct wait_queue_head *wq)
 }
 
 /*
+ * Wake up all tasks sleeping on a wait queue, and detach them : wait queue can then be freed.
+ */
+void release_wait_queue(struct wait_queue_head *wq)
+{
+	struct list_head *entry;
+	unsigned long flags;
+
+	irq_save(flags);
+
+	wake_up(wq);
+	while (!list_empty(&wq->task_list)) {
+		entry = wq->task_list.next;
+		list_del(entry);
+
+		/* woken up task will remove its entry */
+		INIT_LIST_HEAD(entry);
+	}
+
+	irq_restore(flags);
+}
+
+/*
  * Get task with a pid.
  */
 struct task *get_task(pid_t pid)

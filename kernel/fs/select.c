@@ -363,10 +363,12 @@ int sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exce
 	}
 
 	/* restore sigmask and delete masked pending signals */
-	if (ret == -EINTR && sigmask)
-		current->saved_sigmask = current_sigmask;
-	else if (sigmask)
-		current->blocked = current_sigmask;
+	if (ret == -EINTR && sigmask) {
+ 		current->saved_sigmask = current_sigmask;
+		current->restore_sigmask = 1;
+	} else if (sigmask) {
+ 		current->blocked = current_sigmask;
+	}
 
 	return ret;
 }
@@ -408,10 +410,12 @@ int sys_ppoll(struct pollfd *fds, size_t nfds, struct old_timespec *ts, const si
 	}
 
 	/* restore sigmask and delete masked pending signals */
-	if (ret == -EINTR && sigmask)
-		current->saved_sigmask = current_sigmask;
-	else if (sigmask)
-		current->blocked = current_sigmask;
+	if (ret == -EINTR && sigmask) {
+ 		current->saved_sigmask = current_sigmask;
+		current->restore_sigmask = 1;
+	} else if (sigmask) {
+ 		current->blocked = current_sigmask;
+	}
 
 	return ret;
 }
