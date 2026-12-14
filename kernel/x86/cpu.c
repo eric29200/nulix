@@ -203,6 +203,14 @@ int cpu_has_feature(uint32_t feature)
 }
 
 /*
+ * Get boot CPU features.
+ */
+uint32_t cpu_get_features()
+{
+	return boot_cpu_data.x86_capability;
+}
+
+/*
  * Init boot CPU.
  */
 static void init_boot_cpu()

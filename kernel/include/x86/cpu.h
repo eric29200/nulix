@@ -9,6 +9,7 @@
 
 void init_cpu();
 int cpu_has_feature(uint32_t feature);
+uint32_t cpu_get_features();
 size_t get_cpuinfo(char *page);
 
 #endif

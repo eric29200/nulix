@@ -87,6 +87,8 @@
 #define AT_PLATFORM 	15	/* string identifying CPU for optimizations */
 #define AT_HWCAP	16	/* arch dependent hints at CPU capabilities */
 #define AT_CLKTCK 	17	/* frequency at which times() increments */
+#define AT_SECURE	23	/* secure mode (set uid/gid program) */
+#define AT_RANDOM	25	/* address of 16 random bytes */
 
 
 /* relocate ET_DYN program at 2 GB (needed to make sure brk can grow without intersecting vmas) */

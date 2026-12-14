@@ -5,6 +5,8 @@
 #include <mm/mm.h>
 #include <fs/fs.h>
 #include <sys/syscall.h>
+#include <drivers/char/mem.h>
+#include <x86/cpu.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -15,7 +17,8 @@
 #define ELF_PAGEOFFSET(_v)	((_v) & (ELF_MIN_ALIGN - 1))
 #define ELF_PAGEALIGN(_v)	(((_v) + ELF_MIN_ALIGN - 1) & ~(ELF_MIN_ALIGN - 1))
 
-#define DLINFO_ITEMS		12
+#define DLINFO_ITEMS		16		/* number of auxiliary table entries (including AT_NULL) */
+#define AT_RANDOM_LEN		16		/* number of random bytes given to user space */
 
 /*
  * Check header file
@@ -92,16 +95,24 @@ static void padzero(unsigned long elf_bss)
  */
 static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header, unsigned long load_addr, unsigned long load_bias, unsigned long interp_load_addr)
 {
-	unsigned long sp, *csp, start, end;
-	unsigned long args_str;
+	unsigned long sp, *csp, start, end, args_str, random_addr;
 	int i;
 
 	/* setup stack */
 	sp = USTACK_START;
 	sp -= bprm->argv_len + bprm->envp_len;
 	args_str = sp;
+
+	/* random bytes (used by the C library to init stack protector) */
+	sp = (sp - AT_RANDOM_LEN) & ~15UL;
+	random_addr = sp;
+
+	/* auxiliary table, argc, argv and envp */
 	sp -= 2 * DLINFO_ITEMS * sizeof(unsigned long);
 	sp -= (1 + (bprm->argc + 1) + (bprm->envc + 1)) * sizeof(unsigned long);
+
+	/* i386 ABI : stack must be 16 bytes aligned at program entry */
+	sp &= ~15UL;
 
 	/* map initial stack */
 	start = PAGE_ALIGN_DOWN(sp);
@@ -110,6 +121,9 @@ static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header,
 
 	/* put string arguments at the end of the stack */
 	memcpy((void *) args_str, bprm->buf_args, bprm->argv_len + bprm->envp_len);
+
+	/* put random bytes */
+	random_read(NULL, (char *) random_addr, AT_RANDOM_LEN, NULL);
 
 	/* put argc */
 	csp = (unsigned long *) sp;
@@ -149,6 +163,11 @@ static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header,
 	AUX_ENT(AT_EUID, current->euid);
 	AUX_ENT(AT_GID, current->gid);
 	AUX_ENT(AT_EGID, current->egid);
+	AUX_ENT(AT_SECURE, current->uid != current->euid || current->gid != current->egid);
+	AUX_ENT(AT_CLKTCK, USER_HZ);
+	AUX_ENT(AT_HWCAP, cpu_get_features());
+	AUX_ENT(AT_RANDOM, random_addr);
+	AUX_ENT(AT_NULL, 0);
 #undef AUX_ENT
 
 	return sp;
@@ -467,6 +486,14 @@ static int elf_load_binary(struct binprm *bprm)
 
 	/* change task name */
 	memcpy(current->name, name, TASK_NAME_LEN);
+
+	/* clear registers */
+	current->thread.regs.ebx = 0;
+	current->thread.regs.ecx = 0;
+	current->thread.regs.edx = 0;
+	current->thread.regs.esi = 0;
+	current->thread.regs.edi = 0;
+	current->thread.regs.ebp = 0;
 
 	/* setup task entry and stack pointer */
 	current->thread.regs.eip = elf_entry;

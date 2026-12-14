@@ -230,6 +230,13 @@ enter_user_mode:
 
 	push $USER_CSEG			/* code segment to restore */
 	push %ebx
+	xorl %eax, %eax			/* clear registers (i386 ABI : edx = function to register with atexit()) */
+	xorl %ebx, %ebx
+	xorl %ecx, %ecx
+	xorl %edx, %edx
+	xorl %esi, %esi
+	xorl %edi, %edi
+	xorl %ebp, %ebp
 	iret
 
 .global return_user_mode
