@@ -102,7 +102,7 @@ int devpts_put_inode(struct inode *inode)
 		return -EINVAL;
 
 	/* free inode */
-	if (inode->i_count && !inode->i_nlinks) {
+	if (!inode->i_count && !inode->i_nlinks) {
 		inode->i_size = 0;
 		clear_inode(inode);
 		return 0;

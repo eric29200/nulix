@@ -220,6 +220,10 @@ struct dentry *d_alloc_root(struct inode *root_inode)
 {
 	struct dentry *dentry;
 
+	/* root inode can't be read */
+	if (!root_inode)
+		return NULL;
+
 	/* allocate a new dentry */
 	dentry = d_alloc(NULL, &(const struct qstr) { "/", 1, 0 });
 	if (!dentry)

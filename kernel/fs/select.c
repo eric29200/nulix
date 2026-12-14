@@ -61,9 +61,13 @@ static void do_pollfd(struct pollfd *fds, int *count, struct poll_table *wait)
 
 	/* get file */
 	filp = fget(fds->fd);
-	if (filp) {
-		/* call specific poll */
-		mask = POLLNVAL;
+	if (!filp) {
+		/* negative file descriptors are ignored */
+		if (fds->fd >= 0)
+			mask = POLLNVAL;
+	} else {
+		/* call specific poll (files without poll method are always ready) */
+		mask = POLLIN | POLLOUT | POLLRDNORM | POLLWRNORM;
 		if (filp->f_op && filp->f_op->poll)
 			mask = filp->f_op->poll(filp, wait);
 

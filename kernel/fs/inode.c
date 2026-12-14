@@ -163,6 +163,35 @@ static int __free_inodes()
 }
 
 /*
+ * Release all inodes of a super block, which is going to be unmounted.
+ */
+void invalidate_inodes(struct super_block *sb)
+{
+	struct list_head *pos;
+	struct inode *inode;
+
+repeat:
+	list_for_each(pos, &inode_in_use) {
+		inode = list_entry(pos, struct inode, i_list);
+
+		/* other super block, inode still used or already being released */
+		if (inode->i_sb != sb || inode->i_count || test_bit(&inode->i_state, I_FREEING))
+			continue;
+
+		/* inode only exists in memory : remove it, with its data */
+		if (test_bit(&inode->i_state, I_PINNED)) {
+			inode->i_nlinks = 0;
+			sb->s_op->put_inode(inode);
+		} else {
+			clear_inode(inode);
+		}
+
+		/* list can change while we sleep */
+		goto repeat;
+	}
+}
+
+/*
  * Try to free inodes.
  */
 static void try_to_free_inodes(int count)

@@ -342,7 +342,7 @@ out:
 /*
  * Detach a loop device.
  */
-static int loop_clr_fd(struct loop_device *lo)
+static int loop_clr_fd(struct loop_device *lo, dev_t dev)
 {
 	struct dentry *dentry = lo->lo_dentry;
 
@@ -353,6 +353,13 @@ static int loop_clr_fd(struct loop_device *lo)
 	/* still busy */
 	if (lo->lo_count > 1)
 		return -EBUSY;
+
+	/* write dirty buffers and forget them : next file will have other data */
+	invalidate_buffers(dev);
+
+	/* device detached by another task while we slept */
+	if (lo->lo_dentry != dentry)
+		return -ENXIO;
 
 	/* release file */
 	if (lo->lo_backing_file)
@@ -424,13 +431,21 @@ static int loop_configure(struct loop_device *lo, dev_t dev, struct loop_config 
 {
 	int ret;
 
+	/* device already attached */
+	if (lo->lo_dentry)
+		return -EBUSY;
+
 	/* set status */
 	ret = loop_set_status(lo, &config->info);
 	if (ret)
 		return ret;
 
 	/* attach device */
-	return loop_set_fd(lo, dev, config->fd);
+	ret = loop_set_fd(lo, dev, config->fd);
+	if (ret && !lo->lo_dentry)
+		lo->lo_offset = 0;
+
+	return ret;
 }
 
 /*
@@ -535,7 +550,7 @@ static int lo_ioctl(struct inode *inode, struct file *filp, int request, unsigne
 		case LOOP_SET_FD:
 			return loop_set_fd(lo, inode->i_rdev, arg);
 		case LOOP_CLR_FD:
-			return loop_clr_fd(lo);
+			return loop_clr_fd(lo, inode->i_rdev);
 		case LOOP_GET_STATUS64:
 			return loop_get_status(lo, (struct loop_info64 *) arg);
 		case LOOP_CONFIGURE:
@@ -548,7 +563,7 @@ static int lo_ioctl(struct inode *inode, struct file *filp, int request, unsigne
 		case BLKGETSIZE64:
 			if (!lo->lo_dentry)
 				return -ENXIO;
-			*((uint64_t *) arg) = loop_sizes[lo->lo_number] * BLOCK_SIZE;
+			*((uint64_t *) arg) = (uint64_t) loop_sizes[lo->lo_number] * BLOCK_SIZE;
 			break;
 		case BLKBSZGET:
 		case BLKBSZSET:

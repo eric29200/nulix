@@ -689,6 +689,24 @@ int sys_sync()
 }
 
 /*
+ * Forget content of all buffers of a device : they will be read again.
+ */
+void invalidate_buffers(dev_t dev)
+{
+	struct buffer_head *bh;
+	struct list_head *pos;
+
+	/* write dirty buffers */
+	sync_buffers(dev);
+
+	list_for_each(pos, &used_list) {
+		bh = list_entry(pos, struct buffer_head, b_list);
+		if (bh->b_dev == dev && !bh->b_count && !buffer_locked(bh))
+			mark_buffer_uptodate(bh, 0);
+	}
+}
+
+/*
  * Set blocksize of a device.
  */
 void set_blocksize(dev_t dev, size_t blocksize)
@@ -713,8 +731,8 @@ void set_blocksize(dev_t dev, size_t blocksize)
 	if (blksize_size[major(dev)][minor(dev)] == blocksize)
 		return;
 
- 	/* sync buffers */
-	sync_buffers(dev);
+	/* buffers with another size won't see next writes */
+	invalidate_buffers(dev);
 
 	/* set block size */
 	blksize_size[major(dev)][minor(dev)] = blocksize;

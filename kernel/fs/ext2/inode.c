@@ -331,7 +331,7 @@ static int ext2_inode_getblk(struct inode *inode, int inode_block, struct buffer
 
 	/* link block */
 	ext2_inode->i_data[inode_block] = block;
-	inode->i_blocks++;
+	inode->i_blocks += inode->i_sb->s_blocksize >> 9;
 	mark_inode_dirty(inode);
 
 	/* new indirect block */
@@ -420,6 +420,8 @@ static int ext2_block_getblk(struct inode *inode, struct buffer_head *bh, int bl
 	((uint32_t *) bh->b_data)[block_block] = block;
 	mark_buffer_dirty(bh);
 	brelse(bh);
+	inode->i_blocks += inode->i_sb->s_blocksize >> 9;
+	mark_inode_dirty(inode);
 
 	/* new indirect block */
 	if (new_bh) {
@@ -469,7 +471,7 @@ int ext2_get_block(struct inode *inode, uint32_t block, struct buffer_head *bh_r
 	addr_per_block = sb->s_blocksize / 4;
 
 	/* check block number */
-	if (block > EXT2_NDIR_BLOCKS + addr_per_block
+	if (block >= EXT2_NDIR_BLOCKS + addr_per_block
 			+ addr_per_block * addr_per_block
 			+ addr_per_block * addr_per_block * addr_per_block)
 		return -EIO;
@@ -518,24 +520,15 @@ int ext2_get_block(struct inode *inode, uint32_t block, struct buffer_head *bh_r
  */
 struct buffer_head *ext2_bread(struct inode *inode, uint32_t block, int create)
 {
-	struct super_block *sb = inode->i_sb;
-	struct buffer_head tmp = { 0 }, *bh;
+	struct buffer_head tmp = { 0 };
 
 	/* get block */
 	if (ext2_get_block(inode, block, &tmp, create))
 		return NULL;
 
 	/* new buffer : hash and clear it */
-	if (buffer_new(&tmp)) {
-		bh = getblk(inode->i_dev, tmp.b_block, sb->s_blocksize);
-		if (!bh)
-			return NULL;
-
-		memset(bh->b_data, 0, bh->b_size);
-		mark_buffer_dirty(bh);
-		mark_buffer_uptodate(bh, 1);
-		return bh;
-	}
+	if (buffer_new(&tmp))
+		return ext2_get_new_buffer(inode, tmp.b_block);
 
 	/* read block on disk */
 	return bread(inode->i_dev, tmp.b_block, inode->i_sb->s_blocksize);

@@ -2,12 +2,23 @@
 #include <fs/ext2_fs.h>
 #include <fcntl.h>
 
-#define DIRECT_BLOCK(inode)			(((inode)->i_size + (inode)->i_sb->s_blocksize - 1) / (inode)->i_sb->s_blocksize)
-#define INDIRECT_BLOCK(inode, offset)		((int) DIRECT_BLOCK((inode)) - offset)
-#define DINDIRECT_BLOCK(inode, offset)		((int) DIRECT_BLOCK(inode) / addr_per_block)
-#define TINDIRECT_BLOCK(inode, offset)		(((int) DIRECT_BLOCK(inode) - (addr_per_block * addr_per_block 	\
-						+ addr_per_block + EXT2_NDIR_BLOCKS)) 				\
-						/ (addr_per_block * addr_per_block))
+#define DIRECT_BLOCK(inode)			((int) (((inode)->i_size + (inode)->i_sb->s_blocksize - 1) / (inode)->i_sb->s_blocksize))
+#define INDIRECT_BLOCK(inode, offset)		(DIRECT_BLOCK(inode) - (offset))
+#define DINDIRECT_BLOCK(inode, offset)		((DIRECT_BLOCK(inode) - (offset)) / addr_per_block)
+#define TINDIRECT_BLOCK(inode, offset)		((DIRECT_BLOCK(inode) - (offset)) / (addr_per_block * addr_per_block))
+
+/*
+ * Free a block and update number of blocks of inode.
+ */
+static void ext2_release_block(struct inode *inode, uint32_t block)
+{
+	uint32_t nr_sectors = inode->i_sb->s_blocksize >> 9;
+
+	ext2_free_block(inode, block);
+
+	/* number of blocks can be wrong on disk */
+	inode->i_blocks -= inode->i_blocks > nr_sectors ? nr_sectors : inode->i_blocks;
+}
 
 /*
  * Free Ext2 direct blocks.
@@ -24,7 +35,7 @@ static void ext2_free_direct_blocks(struct inode *inode)
 
 		/* free block */
 		if (ext2_inode->i_data[i]) {
-			ext2_free_block(inode, ext2_inode->i_data[i]);
+			ext2_release_block(inode, ext2_inode->i_data[i]);
 			ext2_inode->i_data[i] = 0;
 		}
 	}
@@ -54,12 +65,11 @@ static void ext2_free_indirect_blocks(struct inode *inode, int offset, uint32_t 
 			i = 0;
 
 		/* free block */
-		if (blocks[i])
-			ext2_free_block(inode, blocks[i]);
-
-		/* mark parent block dirty */
-		blocks[i] = 0;
-		mark_buffer_dirty(bh);
+		if (blocks[i]) {
+			ext2_release_block(inode, blocks[i]);
+			blocks[i] = 0;
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used address */
@@ -69,7 +79,7 @@ static void ext2_free_indirect_blocks(struct inode *inode, int offset, uint32_t 
 
 	/* indirect block not used anymore : free it */
 	if (i >= addr_per_block) {
-		ext2_free_block(inode, *block);
+		ext2_release_block(inode, *block);
 		*block = 0;
 	}
 
@@ -100,13 +110,11 @@ static void ext2_free_dindirect_blocks(struct inode *inode, int offset, uint32_t
 		if (i < 0)
 			i = 0;
 
-		/* free block */
-		if (blocks[i])
-			ext2_free_indirect_blocks(inode, offset + (i / addr_per_block), &blocks[i], addr_per_block);
-
-		/* mark parent block dirty */
-		blocks[i] = 0;
-		mark_buffer_dirty(bh);
+		/* free blocks (first indirect block can still be used) */
+		if (blocks[i]) {
+			ext2_free_indirect_blocks(inode, offset + i * addr_per_block, &blocks[i], addr_per_block);
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used address */
@@ -116,7 +124,7 @@ static void ext2_free_dindirect_blocks(struct inode *inode, int offset, uint32_t
 
 	/* indirect block not used anymore : free it */
 	if (i >= addr_per_block) {
-		ext2_free_block(inode, *block);
+		ext2_release_block(inode, *block);
 		*block = 0;
 	}
 
@@ -147,13 +155,11 @@ static void ext2_free_tindirect_blocks(struct inode *inode, int offset, uint32_t
 		if (i < 0)
 			i = 0;
 
-		/* free block */
-		if (blocks[i])
-			ext2_free_dindirect_blocks(inode, offset + (i / addr_per_block), &blocks[i], addr_per_block);
-
-		/* mark parent block dirty */
-		blocks[i] = 0;
-		mark_buffer_dirty(bh);
+		/* free blocks (first indirect block can still be used) */
+		if (blocks[i]) {
+			ext2_free_dindirect_blocks(inode, offset + i * addr_per_block * addr_per_block, &blocks[i], addr_per_block);
+			mark_buffer_dirty(bh);
+		}
 	}
 
 	/* get first used address */
@@ -163,7 +169,7 @@ static void ext2_free_tindirect_blocks(struct inode *inode, int offset, uint32_t
 
 	/* indirect block not used anymore : free it */
 	if (i >= addr_per_block) {
-		ext2_free_block(inode, *block);
+		ext2_release_block(inode, *block);
 		*block = 0;
 	}
 

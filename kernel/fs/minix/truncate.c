@@ -3,11 +3,11 @@
 #include <fcntl.h>
 #include <stdio.h>
 
-#define DIRECT_BLOCK(inode)				(((int) (inode)->i_size + 1023) >> 10)
+#define DIRECT_BLOCK(inode)				((int) (((inode)->i_size + 1023) >> 10))
 #define INDIRECT_BLOCK(inode, offset)			(DIRECT_BLOCK(inode) - offset)
 #define V1_DINDIRECT_BLOCK(inode, offset)		((DIRECT_BLOCK(inode) - offset) >> 9)
 #define V2_DINDIRECT_BLOCK(inode, offset)		((DIRECT_BLOCK(inode) - offset) >> 8)
-#define TINDIRECT_BLOCK(inode, offset)			((DIRECT_BLOCK(inode) - offset) >> 8)
+#define TINDIRECT_BLOCK(inode, offset)			((DIRECT_BLOCK(inode) - offset) >> 16)
 
 /*
  * Free direct blocks.
@@ -241,7 +241,7 @@ static void V2_minix_free_tindirect_blocks(struct inode *inode, int offset, uint
 			i = 0;
 
 		if (blocks[i]) {
-			V2_minix_free_dindirect_blocks(inode, offset + (i << 8), &blocks[i]);
+			V2_minix_free_dindirect_blocks(inode, offset + (i << 16), &blocks[i]);
 			mark_buffer_dirty(bh);
 		}
 	}

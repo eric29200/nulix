@@ -159,7 +159,7 @@ struct inode *minix_new_inode(struct super_block *sb)
 
 	/* no free inode */
 	if (j == -1) {
-		iput(inode);
+		clear_inode(inode);
 		return NULL;
 	}
 

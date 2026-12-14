@@ -438,9 +438,8 @@ static int do_mount(dev_t dev, const char *dev_name, const char *dir_name, const
 
 	/* resolove mount point */
 	dir_dentry = lookup_dentry(AT_FDCWD, NULL, dir_name, 1);
-	ret = PTR_ERR(dir_dentry);
 	if (IS_ERR(dir_dentry))
-		goto err;
+		return PTR_ERR(dir_dentry);
 
 	/* no such entry */
 	ret = -ENOENT;
@@ -471,12 +470,19 @@ static int do_mount(dev_t dev, const char *dev_name, const char *dir_name, const
 	/* add mounted file system */
 	ret = add_vfs_mount(dev, dev_name, dir_name, flags, sb);
 	if (ret)
-		goto err;
+		goto err_sb;
 
 	/* set mount */
 	d_mount(dir_dentry, sb->s_root);
 
 	return 0;
+err_sb:
+	/* release super block */
+	dput(sb->s_root);
+	sb->s_root = NULL;
+	if (sb->s_op && sb->s_op->put_super)
+		sb->s_op->put_super(sb);
+	sb->s_dev = 0;
 err:
 	dput(dir_dentry);
 	return ret;
@@ -491,6 +497,7 @@ static int do_sys_mount(char *dev_name, char *dir_name, char *type, unsigned lon
 	struct dentry *dentry;
 	struct inode *inode;
 	dev_t dev;
+	int ret;
 
 	/* only root can mount */
 	if (!suser())
@@ -530,7 +537,14 @@ static int do_sys_mount(char *dev_name, char *dir_name, char *type, unsigned lon
 			return -EMFILE;
 	}
 
-	return do_mount(dev, dev_name, dir_name, type, flags, data);
+	/* mount */
+	ret = do_mount(dev, dev_name, dir_name, type, flags, data);
+
+	/* on error, release unnamed device */
+	if (ret)
+		put_unnamed_dev(dev);
+
+	return ret;
 }
 
 /*
@@ -692,6 +706,9 @@ static int do_umount(dev_t dev, int flags)
 
 	/* remove mounted file system */
 	del_vfs_mount(sb);
+
+	/* release inodes : super block will be reused */
+	invalidate_inodes(sb);
 
 	/* release super block */
 	if (sb->s_op && sb->s_op->put_super)

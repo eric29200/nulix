@@ -86,10 +86,8 @@ static int V1_minix_read_inode(struct inode *inode)
 
 	/* read inode store block */
 	bh = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
-	if (!bh) {
-		iput(inode);
+	if (!bh)
 		return -EIO;
-	}
 
 	/* get raw inode */
 	raw_inode = &((struct minix_inode *) bh->b_data)[(inode->i_ino - 1) % inodes_per_block];
@@ -151,10 +149,8 @@ static int V2_minix_read_inode(struct inode *inode)
 
 	/* read inode store block */
 	bh = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
-	if (!bh) {
-		iput(inode);
+	if (!bh)
 		return -EIO;
-	}
 
 	/* get raw inode */
 	raw_inode = &((struct minix2_inode *) bh->b_data)[(inode->i_ino - 1) % inodes_per_block];
@@ -223,10 +219,8 @@ static int V1_minix_write_inode(struct inode *inode)
 
 	/* read inode store block */
 	bh = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
-	if (!bh) {
-		iput(inode);
+	if (!bh)
 		return -EIO;
-	}
 
 	/* get raw inode */
 	raw_inode = &((struct minix_inode *) bh->b_data)[(inode->i_ino - 1) % inodes_per_block];
@@ -268,10 +262,8 @@ static int V2_minix_write_inode(struct inode *inode)
 
 	/* read inode store block */
 	bh = bread(inode->i_dev, block, inode->i_sb->s_blocksize);
-	if (!bh) {
-		iput(inode);
+	if (!bh)
 		return -EIO;
-	}
 
 	/* get raw inode */
 	raw_inode = &((struct minix2_inode *) bh->b_data)[(inode->i_ino - 1) % inodes_per_block];
@@ -756,24 +748,15 @@ int minix_get_block(struct inode *inode, uint32_t block, struct buffer_head *bh_
  */
 struct buffer_head *minix_bread(struct inode *inode, int block, int create)
 {
-	struct super_block *sb = inode->i_sb;
-	struct buffer_head tmp = { 0 }, *bh;
+	struct buffer_head tmp = { 0 };
 
 	/* get block */
 	if (minix_get_block(inode, block, &tmp, create))
 		return NULL;
 
 	/* new buffer : hash and clear it */
-	if (buffer_new(&tmp)) {
-		bh = getblk(inode->i_dev, tmp.b_block, sb->s_blocksize);
-		if (!bh)
-			return NULL;
-
-		memset(bh->b_data, 0, bh->b_size);
-		mark_buffer_dirty(bh);
-		mark_buffer_uptodate(bh, 1);
-		return bh;
-	}
+	if (buffer_new(&tmp))
+		return minix_get_new_buffer(inode, tmp.b_block);
 
 	/* read block on disk */
 	return bread(inode->i_dev, tmp.b_block, inode->i_sb->s_blocksize);

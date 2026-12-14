@@ -587,10 +587,11 @@ out:
 int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode *new_dir, struct dentry *new_dentry)
 {
 	struct inode *old_inode = old_dentry->d_inode, *new_inode = new_dentry->d_inode;
+	struct buffer_head *old_bh = NULL, *new_bh = NULL, *dir_bh = NULL;
 	struct minix_sb_info *sbi = minix_sb(old_dir->i_sb);
-	struct buffer_head *old_bh = NULL, *new_bh = NULL;
 	struct minix_dir_entry *old_de, *new_de;
 	ino_t old_ino, new_ino;
+	char *de;
 	int ret;
 
 	/* find old entry */
@@ -608,6 +609,14 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 	/* check old inode */
 	if (old_inode->i_ino != old_ino)
 		goto out;
+
+	/* directory moved to another parent : get its first block, which contains ".." entry */
+	if (S_ISDIR(old_inode->i_mode) && old_dir != new_dir) {
+		ret = -EIO;
+		dir_bh = minix_bread(old_inode, 0, 0);
+		if (!dir_bh)
+			goto out;
+	}
 
 	/* find new entry (if exists) or add new one */
 	new_bh = minix_find_entry(new_dir, new_dentry->d_name.name, new_dentry->d_name.len, &new_de);
@@ -628,6 +637,11 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 		if (old_inode->i_ino == new_inode->i_ino)
 			goto out;
 
+		/* replaced directory must be empty */
+		ret = -ENOTEMPTY;
+		if (S_ISDIR(new_inode->i_mode) && !minix_empty_dir(new_inode))
+			goto out;
+
 		/* modify new directory entry inode */
 		if (sbi->s_version == MINIX_V3)
 			((struct minix3_dir_entry *) new_de)->d_inode = old_inode->i_ino;
@@ -636,7 +650,10 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 		mark_buffer_dirty(new_bh);
 
 		/* update new inode */
-		new_inode->i_nlinks--;
+		if (S_ISDIR(new_inode->i_mode))
+			new_inode->i_nlinks = 0;
+		else
+			new_inode->i_nlinks--;
 		new_inode->i_atime = new_inode->i_mtime = CURRENT_TIME;
 		mark_inode_dirty(new_inode);
 	} else {
@@ -656,6 +673,23 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 	}
 	mark_buffer_dirty(old_bh);
 
+	/* move a directory : update ".." entry */
+	if (dir_bh) {
+		de = dir_bh->b_data + sbi->s_dirsize;
+		if (sbi->s_version == MINIX_V3)
+			((struct minix3_dir_entry *) de)->d_inode = new_dir->i_ino;
+		else
+			((struct minix_dir_entry *) de)->d_inode = new_dir->i_ino;
+		mark_buffer_dirty(dir_bh);
+	}
+
+	/* move a directory : update links of parents */
+	if (S_ISDIR(old_inode->i_mode)) {
+		old_dir->i_nlinks--;
+		if (!new_inode)
+			new_dir->i_nlinks++;
+	}
+
 	/* update old and new directories */
 	old_dir->i_atime = old_dir->i_mtime = CURRENT_TIME;
 	mark_inode_dirty(old_dir);
@@ -668,6 +702,7 @@ int minix_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode 
 out:
 	brelse(old_bh);
 	brelse(new_bh);
+	brelse(dir_bh);
 	return ret;
 }
 

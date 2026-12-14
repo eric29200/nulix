@@ -502,6 +502,14 @@ int generic_file_write(struct file *filp, const char *buf, size_t count, off_t *
 	/* get position or handle append flag */
 	pos = filp->f_flags & O_APPEND ? inode->i_size : *ppos;
 
+	/* limit file size */
+	if (pos >= MAX_FILE_SIZE) {
+		ret = -EFBIG;
+		count = 0;
+	} else if (pos + count > MAX_FILE_SIZE) {
+		count = MAX_FILE_SIZE - pos;
+	}
+
 	/* write page by page */
 	while (count) {
 		/* compute offset in page */

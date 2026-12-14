@@ -24,6 +24,7 @@
 #define NR_SUPER			256
 #define MAX_INODES			4096
 #define PATH_MAX			4096
+#define MAX_FILE_SIZE			0xFFFFF000LL
 
 #define MS_RDONLY			1
 #define MS_NOSUID			2
@@ -346,6 +347,7 @@ int brw_page(int rw, struct page *page, dev_t dev, uint32_t *blocks, size_t nr_b
 void brelse(struct buffer_head *bh);
 void bforget(dev_t dev, uint32_t block, size_t blocksize);
 void sync_dev(dev_t dev);
+void invalidate_buffers(dev_t dev);
 void sync_buffers(dev_t dev);
 int bdflush(void *arg);
 void init_buffer();
@@ -368,6 +370,7 @@ struct inode *iget(struct super_block *sb, ino_t ino);
 void iput(struct inode *inode);
 struct inode *get_empty_inode(struct super_block *sb);
 void clear_inode(struct inode *inode);
+void invalidate_inodes(struct super_block *sb);
 void add_to_inode_cache(struct inode *inode);
 struct inode *find_inode(struct super_block *sb, ino_t ino);
 void sync_inodes(dev_t dev);
