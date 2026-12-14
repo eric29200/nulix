@@ -9,6 +9,9 @@
 
 int sys_clock_gettime64(clockid_t clockid, struct timespec *tp);
 int sys_clock_gettime32(clockid_t clockid, struct old_timespec *tp);
+int sys_clock_getres64(clockid_t clockid, struct timespec *tp);
+int sys_clock_getres32(clockid_t clockid, struct old_timespec *tp);
+int clock_get(clockid_t clockid, struct timespec *tp);
 int sys_time(int *tloc);
 long sys_times(struct tms *buf);
 int sys_getrandom(void *buf, size_t buflen, unsigned int flags);

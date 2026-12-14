@@ -2,6 +2,8 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <x86/interrupt.h>
+#include <x86/uaccess.h>
+#include <sys/sys.h>
 #include <stderr.h>
 #include <stdio.h>
 
@@ -155,6 +157,164 @@ int sys_nanosleep(const struct old_timespec *req, struct old_timespec *rem)
 }
 
 /*
+ * Check a timespec.
+ */
+static int timespec_valid(const struct timespec *ts)
+{
+	return ts->tv_sec >= 0 && ts->tv_nsec >= 0 && ts->tv_nsec < 1000000000LL;
+}
+
+/*
+ * Copy a 32 bits timespec from user space.
+ */
+int get_old_timespec(struct timespec *kts, const struct old_timespec *uts)
+{
+	struct old_timespec ts;
+
+	if (copy_from_user(&ts, uts, sizeof(struct old_timespec)))
+		return -EFAULT;
+
+	kts->tv_sec = ts.tv_sec;
+	kts->tv_nsec = ts.tv_nsec;
+
+	return timespec_valid(kts) ? 0 : -EINVAL;
+}
+
+/*
+ * Convert a delay, or the absolute time of a clock, to a timeout in jiffies (0 = already expired).
+ */
+time_t timespec_to_timeout(const struct timespec *ts, clockid_t clockid, int absolute)
+{
+	struct timespec delay = *ts, now;
+
+	/* compute remaining time */
+	if (absolute) {
+		if (clock_get(clockid, &now))
+			return 0;
+
+		delay.tv_sec -= now.tv_sec;
+		delay.tv_nsec -= now.tv_nsec;
+		if (delay.tv_nsec < 0) {
+			delay.tv_sec--;
+			delay.tv_nsec += 1000000000LL;
+		}
+	}
+
+
+	/* already expired */
+	if (delay.tv_sec < 0 || (!delay.tv_sec && !delay.tv_nsec))
+		return 0;
+
+	/* avoid overflows */
+	if (delay.tv_sec > INT_MAX)
+		delay.tv_sec = INT_MAX;
+
+	/* current jiffy is already started : add one */
+	return timespec_to_jiffies(&delay) + 1;
+}
+
+/*
+ * Copy a 64 bits timespec from user space.
+ */
+int get_timespec64(struct timespec *kts, const struct timespec *uts)
+{
+	if (copy_from_user(kts, uts, sizeof(struct timespec)))
+		return -EFAULT;
+
+	/* tv_nsec is a 32 bits field followed by padding in user space : ignore padding */
+	kts->tv_nsec = (int32_t) kts->tv_nsec;
+
+	return timespec_valid(kts) ? 0 : -EINVAL;
+}
+
+/*
+ * Sleep on a clock. Remaining time is stored in rem, if sleep was interrupted.
+ */
+static int do_clock_nanosleep(clockid_t clockid, int flags, const struct timespec *req, struct timespec *rem)
+{
+	int absolute = flags & TIMER_ABSTIME;
+	time_t timeout;
+
+	/* check clock */
+	switch (clockid) {
+		case CLOCK_REALTIME:
+		case CLOCK_MONOTONIC:
+		case CLOCK_BOOTTIME:
+			break;
+		case CLOCK_PROCESS_CPUTIME_ID:
+			return -EOPNOTSUPP;
+		default:
+			return -EINVAL;
+	}
+
+	/* compute timeout */
+	timeout = timespec_to_timeout(req, clockid, absolute);
+	if (!timeout)
+		return 0;
+
+	/* sleep, unless a signal is already there */
+	current->state = TASK_SLEEPING;
+	if (signal_pending(current))
+		current->state = TASK_RUNNING;
+	else
+		timeout = schedule_timeout(timeout);
+
+	/* end of delay */
+	if (!timeout)
+		return 0;
+
+	/* interrupted : an absolute sleep can just be restarted */
+	if (absolute)
+		return -ERESTARTNOHAND;
+
+	jiffies_to_timespec(timeout, rem);
+	return -EINTR;
+}
+
+/*
+ * Clock nano sleep system call.
+ */
+int sys_clock_nanosleep64(clockid_t clockid, int flags, const struct timespec *ureq, struct timespec *urem)
+{
+	struct timespec req, rem;
+	int ret;
+
+	ret = get_timespec64(&req, ureq);
+	if (ret)
+		return ret;
+
+	ret = do_clock_nanosleep(clockid, flags, &req, &rem);
+	if (ret == -EINTR && urem && copy_to_user(urem, &rem, sizeof(struct timespec)))
+		return -EFAULT;
+
+	return ret;
+}
+
+/*
+ * Clock nano sleep system call.
+ */
+int sys_clock_nanosleep32(clockid_t clockid, int flags, const struct old_timespec *ureq, struct old_timespec *urem)
+{
+	struct timespec req, rem;
+	struct old_timespec orem;
+	int ret;
+
+	ret = get_old_timespec(&req, ureq);
+	if (ret)
+		return ret;
+
+	ret = do_clock_nanosleep(clockid, flags, &req, &rem);
+	if (ret == -EINTR && urem) {
+		orem.tv_sec = rem.tv_sec;
+		orem.tv_nsec = rem.tv_nsec;
+		if (copy_to_user(urem, &orem, sizeof(struct old_timespec)))
+			return -EFAULT;
+	}
+
+	return ret;
+}
+
+/*
  * Get current timer.
  */
 static int do_getitimer(int which, struct itimerval *value)
@@ -181,6 +341,21 @@ static int do_getitimer(int which, struct itimerval *value)
 	value->it_value_usec = (val % HZ) * (1000000 / HZ);
 
 	return 0;
+}
+
+/*
+ * Get an interval timer system call.
+ */
+int sys_getitimer(int which, struct itimerval *uvalue)
+{
+	struct itimerval value;
+	int ret;
+
+	ret = do_getitimer(which, &value);
+	if (ret)
+		return ret;
+
+	return copy_to_user(uvalue, &value, sizeof(struct itimerval)) ? -EFAULT : 0;
 }
 
 /*

@@ -67,6 +67,7 @@
 #define __NR_socketcall			102
 #define __NR_syslog			103
 #define __NR_setitimer			104
+#define __NR_getitimer			105
 #define __NR_stat			106
 #define __NR_fstat			108
 #define __NR_vhangup			111
@@ -136,6 +137,8 @@
 #define __NR_exit_group			252
 #define __NR_set_tid_address		258
 #define __NR_clock_gettime32		265
+#define __NR_clock_getres32		266
+#define __NR_clock_nanosleep32		267
 #define __NR_statfs64			268
 #define __NR_fstatfs64			269
 #define __NR_fadvise64			272
@@ -174,6 +177,8 @@
 #define __NR_shutdown			373
 #define __NR_statx			383
 #define __NR_clock_gettime64		403
+#define __NR_clock_getres64		406
+#define __NR_clock_nanosleep64		407
 #define __NR_faccessat2			439
 
 typedef int32_t (*syscall_f)(uint32_t nr, ...);

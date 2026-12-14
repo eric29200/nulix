@@ -182,6 +182,11 @@ static const void *syscalls[] = {
 	[__NR_sigaltstack]		= sys_sigaltstack,
 	[__NR_times]			= sys_times,
 	[__NR_sched_yield]		= sys_sched_yield,
+	[__NR_clock_getres64]		= sys_clock_getres64,
+	[__NR_clock_getres32]		= sys_clock_getres32,
+	[__NR_clock_nanosleep64]	= sys_clock_nanosleep64,
+	[__NR_clock_nanosleep32]	= sys_clock_nanosleep32,
+	[__NR_getitimer]		= sys_getitimer,
 };
 
 /*

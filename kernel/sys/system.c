@@ -30,37 +30,48 @@ struct utsname system_utsname = {
 };
 
 /*
+ * Get current time of a clock.
+ */
+int clock_get(clockid_t clockid, struct timespec *tp)
+{
+	struct kernel_timeval now;
+
+	switch (clockid) {
+		case CLOCK_REALTIME:
+		case CLOCK_REALTIME_COARSE:
+			get_xtimes(&now);
+			tp->tv_sec = startup_time + now.tv_sec;
+			tp->tv_nsec = now.tv_nsec;
+			return 0;
+		case CLOCK_MONOTONIC:
+		case CLOCK_MONOTONIC_RAW:
+		case CLOCK_MONOTONIC_COARSE:
+		case CLOCK_BOOTTIME:
+			get_xtimes(&now);
+			tp->tv_sec = now.tv_sec;
+			tp->tv_nsec = now.tv_nsec;
+			return 0;
+		case CLOCK_PROCESS_CPUTIME_ID:
+		case CLOCK_THREAD_CPUTIME_ID:
+			jiffies_to_timespec(current->utime + current->stime, tp);
+			return 0;
+		default:
+			return -EINVAL;
+	}
+}
+
+/*
  * Get time system call.
  */
 int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
 {
-	struct kernel_timeval now;
 	struct timespec ktp;
+	int ret;
 
 	/* get current time */
-	get_xtimes(&now);
-
-	switch (clockid) {
-		case CLOCK_REALTIME:
-			ktp.tv_sec = startup_time + now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		case CLOCK_MONOTONIC:
-		case CLOCK_MONOTONIC_RAW:
-			ktp.tv_sec = now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		case CLOCK_BOOTTIME:
-			ktp.tv_sec = now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		case CLOCK_PROCESS_CPUTIME_ID:
-			jiffies_to_timespec(current->utime + current->stime, &ktp);
-			break;
-		default:
-			printk("clock_gettime64 not implement on clockid=%d\n", clockid);
-			return -ENOSYS;
-	}
+	ret = clock_get(clockid, &ktp);
+	if (ret)
+		return ret;
 
 	/* copy to user space */
 	return copy_to_user(utp, &ktp, sizeof(struct timespec)) ? -EFAULT : 0;
@@ -71,32 +82,58 @@ int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
  */
 int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
 {
-	struct kernel_timeval now;
-	struct old_timespec ktp;
+ 	struct old_timespec ktp;
+	struct timespec tp;
+	int ret;
 
-	/* get current time */
-	get_xtimes(&now);
+ 	/* get current time */
+	ret = clock_get(clockid, &tp);
+	if (ret)
+		return ret;
 
-	switch (clockid) {
-		case CLOCK_REALTIME:
-			ktp.tv_sec = startup_time + now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		case CLOCK_MONOTONIC:
-			ktp.tv_sec = now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		case CLOCK_BOOTTIME:
-			ktp.tv_sec = now.tv_sec;
-			ktp.tv_nsec = now.tv_nsec;
-			break;
-		default:
-			printk("clock_gettime32 not implement on clockid=%d\n", clockid);
-			return -ENOSYS;
-	}
+ 	/* copy to user space */
+	ktp.tv_sec = tp.tv_sec;
+	ktp.tv_nsec = tp.tv_nsec;
+ 	return copy_to_user(utp, &ktp, sizeof(struct old_timespec)) ? -EFAULT : 0;
+}
+
+/*
+ * Get clock resolution system call (clocks are updated by timer interrupt).
+ */
+int sys_clock_getres64(clockid_t clockid, struct timespec *utp)
+{
+	struct timespec ktp;
+	int ret;
+
+	/* check clock */
+	ret = clock_get(clockid, &ktp);
+	if (ret)
+		return ret;
 
 	/* copy to user space */
-	return copy_to_user(utp, &ktp, sizeof(struct old_timespec)) ? -EFAULT : 0;
+	ktp.tv_sec = 0;
+	ktp.tv_nsec = 1000000000L / HZ;
+	return utp && copy_to_user(utp, &ktp, sizeof(struct timespec)) ? -EFAULT : 0;
+}
+
+/*
+ * Get clock resolution system call (clocks are updated by timer interrupt).
+ */
+int sys_clock_getres32(clockid_t clockid, struct old_timespec *utp)
+{
+	struct old_timespec ktp;
+	struct timespec tp;
+	int ret;
+
+	/* check clock */
+	ret = clock_get(clockid, &tp);
+	if (ret)
+		return ret;
+
+	/* copy to user space */
+	ktp.tv_sec = 0;
+	ktp.tv_nsec = 1000000000L / HZ;
+	return utp && copy_to_user(utp, &ktp, sizeof(struct old_timespec)) ? -EFAULT : 0;
 }
 
 /*
@@ -109,7 +146,7 @@ int sys_time(int *tloc)
 
 	/* get current time */
 	get_xtimes(&now);
-	ret = now.tv_sec;
+	ret = startup_time + now.tv_nsec;
 
 	if (tloc && put_user((int) ret, tloc))
 		return -EFAULT;
