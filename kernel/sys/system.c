@@ -14,9 +14,9 @@
 
 #define UTS_SYSNAME		"nulix"
 #define UTS_NODENAME		"nulix"
-#define UTS_RELEASE		"2.4.0"
-#define UTS_VERSION		"nulix 2.4.0"
-#define UTS_MACHINE		"x86"
+#define UTS_RELEASE		"4.19.0"
+#define UTS_VERSION		"nulix 4.19.0"
+#define UTS_MACHINE		"i686"
 
 /*
  * Utsname.
