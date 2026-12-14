@@ -2,131 +2,130 @@
 
 DISK=hda.img
 DISK_TMP=hda.new.img
-DISK_SIZE=2500M
+DISK_SIZE=2500
+ROOT_START=1
+SWAP_START=2048
 
 if [[ `basename $PWD` != "nulix" ]]; then
 	echo "This script must be run from main/root directory"
 	exit 1
 fi
 
-# stop on first error, and always unmount/detach the disk
+# sfdisk, mke2fs and mkswap are not always in user's path
+export PATH=$PATH:/sbin:/usr/sbin
+
+# run the whole script in a single fakeroot session (owners and devices only exist there)
+if [[ -z $FAKEROOTKEY ]]; then
+	exec fakeroot "$0" "$@"
+fi
+
+# stop on first error, and always remove temporary files
 set -e
-LOOP_DEVICE=""
+umask 022
+ROOT=""
 function cleanup() {
-	if mountpoint -q tmp; then
-		sudo umount tmp
-	fi
-	if [[ -n $LOOP_DEVICE ]]; then
-		sudo losetup -d $LOOP_DEVICE
+	if [[ -n $ROOT ]]; then
+		rm -rf $ROOT
 	fi
 	rm -f $DISK_TMP
 }
 trap cleanup EXIT
 
-# create disk (the current one is only replaced at the end)
-rm -f $DISK_TMP
-qemu-img create -f raw $DISK_TMP $DISK_SIZE
-
-# mount device
-LOOP_DEVICE=`sudo losetup -Pf --show $DISK_TMP`
-
-# create partition table
-sudo parted --script $LOOP_DEVICE mklabel msdos
-sudo parted --script $LOOP_DEVICE mkpart primary ext2 1MiB 2GiB
-sudo parted --script $LOOP_DEVICE mkpart primary linux-swap 2GiB 100%
-
-# create file systems
-sudo mkfs.ext2 ${LOOP_DEVICE}p1
-sudo mkswap ${LOOP_DEVICE}p2
-
-# mount disk
-mkdir -p tmp
-sudo mount ${LOOP_DEVICE}p1 tmp
+# create root directory
+ROOT=`mktemp -d ./rootfs.XXXXXX`
+chmod 755 $ROOT
 
 # create root folders
-sudo mkdir -p tmp/etc
-sudo mkdir -p tmp/dev/pts tmp/dev/shm
-sudo mkdir -p tmp/proc
-sudo mkdir -p tmp/mnt/cdrom tmp/mnt/9p
-sudo mkdir -p tmp/tmp
-sudo mkdir -p tmp/run
-sudo mkdir -p tmp/var/log tmp/var/empty
-sudo mkdir -p tmp/srv/ftp
-sudo ln -s /run tmp/var/run
+mkdir -p $ROOT/etc
+mkdir -p $ROOT/dev/pts $ROOT/dev/shm
+mkdir -p $ROOT/proc
+mkdir -p $ROOT/mnt/cdrom $ROOT/mnt/9p
+mkdir -p $ROOT/tmp
+mkdir -p $ROOT/run
+mkdir -p $ROOT/var/log $ROOT/var/empty
+mkdir -p $ROOT/srv/ftp
+ln -s /run $ROOT/var/run
 
 # populate disk
-sudo cp -R musl/musl-install/i386-linux-musl/lib tmp/
-sudo cp -R musl/musl-install/i386-linux-musl/share tmp/
-sudo cp -R musl/musl-install/i386-linux-musl/usr tmp/
-sudo cp -R musl/musl-install/i386-linux-musl/include tmp/usr/
-sudo rm -rf tmp/usr/include/c++
-sudo cp -R musl/musl-install/i386-linux-musl/etc tmp/
-sudo cp -R musl/musl-install/i386-linux-musl/bin tmp/
-sudo cp -R musl/musl-install/i386-linux-musl/sbin tmp/
-sudo cp -R rootbase/etc/* tmp/etc/
-sudo cp -R rootbase/root tmp/
-sudo cp -R rootbase/home tmp/
+cp -R musl/musl-install/i386-linux-musl/lib $ROOT/
+cp -R musl/musl-install/i386-linux-musl/share $ROOT/
+cp -R musl/musl-install/i386-linux-musl/usr $ROOT/
+cp -R musl/musl-install/i386-linux-musl/include $ROOT/usr/
+rm -rf $ROOT/usr/include/c++
+cp -R musl/musl-install/i386-linux-musl/etc $ROOT/
+cp -R musl/musl-install/i386-linux-musl/bin $ROOT/
+cp -R musl/musl-install/i386-linux-musl/sbin $ROOT/
+cp -R rootbase/etc/* $ROOT/etc/
+cp -R rootbase/root $ROOT/
+cp -R rootbase/home $ROOT/
 
 # remove x86_64 binaries
-sudo rm -f tmp/bin/pkgconf tmp/bin/ar tmp/bin/as tmp/bin/ld tmp/bin/ld.bfd tmp/bin/objdump
-sudo rm -f tmp/bin/objcopy tmp/bin/ranlib tmp/bin/nm tmp/bin/readelf tmp/bin/strip
+rm -f $ROOT/bin/pkgconf $ROOT/bin/ar $ROOT/bin/as $ROOT/bin/ld $ROOT/bin/ld.bfd $ROOT/bin/objdump
+rm -f $ROOT/bin/objcopy $ROOT/bin/ranlib $ROOT/bin/nm $ROOT/bin/readelf $ROOT/bin/strip
 
 # create links
-mkdir -p tmp/bin
-sudo ln -s /proc/mounts tmp/etc/mtab
-sudo ln -s /usr/bin/dash tmp/bin/sh
-sudo ln -s /usr/bin/bash tmp/bin/bash
-sudo ln -s /usr/bin/mount tmp/bin/mount
-sudo ln -s /usr/bin/umount tmp/bin/umount
-sudo ln -s /usr/X11 tmp/usr/X11R6
-sudo ln -s /usr/bin/busybox tmp/sbin/syslogd
+mkdir -p $ROOT/bin
+ln -s /proc/mounts $ROOT/etc/mtab
+ln -s /usr/bin/dash $ROOT/bin/sh
+ln -s /usr/bin/bash $ROOT/bin/bash
+ln -s /usr/bin/mount $ROOT/bin/mount
+ln -s /usr/bin/umount $ROOT/bin/umount
+ln -s /usr/X11 $ROOT/usr/X11R6
+ln -s /usr/bin/busybox $ROOT/sbin/syslogd
 
 # create devices
-sudo mknod tmp/dev/null c 1 3
-sudo mknod tmp/dev/zero c 1 5
-sudo mknod tmp/dev/random c 1 8
-sudo mknod tmp/dev/urandom c 1 9
-sudo mknod tmp/dev/tty0 c 4 0
-sudo mknod tmp/dev/tty1 c 4 1
-sudo mknod tmp/dev/tty2 c 4 2
-sudo mknod tmp/dev/tty3 c 4 3
-sudo mknod tmp/dev/tty4 c 4 4
-sudo mknod tmp/dev/tty5 c 4 5
-sudo mknod tmp/dev/tty6 c 4 6
-sudo mknod tmp/dev/tty7 c 4 7
-sudo mknod tmp/dev/tty c 5 0
-sudo mknod tmp/dev/console c 5 1
-sudo mknod tmp/dev/ptmx c 5 2
-sudo mknod tmp/dev/mouse c 13 0
-sudo mknod tmp/dev/fb0 c 29 0
-sudo mknod tmp/dev/hwrng c 10 183
-sudo mknod tmp/dev/hda b 3 0
-sudo mknod tmp/dev/hda1 b 3 1
-sudo mknod tmp/dev/hda2 b 3 2
-sudo mknod tmp/dev/hdb b 3 16
-sudo mknod tmp/dev/hdb1 b 3 17
-sudo mknod tmp/dev/hdc b 22 0
-sudo mknod tmp/dev/loop0 b 7 0
-sudo mknod tmp/dev/loop1 b 7 1
-sudo mknod tmp/dev/loop2 b 7 2
-sudo mknod tmp/dev/loop3 b 7 3
-sudo mknod tmp/dev/fd0 b 2 0
-sudo mknod tmp/dev/fd1 b 2 1
-sudo ln -s /dev/hda1 tmp/dev/root
-sudo mkdir tmp/dev/input
-sudo ln -s ../mouse tmp/dev/input/mice
+mknod $ROOT/dev/null c 1 3
+mknod $ROOT/dev/zero c 1 5
+mknod $ROOT/dev/random c 1 8
+mknod $ROOT/dev/urandom c 1 9
+mknod $ROOT/dev/tty0 c 4 0
+mknod $ROOT/dev/tty1 c 4 1
+mknod $ROOT/dev/tty2 c 4 2
+mknod $ROOT/dev/tty3 c 4 3
+mknod $ROOT/dev/tty4 c 4 4
+mknod $ROOT/dev/tty5 c 4 5
+mknod $ROOT/dev/tty6 c 4 6
+mknod $ROOT/dev/tty7 c 4 7
+mknod $ROOT/dev/tty c 5 0
+mknod $ROOT/dev/console c 5 1
+mknod $ROOT/dev/ptmx c 5 2
+mknod $ROOT/dev/mouse c 13 0
+mknod $ROOT/dev/fb0 c 29 0
+mknod $ROOT/dev/hwrng c 10 183
+mknod $ROOT/dev/hda b 3 0
+mknod $ROOT/dev/hda1 b 3 1
+mknod $ROOT/dev/hda2 b 3 2
+mknod $ROOT/dev/hdb b 3 16
+mknod $ROOT/dev/hdb1 b 3 17
+mknod $ROOT/dev/hdc b 22 0
+mknod $ROOT/dev/loop0 b 7 0
+mknod $ROOT/dev/loop1 b 7 1
+mknod $ROOT/dev/loop2 b 7 2
+mknod $ROOT/dev/loop3 b 7 3
+mknod $ROOT/dev/fd0 b 2 0
+mknod $ROOT/dev/fd1 b 2 1
+ln -s /dev/hda1 $ROOT/dev/root
+mkdir $ROOT/dev/input
+ln -s ../mouse $ROOT/dev/input/mice
 
 # permissions
-sudo chown -R 0:0 tmp/
-sudo chown -R 1000:1000 tmp/home/nulix
+chown -R 0:0 $ROOT/
+chown -R 1000:1000 $ROOT/home/nulix
 
-# unmount disk
-sudo umount tmp
-sudo rmdir tmp
+# create disk (the current one is only replaced at the end)
+rm -f $DISK_TMP
+qemu-img create -f raw $DISK_TMP ${DISK_SIZE}M
 
-# detach loop device
-sudo losetup -d $LOOP_DEVICE
-LOOP_DEVICE=""
+# create partition table
+sfdisk -q $DISK_TMP << EOF
+label: dos
+start=${ROOT_START}MiB, size=$((SWAP_START - ROOT_START))MiB, type=83
+start=${SWAP_START}MiB, type=82
+EOF
+
+# create file systems
+mke2fs -F -t ext2 -d $ROOT -E offset=$((ROOT_START * 1024 * 1024)) $DISK_TMP $((SWAP_START - ROOT_START))M
+mkswap -q --offset $((SWAP_START * 1024 * 1024)) $DISK_TMP $(((DISK_SIZE - SWAP_START) * 1024))
 
 # replace disk
 mv $DISK_TMP $DISK
