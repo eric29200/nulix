@@ -1111,7 +1111,7 @@ int old_mmap(struct mmap_arg_struct *arg)
 /*
  * Memory map 2 system call.
  */
-int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, off_t pgoffset)
+int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, uint32_t pgoffset)
 {
 	struct file *filp = NULL;
 	int ret;
@@ -1125,7 +1125,7 @@ int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, of
 
 	/* do mmap */
 	down(&current->mm->mmap_sem);
-	ret = do_mmap(filp, addr, length, prot, flags, pgoffset * PAGE_SIZE);
+	ret = do_mmap(filp, addr, length, prot, flags, (off_t) pgoffset * PAGE_SIZE);
 	up(&current->mm->mmap_sem);
 
 	/* release file */

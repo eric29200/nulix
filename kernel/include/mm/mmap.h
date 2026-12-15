@@ -59,7 +59,7 @@ struct vm_area *find_vma_intersection(struct mm_struct *mm, unsigned long start,
 void vmtruncate(struct inode *inode, off_t offset);
 
 int old_mmap(struct mmap_arg_struct *arg);
-int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, off_t pgoffset);
+int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, uint32_t pgoffset);
 int sys_munmap(unsigned long addr, size_t length);
 int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address);
 int sys_madvise(unsigned long addr, size_t length, int advice);
