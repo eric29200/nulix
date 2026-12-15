@@ -1142,10 +1142,27 @@ static int unix_getname(struct socket *sock, struct sockaddr *addr, size_t *addr
  */
 static int unix_ioctl(struct socket *sock, int cmd, unsigned long arg)
 {
-	UNUSED(sock);
-	UNUSED(cmd);
-	UNUSED(arg);
-	return -ENOIOCTLCMD;
+	unix_socket_t *sk = sock->sk;
+	struct sk_buff *skb;
+	int amount = 0;
+
+	switch (cmd) {
+		case FIONREAD:
+			if (!sk || sk->state == TCP_LISTEN)
+				return -EINVAL;
+
+			/* stream sockets : all queued bytes, datagram sockets : next message */
+			for (skb = sk->receive_queue.next; skb != (struct sk_buff *) &sk->receive_queue; skb = skb->next) {
+				amount += skb->len;
+				if (sk->type != SOCK_STREAM)
+					break;
+			}
+
+			*((int *) arg) = amount;
+			return 0;
+		default:
+			return -ENOIOCTLCMD;
+	}
 }
 
 /*

@@ -3,6 +3,7 @@
 #include <net/inet/icmp.h>
 #include <net/inet/net.h>
 #include <net/inet/tcp.h>
+#include <net/inet/udp.h>
 #include <net/inet/route.h>
 #include <net/if.h>
 #include <fs/proc_fs.h>
@@ -605,14 +606,41 @@ static int devinet_ioctl(int cmd, unsigned long arg)
 }
 
 /*
+ * Get number of bytes available for reading.
+ */
+static int inet_bytes_readable(struct sock *sk, int *amount)
+{
+	struct sk_buff *skb;
+
+	if (!sk || sk->state == TCP_LISTEN)
+		return -EINVAL;
+
+	/* TCP : all queued bytes, minus those already read in first message */
+	if (sk->prot == &tcp_prot) {
+		*amount = -(int) sk->msg_position;
+		for (skb = sk->receive_queue.next; skb != (struct sk_buff *) &sk->receive_queue; skb = skb->next)
+			*amount += tcp_data_length(skb);
+		return 0;
+	}
+
+	/* UDP : next message */
+	if (sk->prot == &udp_prot) {
+		skb = skb_peek(&sk->receive_queue);
+		*amount = skb ? ntohs(skb->h.udp_header->len) - sizeof(struct udp_header) : 0;
+		return 0;
+	}
+
+	return -ENOIOCTLCMD;
+}
+
+/*
  * Ioctl on a INET socket.
  */
 static int inet_ioctl(struct socket *sock, int cmd, unsigned long arg)
 {
-	/* unused socket */
-	UNUSED(sock);
-
 	switch (cmd) {
+		case FIONREAD:
+			return inet_bytes_readable(sock->sk, (int *) arg);
 		case SIOCGIFADDR:
 		case SIOCGIFNETMASK:
 		case SIOCSIFADDR:
