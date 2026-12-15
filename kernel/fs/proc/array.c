@@ -46,9 +46,15 @@ int proc_stat_read(struct task *task, char *page)
 				"0 0 0 0 "						/* minflt, cminflt, majflt, cmajflt */
 				"%ld %ld %ld %ld "					/* utime, stime, cutime, cstime */
 				"0 0 "							/* priority, nice */
-				"0 0 "							/* num_threads, itrealvalue */
+				"1 0 "							/* num_threads, itrealvalue */
 				"%ld "							/* starttime */
-				"%d %d 0 \n",						/* vsize, rss, rsslim */
+				"%d %d 0 "						/* vsize, rss, rsslim */
+				"0 0 0 0 0 "						/* startcode, endcode, startstack, kstkesp, kstkeip */
+				"0 0 0 0 "						/* signal, blocked, sigignore, sigcatch */
+				"0 0 0 "						/* wchan, nswap, cnswap */
+				"0 0 0 0 "						/* exit_signal, processor, rt_priority, policy */
+				"0 0 0 "						/* delayacct_blkio_ticks, guest_time, cguest_time */
+				"0 0 0 0 0 0 0 0\n",					/* start_data, end_data, start_brk, arg_start, arg_end, env_start, env_end, exit_code */
 				task->pid, task->name,
 				proc_states[task->state - 1], task->parent ? task->parent->pid : task->pid,
 				task->pgrp, task->session,
