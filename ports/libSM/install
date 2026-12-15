@@ -1,0 +1,21 @@
+VERSION="1.2.3"
+SRC_FILENAME="libSM-"$VERSION".tar.bz2"
+URL="https://www.x.org/archive/individual/lib/"$SRC_FILENAME
+DEPENDS="libICE util-linux"
+
+function configure_port() {
+	./configure								\
+		--host=$HOST							\
+		--prefix="/usr/X11"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+
+	# fix libtool and pkgconfig
+	fix_sysroot /usr/X11/lib/pkgconfig/sm.pc /usr/X11/lib/libSM.la
+}

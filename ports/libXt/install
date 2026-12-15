@@ -1,0 +1,22 @@
+VERSION="1.2.1"
+SRC_FILENAME="libXt-"$VERSION".tar.bz2"
+URL="https://www.x.org/archive/individual/lib/"$SRC_FILENAME
+DEPENDS="libX11 libSM"
+
+function configure_port() {
+	./configure								\
+		--host=$HOST							\
+		--enable-malloc0returnsnull					\
+		--prefix="/usr/X11"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+
+	# fix libtool and pkgconfig
+	fix_sysroot /usr/X11/lib/pkgconfig/xt.pc /usr/X11/lib/libXt.la
+}

@@ -1,0 +1,28 @@
+SRC_FILENAME="tinyx"
+URL_GIT=1
+GIT_COMMIT="feab72ca891bc04b18763763e15ee4e532369cdf"
+URL="https://github.com/tinycorelinux/tinyx.git"
+DEPENDS="util-macros xorgproto xtrans libXau libXdmcp libXext libXtst libXfont libfontenc encodings font-alias font-misc-misc font-cursor-misc"
+
+function configure_port() {
+	# use autoconf macros of util-macros and xtrans ports
+	ACLOCAL_PATH=$SYSROOT"/usr/X11/share/aclocal" autoreconf -fi
+
+	./configure								\
+		--host=$HOST							\
+		--disable-xvesa							\
+		--with-fontdir="/usr/X11/share/fonts/X11"			\
+		--with-default-font-path="/usr/X11/share/fonts/X11/misc/"	\
+		--prefix="/usr/X11"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+
+	# default X server
+	ln -sf Xfbdev $SYSROOT"/usr/X11/bin/X"
+}

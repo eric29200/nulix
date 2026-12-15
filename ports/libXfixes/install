@@ -1,0 +1,21 @@
+VERSION="6.0.0"
+SRC_FILENAME="libXfixes-"$VERSION".tar.bz2"
+URL="https://www.x.org/archive/individual/lib/"$SRC_FILENAME
+DEPENDS="libX11"
+
+function configure_port() {
+	./configure								\
+		--host=$HOST							\
+		--prefix="/usr/X11"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+
+	# fix libtool and pkgconfig
+	fix_sysroot /usr/X11/lib/pkgconfig/xfixes.pc /usr/X11/lib/libXfixes.la
+}

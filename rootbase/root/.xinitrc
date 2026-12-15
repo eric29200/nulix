@@ -1,3 +1,5 @@
 #!/bin/sh
 
-exec /usr/X11/bin/fluxbox
+# start a terminal, then the window manager (leaving it stops X)
+xterm -geometry 80x24+100+100 &
+exec twm

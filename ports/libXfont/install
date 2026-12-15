@@ -1,0 +1,21 @@
+VERSION="1.5.4"
+SRC_FILENAME="libXfont-"$VERSION".tar.bz2"
+URL="https://www.x.org/archive/individual/lib/"$SRC_FILENAME
+DEPENDS="xorgproto xtrans libfontenc freetype2"
+
+function configure_port() {
+	./configure								\
+		--host=$HOST							\
+		--prefix="/usr/X11"
+}
+
+function build_port() {
+	make -j$NJOBS
+}
+
+function install_port() {
+	make install DESTDIR=$SYSROOT
+
+	# fix libtool and pkgconfig
+	fix_sysroot /usr/X11/lib/pkgconfig/xfont.pc /usr/X11/lib/libXfont.la
+}
