@@ -894,6 +894,8 @@ int sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
 
 	/* receive message */
 	ret = sock_recvmsg(sock, &msg_sys, total_len);
+	if (ret >= 0)
+		msg->msg_controllen = 0;
 
 	/* free vectors */
 	if (iov != iovstack)
