@@ -36,7 +36,7 @@ struct sk_buff *skb_alloc(size_t size)
  */
 struct sk_buff *skb_clone(struct sk_buff *skb)
 {
-	struct sk_buff *skb_new;
+	struct sk_buff *skb_new, *data_skb;
 
 	/* allocate a new socket buffer */
 	skb_new = (struct sk_buff *) kmalloc(sizeof(struct sk_buff));
@@ -44,14 +44,13 @@ struct sk_buff *skb_clone(struct sk_buff *skb)
 		return NULL;
 
 	/* link data */
-	if (skb->data_skb)
-		skb = skb->data_skb;
+	data_skb = skb->data_skb ? skb->data_skb : skb;
 	skb->count++;
 
 	/* set new socket buffer */
 	memcpy(skb_new, skb, sizeof(struct sk_buff));
 	skb_new->count = 1;
-	skb_new->data_skb = skb;
+	skb_new->data_skb = data_skb;
 	skb_new->next = NULL;
 	skb_new->prev = NULL;
 	skb_new->list = NULL;
