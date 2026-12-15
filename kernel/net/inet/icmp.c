@@ -36,7 +36,7 @@ static void icmp_getfrag(const void *ptr, char *to, size_t fraglen)
 
 	/* recompute checksum */
 	icmph = (struct icmp_header *) to;
-	icmph->chksum = net_checksum(icmph, sizeof(struct icmp_header) + fraglen);
+	icmph->chksum = net_checksum(icmph, fraglen);
 }
 
 /*
@@ -48,13 +48,19 @@ static void icmp_reply_echo(struct sk_buff *skb)
 	struct sock *sk = icmp_socket->sk;
 	struct icmp_fake_header icmpfh;
 	struct iovec iov;
+	size_t len;
+
+	/* check message length */
+	len = ntohs(skb->nh.ip_header->length);
+	if (len < sizeof(struct ip_header) + sizeof(struct icmp_header))
+		return;
 
 	/* build icmp header */
 	memcpy(&icmpfh.icmph, skb->h.icmp_header, sizeof(struct icmp_header));
 	icmpfh.icmph.type = ICMP_TYPE_ECHO_REPLY;
 	icmpfh.icmph.chksum = 0;
 	iov.iov_base = (uint8_t *) skb->h.icmp_header + sizeof(struct icmp_header);
-	iov.iov_len = ntohs(skb->nh.ip_header->length) - sizeof(struct ip_header);
+	iov.iov_len = len - sizeof(struct ip_header) - sizeof(struct icmp_header);
 	icmpfh.iov = &iov;
 
 	/* send reply */
@@ -69,8 +75,6 @@ void icmp_receive(struct sk_buff *skb)
 	/* decode ICMP header */
 	skb->h.icmp_header = (struct icmp_header *) skb->data;
 	skb_pull(skb, sizeof(struct icmp_header));
-	skb->h.icmp_header->chksum = 0;
-	skb->h.icmp_header->chksum = net_checksum(skb->h.icmp_header, skb->size - skb->dev->hard_header_len - sizeof(struct ip_header));
 
 	/* reply to echo request */
 	if (skb->h.icmp_header->type == ICMP_TYPE_ECHO)
