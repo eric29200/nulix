@@ -218,8 +218,10 @@ static void cpu_idle()
 /*
  * Nulix init (second phase).
  */
-static void kinit()
+static void kinit(struct task *task)
 {
+	UNUSED(task);
+
 	/* init memory devices */
 	printk("Memory devices Init\n");
 	if (init_mem_devices())

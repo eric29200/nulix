@@ -202,43 +202,6 @@ scheduler_do_switch:
 	popfl
 	ret
 
-.global enter_user_mode
-enter_user_mode:
-	cli
-
-	mov $USER_DSEG, %ax		/* set user segment registers */
-	mov %ax, %ds
-	mov %ax, %es
-	mov %ax, %fs
-	mov $TLS_SEG, %ax
-	mov %ax, %gs
-
-	mov 4(%esp), %eax		/* get user stack */
-
-	mov 12(%esp), %ebx		/* get user return address */
-	movl %ebx, -4(%eax)
-
-	mov 8(%esp), %ebx		/* get user eip */
-
-	push $USER_DSEG			/* stack segment to restore */
-	push %eax
-	pushf
-
-	pop %eax			/* enable interrupts */
-	or $0x200, %eax
-	push %eax
-
-	push $USER_CSEG			/* code segment to restore */
-	push %ebx
-	xorl %eax, %eax			/* clear registers (i386 ABI : edx = function to register with atexit()) */
-	xorl %ebx, %ebx
-	xorl %ecx, %ecx
-	xorl %edx, %edx
-	xorl %esi, %esi
-	xorl %edi, %edi
-	xorl %ebp, %ebp
-	iret
-
 .global return_user_mode
 return_user_mode:
 	cli

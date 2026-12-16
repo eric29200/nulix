@@ -1,4 +1,5 @@
 #include <x86/interrupt.h>
+#include <x86/process.h>
 #include <x86/gdt.h>
 #include <x86/ldt.h>
 #include <x86/uaccess.h>
@@ -14,18 +15,22 @@
 #include <stderr.h>
 #include <fcntl.h>
 
-/* switch to user mode (defined in x86/scheduler.s) */
-extern void enter_user_mode(unsigned long esp, unsigned long eip, unsigned long return_address);
-extern void return_user_mode(struct registers *regs);
-
 /*
- * Kernel fork trampoline.
+ * User task entry.
  */
 static void task_user_entry(struct task *task)
 {
 	/* return to user mode */
 	load_tss(task->thread.kernel_stack);
 	return_user_mode(&task->thread.regs);
+}
+
+/*
+ * Kernel thread entry.
+ */
+static void kernel_thread_entry(struct task *task)
+{
+	do_exit(task->thread.kthread_func(task->thread.kthread_arg));
 }
 
 /*
@@ -57,7 +62,7 @@ static void init_entry(struct task *task)
 	set_fs(USER_DS);
 
 	/* enter user mode */
-	enter_user_mode(task->thread.regs.useresp, task->thread.regs.eip, TASK_RETURN_ADDRESS);
+	task_user_entry(task);
 	return;
 err:
 	panic("cannot load init process");
@@ -580,12 +585,12 @@ void task_release_mmap(struct task *task)
 /*
  * Create and init a task.
  */
-static struct task *create_task(struct task *parent, unsigned long clone_flags, unsigned long user_sp)
+static struct task *create_task(struct task *parent, unsigned long clone_flags, unsigned long user_sp, void (*entry)(struct task *))
 {
 	struct task *task;
 
-	/* allocate + stack */
-	task = (struct task *) get_free_pages(1);
+	/* allocate task + stack */
+	task = (struct task *) get_free_pages(THREAD_ORDER);
 	if (!task)
 		return NULL;
 
@@ -593,8 +598,7 @@ static struct task *create_task(struct task *parent, unsigned long clone_flags, 
 	memset(task, 0, PAGE_SIZE);
 
 	/* set stack */
-	task->thread.kernel_stack = (unsigned long) task + 8192 - 4;
-	task->thread.esp = task->thread.kernel_stack - sizeof(struct task_registers);
+	init_thread_stack(task, entry);
 
 	/* init task */
 	task->pid = get_next_pid();
@@ -660,8 +664,20 @@ err_fs:
 	task_exit_mm(task);
 err_mm:
 err_flags:
-	free_pages(task, 1);
+	free_pages(task, THREAD_ORDER);
 	return NULL;
+}
+
+/*
+ * Add a task to the tasks list.
+ */
+static void add_task(struct task *task)
+{
+	unsigned long flags;
+
+	irq_save(flags);
+	list_add(&task->list, &tasks_list);
+	irq_restore(flags);
 }
 
 /*
@@ -670,38 +686,24 @@ err_flags:
 int kernel_thread(int (*func)(void *), void *arg, unsigned long flags, const char *name)
 {
 	struct task *task;
-	size_t name_len;
-	long ret, d0;
 
-	__asm__ __volatile__(
-		"movl %%esp,%%esi		\n\t"
-		"int $0x80			\n\t"		/* Linux/i386 system call */
-		"cmpl %%esp,%%esi		\n\t"		/* child or parent? */
-		"je 1f				\n\t"		/* parent - jump */
-		"movl %4,%%eax			\n\t"
-		"pushl %%eax			\n\t"
-		"call *%5			\n\t"		/* call func */
-		"movl %3,%0			\n\t"		/* exit */
-		"int $0x80			\n"
-		"1:				\t"
-		:"=&a" (ret), "=&S" (d0)
-		:"0" (__NR_clone), "i" (__NR_exit),
-		 "r" (arg), "r" (func),
-		 "b" (flags | CLONE_VM)
-		: "memory");
+	/* create task */
+	task = create_task(current, flags | CLONE_VM, 0, kernel_thread_entry);
+	if (!task)
+		return -EINVAL;
+
+	/* set function */
+	task->thread.kthread_func = func;
+	task->thread.kthread_arg = arg;
 
 	/* set task name */
-	task = find_task(ret);
-	if (task) {
-		name_len = strlen(name);
-		if (name_len >= TASK_NAME_LEN)
-			name_len = TASK_NAME_LEN - 1;
+	strncpy(task->name, name, TASK_NAME_LEN - 1);
+	task->name[TASK_NAME_LEN - 1] = 0;
 
-		memcpy(task->name, name, name_len);
-		task->name[name_len] = 0;
-	}
+	/* add new task */
+	add_task(task);
 
-	return ret;
+	return task->pid;
 }
 
 /*
@@ -709,30 +711,16 @@ int kernel_thread(int (*func)(void *), void *arg, unsigned long flags, const cha
  */
 int do_fork(unsigned long clone_flags, unsigned long user_sp)
 {
-	struct task_registers *regs;
 	struct semaphore sem;
-	unsigned long flags;
 	struct task *task;
 
 	/* create task */
-	task = create_task(current, clone_flags, user_sp);
+	task = create_task(current, clone_flags, user_sp, task_user_entry);
 	if (!task)
 		return -EINVAL;
 
-	/* set registers */
-	regs = (struct task_registers *) task->thread.esp;
-	memset(regs, 0, sizeof(struct task_registers));
-	regs->eflags = TASK_INITIAL_EFLAGS;
-
-	/* set eip to function */
-	regs->parameter1 = (unsigned long) task;
-	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (unsigned long) task_user_entry;
-
 	/* add new task */
-	irq_save(flags);
-	list_add(&task->list, &tasks_list);
-	irq_restore(flags);
+	add_task(task);
 
 	/* vfork : sleep on semaphore */
 	if (clone_flags & CLONE_VFORK) {
@@ -748,27 +736,9 @@ int do_fork(unsigned long clone_flags, unsigned long user_sp)
 /*
  * Create kinit (kernel init + idle) process.
  */
-struct task *create_kinit_task(void (*kinit_func)())
+struct task *create_kinit_task(void (*kinit_func)(struct task *))
 {
-	struct task_registers *regs;
-	struct task *task;
-
-	/* create task */
-	task = create_task(NULL, 0, 0);
-	if (!task)
-		return NULL;
-
-	/* set registers */
-	regs = (struct task_registers *) task->thread.esp;
-	memset(regs, 0, sizeof(struct task_registers));
-	regs->eflags = TASK_INITIAL_EFLAGS;
-
-	/* set eip to function */
-	regs->parameter1 = (unsigned long) NULL;
-	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (unsigned long) kinit_func;
-
-	return task;
+	return create_task(NULL, 0, 0, kinit_func);
 }
 
 /*
@@ -776,29 +746,15 @@ struct task *create_kinit_task(void (*kinit_func)())
  */
 struct task *create_init_task(struct task *parent)
 {
-	struct task_registers *regs;
-	unsigned long flags;
 	struct task *task;
 
 	/* create task */
-	task = create_task(parent, 0, 0);
+	task = create_task(parent, 0, 0, init_entry);
 	if (!task)
 		return NULL;
 
-	/* set registers */
-	regs = (struct task_registers *) task->thread.esp;
-	memset(regs, 0, sizeof(struct task_registers));
-	regs->eflags = TASK_INITIAL_EFLAGS;
-
-	/* set eip */
-	regs->parameter1 = (unsigned long) task;
-	regs->return_address = TASK_RETURN_ADDRESS;
-	regs->eip = (unsigned long) init_entry;
-
 	/* add task */
-	irq_save(flags);
-	list_add(&task->list, &tasks_list);
-	irq_restore(flags);
+	add_task(task);
 
 	return task;
 }
@@ -819,7 +775,7 @@ void destroy_task(struct task *task)
 	irq_restore(flags);
 
 	/* free task */
-	free_pages(task, 1);
+	free_pages(task, THREAD_ORDER);
 
 	/* update number of tasks */
 	nr_tasks--;

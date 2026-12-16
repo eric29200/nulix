@@ -1,10 +1,11 @@
 #ifndef _SCHED_H_
 #define _SCHED_H_
 
+#include <x86/process.h>
 #include <proc/task.h>
 #include <proc/wait.h>
 
-#define TASK_RETURN_ADDRESS		0xFFFFFFFF
+#define TASK_RETURN_ADDRESS		(~0UL)
 #define DEF_PRIORITY			(20 * HZ / 100)	/* 200 ms time slices */
 
 #define FSHIFT				11		/* nr of bits of precision */
@@ -39,9 +40,7 @@
  */
 static inline struct task *get_current()
 {
-	struct task *c;
-	__asm__("andl %%esp,%0; ":"=r" (c) : "0" (~8191UL));
-	return c;
+	return (struct task *) (get_stack_pointer() & ~(THREAD_SIZE - 1UL));
 }
 
 /*
@@ -91,7 +90,7 @@ extern struct list_head tasks_list;
 extern int nr_tasks;
 extern pid_t last_pid;
 
-int init_scheduler(void (*kinit_func)());
+int init_scheduler(void (*kinit_func)(struct task *));
 int spawn_init();
 struct task *find_task(pid_t pid);
 pid_t get_next_pid();

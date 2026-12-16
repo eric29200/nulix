@@ -1,7 +1,6 @@
 #include <x86/system.h>
 #include <x86/interrupt.h>
-#include <x86/gdt.h>
-#include <x86/ldt.h>
+#include <x86/process.h>
 #include <x86/time.h>
 #include <kernel_stat.h>
 #include <proc/sched.h>
@@ -23,9 +22,6 @@ pid_t last_pid = 0;					/* last pid */
 int nr_tasks = 0;
 
 struct kernel_stat kstat;				/* kernel statistics */
-
-/* switch tasks (defined in x86/setup.S) */
-extern void scheduler_do_switch(unsigned long *current_esp, unsigned long next_esp);
 
 /* average run */
 unsigned long avenrun[3] = { 0, 0, 0 };
@@ -57,35 +53,9 @@ struct task *find_task(pid_t pid)
 }
 
 /*
- * Switch to next task.
- */
-static void switch_to(struct task *prev, struct task *next)
-{
-	static unsigned long boot_esp;
-	unsigned long *prev_esp;
-
-	/* get previous stack pointer */
-	prev_esp = prev ? &prev->thread.esp : &boot_esp;
-
-	/* switch fpu/sse registers */
-	if (prev)
-		fpu_save(&prev->thread.fpu);
-	fpu_restore(&next->thread.fpu);
-
-	/* load current task */
-	switch_ldt(prev, next);
-	load_tss(next->thread.kernel_stack);
-	load_tls(next);
-	switch_pgd(next->mm->pgd);
-
-	/* switch to next task */
-	scheduler_do_switch(prev_esp, next->thread.esp);
-}
-
-/*
  * Init scheduler.
  */
-int init_scheduler(void (*kinit_func)())
+int init_scheduler(void (*kinit_func)(struct task *))
 {
 	/* reset kernel stats */
 	memset(&kstat, 0, sizeof(struct kernel_stat));

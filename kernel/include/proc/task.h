@@ -67,6 +67,8 @@ struct thread_struct {
 	struct desc_struct		tls;					/* Thread Local Storage address */
 	struct registers		regs;					/* saved registers at syscall entry */
 	union fpu_state			fpu;					/* saved fpu/sse registers */
+	int				(*kthread_func)(void *);		/* kernel threads : function ro run */
+	void *				kthread_arg;				/* kernel threads : function argument */
 };
 
 /*
@@ -168,19 +170,6 @@ struct task {
 };
 
 /*
- * Registers structure.
- */
-struct task_registers {
-	unsigned long 			edi, esi, ebp, esp, ebx, edx, ecx, eax;
-	unsigned long			eflags;
-	unsigned long 			eip;
-	unsigned long 			return_address;
-	unsigned long 			parameter1;
-	unsigned long 			parameter2;
-	unsigned long 			parameter3;
-};
-
-/*
  * Binary program.
  */
 struct binprm {
@@ -201,7 +190,7 @@ struct binprm {
 	int				sh_bang;
 };
 
-struct task *create_kinit_task(void (*kinit_func)());
+struct task *create_kinit_task(void (*kinit_func)(struct task *));
 struct task *create_init_task(struct task *parent);
 int kernel_thread(int (*func)(void *), void *arg, unsigned long flags, const char *name);
 int do_fork(unsigned long clone_flags, unsigned long user_sp);

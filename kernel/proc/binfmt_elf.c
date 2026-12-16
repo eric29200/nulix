@@ -6,6 +6,7 @@
 #include <fs/fs.h>
 #include <sys/syscall.h>
 #include <drivers/char/mem.h>
+#include <x86/process.h>
 #include <x86/cpu.h>
 #include <fcntl.h>
 #include <stderr.h>
@@ -487,17 +488,8 @@ static int elf_load_binary(struct binprm *bprm)
 	/* change task name */
 	memcpy(current->name, name, TASK_NAME_LEN);
 
-	/* clear registers */
-	current->thread.regs.ebx = 0;
-	current->thread.regs.ecx = 0;
-	current->thread.regs.edx = 0;
-	current->thread.regs.esi = 0;
-	current->thread.regs.edi = 0;
-	current->thread.regs.ebp = 0;
-
-	/* setup task entry and stack pointer */
-	current->thread.regs.eip = elf_entry;
-	current->thread.regs.useresp = sp;
+	/* setup registers, task entry and stack pointer */
+	start_thread(&current->thread.regs, elf_entry, sp);
 
 	/* trace process */
 	if (current->ptrace & PT_PTRACED)
