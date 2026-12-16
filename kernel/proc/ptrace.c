@@ -1,123 +1,8 @@
 #include <proc/ptrace.h>
 #include <proc/sched.h>
+#include <x86/ptrace.h>
 #include <stdio.h>
 #include <stderr.h>
-
-#define EBX				0
-#define ECX				1
-#define EDX				2
-#define ESI				3
-#define EDI				4
-#define EBP				5
-#define EAX				6
-#define DS				7
-#define ES				8
-#define FS				9
-#define GS				10
-#define ORIG_EAX			11
-#define EIP				12
-#define CS 				13
-#define EFL				14
-#define UESP				15
-#define SS				16
-#define NR_REGS				17
-
-struct user_regs_struct {
-	unsigned long			bx;
-	unsigned long			cx;
-	unsigned long			dx;
-	unsigned long			si;
-	unsigned long			di;
-	unsigned long			bp;
-	unsigned long			ax;
-	unsigned long			ds;
-	unsigned long			es;
-	unsigned long			fs;
-	unsigned long			gs;
-	unsigned long			orig_ax;
-	unsigned long			ip;
-	unsigned long			cs;
-	unsigned long			flags;
-	unsigned long			sp;
-	unsigned long			ss;
-};
-
-struct user_i387_struct {
-	long				cwd;
-	long				swd;
-	long				twd;
-	long				fip;
-	long				fcs;
-	long				foo;
-	long				fos;
-	long				st_space[20];
-};
-
-struct user {
-	struct user_regs_struct		regs;
-	int				u_fpvalid;
-	struct user_i387_struct		i387;
-	unsigned long int		u_tsize;
-	unsigned long int		u_dsize;
-	unsigned long int		u_ssize;
-	unsigned long			start_code;
-	unsigned long			start_stack;
-	unsigned long			u_ar0;
-	struct user_i387_struct *	u_fpstate;
-	unsigned long			magic;
-	char				u_comm[32];
-	int				u_debugreg[8];
-};
-
-/*
- * Get a register value.
- */
-static unsigned long getreg(struct task *child, int regno)
-{
-	regno >>= 2;
-
-	switch (regno) {
-		case FS:
-			return child->thread.regs.fs & 0xFFFF;
-		case GS:
-			return child->thread.regs.gs & 0xFFFF;
-		case DS:
-			return child->thread.regs.ds & 0xFFFF;
-		case ES:
-			return child->thread.regs.es & 0xFFFF;
-		case SS:
-			return child->thread.regs.ss & 0xFFFF;
-		case CS:
-			return child->thread.regs.cs & 0xFFFF;
-		case EIP:
-			return child->thread.regs.ip;
-		case UESP:
-			return child->thread.regs.sp;
-		case EAX:
-			return child->thread.regs.ax;
-		case EBX:
-			return child->thread.regs.bx;
-		case ECX:
-			return child->thread.regs.cx;
-		case EDX:
-			return child->thread.regs.dx;
-		case ESI:
-			return child->thread.regs.si;
-		case EDI:
-			return child->thread.regs.di;
-		case EBP:
-			return child->thread.regs.bp;
-		case EFL:
-			return child->thread.regs.flags;
-		case ORIG_EAX:
-			return child->thread.regs.orig_ax;
-		default:
-			printk("getreg: bad register in getreg() : %d", regno);
-			break;
-	}
-
-	return 0;
-}
 
 /*
  * Trace current process.
@@ -248,7 +133,7 @@ long sys_ptrace(long request, pid_t pid, unsigned long addr, unsigned long data)
 			break;
 		case PTRACE_GETREGS:
 			/* get registers */
-			for (i = 0; i < NR_REGS * sizeof(unsigned long); i += sizeof(unsigned long)) {
+			for (i = 0; i < sizeof(struct user_regs_struct); i += sizeof(unsigned long)) {
 				*((unsigned long *) data) = getreg(child, i);
 				data += sizeof(unsigned long);
 			}

@@ -5,9 +5,10 @@
 #include <string.h>
 #include <time.h>
 #include <x86/system.h>
+#include <x86/sigcontext.h>
 
 #define _NSIG		64
-#define _NSIG_BPW	32
+#define _NSIG_BPW	((int) (8 * sizeof(unsigned long)))
 #define _NSIG_WORDS	(_NSIG / _NSIG_BPW)
 
 #define NSIG		32
@@ -168,24 +169,6 @@ struct sigqueue {
 struct sigpending {
 	struct list_head	list;
 	sigset_t		signal;
-};
-
-/*
- * Registers saved on user stack at signal delivery.
- */
-struct sigcontext {
-	unsigned long		gs, fs, es, ds;
-	unsigned long		edi, esi, ebp, esp, ebx, edx, ecx, eax;
-	unsigned long		trapno;
-	unsigned long		err;
-	unsigned long		eip;
-	unsigned long		cs;
-	unsigned long		eflags;
-	unsigned long		esp_at_signal;
-	unsigned long		ss;
-	unsigned long		fpstate;
-	unsigned long		oldmask;
-	unsigned long		cr2;
 };
 
 /*
@@ -387,6 +370,12 @@ int kill_pg(pid_t pgrp, int sig, int priv);
 int send_sig(struct task *task, int sig, int priv);
 
 int do_signal(struct registers *regs);
+int on_sig_stack(unsigned long sp);
+int sas_ss_flags(unsigned long sp);
+
+/* defined in x86/signal.c */
+int setup_signal_frame(int sig, struct sigaction *act, siginfo_t *info, sigset_t *oldset, struct registers *regs);
+
 long sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize);
 long sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize);
 long sys_rt_sigtimedwait(const sigset_t *sigset, void *info, const struct old_timespec *uts, size_t sigsetsize);
