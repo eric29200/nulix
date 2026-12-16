@@ -61,9 +61,9 @@ struct msginfo {
 };
 
 void init_msg();
-int sys_msgget(key_t key, int msgflg);
-int sys_msgsnd(int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg);
-int sys_msgrcv(int msqid, struct msgbuf *msgp, size_t msgsz, long msgtyp, int msgflg);
-int sys_msgctl(int msqid, int cmd, void *buf);
+long sys_msgget(key_t key, int msgflg);
+long sys_msgsnd(int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg);
+long sys_msgrcv(int msqid, struct msgbuf *msgp, size_t msgsz, long msgtyp, int msgflg);
+long sys_msgctl(int msqid, int cmd, void *buf);
 
 #endif

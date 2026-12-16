@@ -38,7 +38,7 @@ static int dupfd(int oldfd, int newfd)
 /*
  * Dup2 system call.
  */
-int sys_dup2(int oldfd, int newfd)
+long sys_dup2(int oldfd, int newfd)
 {
 	struct file *filp;
 
@@ -70,7 +70,7 @@ int sys_dup2(int oldfd, int newfd)
 /*
  * Dup system call.
  */
-int sys_dup(int oldfd)
+long sys_dup(int oldfd)
 {
 	return dupfd(oldfd, 0);
 }
@@ -78,7 +78,7 @@ int sys_dup(int oldfd)
 /*
  * Fcntl system call.
  */
-int sys_fcntl(int fd, int cmd, unsigned long arg)
+long sys_fcntl(int fd, int cmd, unsigned long arg)
 {
 	struct file *filp;
 	int ret = 0;

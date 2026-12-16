@@ -67,7 +67,7 @@ static int filldir64(void *__buf, const char *name, size_t name_len, off_t offse
 /*
  * Get directory entries system call.
  */
-int sys_getdents64(int fd, void *dirp, size_t count)
+long sys_getdents64(int fd, void *dirp, size_t count)
 {
 	struct getdents_callback64 buf;
 	struct dirent64 *lastdirent, d;

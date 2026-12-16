@@ -90,7 +90,7 @@ err_cleanup_file:
 /*
  * Open system call.
  */
-int sys_open(const char *pathname, int flags, mode_t mode)
+long sys_open(const char *pathname, int flags, mode_t mode)
 {
 	char *kpathname;
 	int ret;
@@ -111,7 +111,7 @@ out:
 /*
  * Creat system call.
  */
-int sys_creat(const char *pathname, mode_t mode)
+long sys_creat(const char *pathname, mode_t mode)
 {
 	char *kpathname;
 	int ret;
@@ -132,7 +132,7 @@ out:
 /*
  * Openat system call.
  */
-int sys_openat(int dirfd, const char *pathname, int flags, mode_t mode)
+long sys_openat(int dirfd, const char *pathname, int flags, mode_t mode)
 {
 	char *kpathname;
 	int ret;
@@ -168,7 +168,7 @@ int close_fp(struct file *filp)
 /*
  * Close system call.
  */
-int sys_close(int fd)
+long sys_close(int fd)
 {
 	struct file *filp;
 
@@ -213,7 +213,7 @@ static int do_chmod(int dirfd, const char *pathname, mode_t mode)
 /*
  * Chmod system call.
  */
-int sys_chmod(const char *pathname, mode_t mode)
+long sys_chmod(const char *pathname, mode_t mode)
 {
 	char *kpathname;
 	int ret;
@@ -273,7 +273,7 @@ out:
 /*
  * Fchmod system call.
  */
-int sys_fchmod(int fd, mode_t mode)
+long sys_fchmod(int fd, mode_t mode)
 {
 	return do_fchmod(fd, mode);
 }
@@ -281,7 +281,7 @@ int sys_fchmod(int fd, mode_t mode)
 /*
  * Fchmodat system call.
  */
-int sys_fchmodat(int dirfd, const char *pathname, mode_t mode, unsigned int flags)
+long sys_fchmodat(int dirfd, const char *pathname, mode_t mode, unsigned int flags)
 {
 	char *kpathname;
 	int ret;
@@ -368,7 +368,7 @@ static int do_chown(int dirfd, const char *pathname, uid_t owner, gid_t group, u
 /*
  * Chown system call.
  */
-int sys_chown(const char *pathname, uid_t owner, gid_t group)
+long sys_chown(const char *pathname, uid_t owner, gid_t group)
 {
 	char *kpathname;
 	int ret;
@@ -389,7 +389,7 @@ out:
 /*
  * Lchown system call.
  */
-int sys_lchown(const char *pathname, uid_t owner, gid_t group)
+long sys_lchown(const char *pathname, uid_t owner, gid_t group)
 {
 	char *kpathname;
 	int ret;
@@ -443,7 +443,7 @@ out:
 /*
  * Fchown system call.
  */
-int sys_fchown(int fd, uid_t owner, gid_t group)
+long sys_fchown(int fd, uid_t owner, gid_t group)
 {
 	return do_fchown(fd, owner, group);
 }
@@ -451,7 +451,7 @@ int sys_fchown(int fd, uid_t owner, gid_t group)
 /*
  * Fchownat system call.
  */
-int sys_fchownat(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags)
+long sys_fchownat(int dirfd, const char *pathname, uid_t owner, gid_t group, unsigned int flags)
 {
 	char *kpathname;
 	int ret;
@@ -529,7 +529,7 @@ out:
 /*
  * Utimensat system call.
  */
-int sys_utimensat(int dirfd, const char *pathname, struct old_timespec *times, int flags)
+long sys_utimensat(int dirfd, const char *pathname, struct old_timespec *times, int flags)
 {
 	struct kernel_timeval ktimes[2];
 	struct old_timespec utimes[2];
@@ -566,7 +566,7 @@ int sys_utimensat(int dirfd, const char *pathname, struct old_timespec *times, i
 /*
  * Chroot system call.
  */
-int sys_chroot(const char *path)
+long sys_chroot(const char *path)
 {
 	struct dentry *dentry;
 	struct inode *inode;
@@ -597,7 +597,7 @@ out:
 /*
  * Hangup a tty.
  */
-int sys_vhangup()
+long sys_vhangup()
 {
 	return 0;
 }

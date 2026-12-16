@@ -461,7 +461,7 @@ int search_binary_handler(struct binprm *bprm)
 /*
  * Execve system call.
  */
-int sys_execve(const char *upath, char *const argv[], char *const envp[])
+long sys_execve(const char *upath, char *const argv[], char *const envp[])
 {
 	struct dentry *dentry;
 	int ret, was_dumpable;

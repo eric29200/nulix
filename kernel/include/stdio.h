@@ -13,7 +13,7 @@ int vsprintf(char *buf, const char *fmt, va_list ap);
 int vprintf(const char *fmt, va_list ap);
 int printk(const char *format, ...);
 void panic(const char *format, ...);
-int sys_syslog(int type, char *buf, int len);
+long sys_syslog(int type, char *buf, int len);
 
 unsigned long simple_strtoul(const char *cp, char **endp, unsigned int base);
 long simple_strtol(const char *cp,char **endp, unsigned int base);

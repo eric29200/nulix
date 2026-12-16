@@ -130,7 +130,7 @@ void init_timers()
 /*
  * Nano sleep system call.
  */
-int sys_nanosleep(const struct old_timespec *req, struct old_timespec *rem)
+long sys_nanosleep(const struct old_timespec *req, struct old_timespec *rem)
 {
 	time_t expire;
 
@@ -274,7 +274,7 @@ static int do_clock_nanosleep(clockid_t clockid, int flags, const struct timespe
 /*
  * Clock nano sleep system call.
  */
-int sys_clock_nanosleep64(clockid_t clockid, int flags, const struct timespec *ureq, struct timespec *urem)
+long sys_clock_nanosleep64(clockid_t clockid, int flags, const struct timespec *ureq, struct timespec *urem)
 {
 	struct timespec req, rem;
 	int ret;
@@ -293,7 +293,7 @@ int sys_clock_nanosleep64(clockid_t clockid, int flags, const struct timespec *u
 /*
  * Clock nano sleep system call.
  */
-int sys_clock_nanosleep32(clockid_t clockid, int flags, const struct old_timespec *ureq, struct old_timespec *urem)
+long sys_clock_nanosleep32(clockid_t clockid, int flags, const struct old_timespec *ureq, struct old_timespec *urem)
 {
 	struct timespec req, rem;
 	struct old_timespec orem;
@@ -346,7 +346,7 @@ static int do_getitimer(int which, struct itimerval *value)
 /*
  * Get an interval timer system call.
  */
-int sys_getitimer(int which, struct itimerval *uvalue)
+long sys_getitimer(int which, struct itimerval *uvalue)
 {
 	struct itimerval value;
 	int ret;
@@ -369,7 +369,7 @@ static void itimer_handler(void *arg)
 /*
  * Set an interval timer (send SIGALRM signal at expiration).
  */
-int sys_setitimer(int which, const struct itimerval *new_value, struct itimerval *old_value)
+long sys_setitimer(int which, const struct itimerval *new_value, struct itimerval *old_value)
 {
 	uint32_t expires_ms;
 	int ret;
@@ -406,7 +406,7 @@ int sys_setitimer(int which, const struct itimerval *new_value, struct itimerval
 /*
  * Alarm system call.
  */
-int sys_alarm(uint32_t seconds)
+long sys_alarm(uint32_t seconds)
 {
 	struct itimerval it_new, it_old;
 	uint32_t oldalarm;

@@ -93,7 +93,7 @@ off_t sys_lseek(int fd, off_t offset, int whence)
 /*
  * Llseek system call.
  */
-int sys_llseek(int fd, uint32_t offset_high, uint32_t offset_low, off_t *result, int whence)
+long sys_llseek(int fd, uint32_t offset_high, uint32_t offset_low, off_t *result, int whence)
 {
 	struct file *filp;
 	off_t offset, ret;
@@ -268,7 +268,7 @@ out:
 /*
  * Read system call.
  */
-int sys_read(int fd, char *buf, int count)
+long sys_read(int fd, char *buf, int count)
 {
 	struct file *filp;
 	int ret = -EBADF;
@@ -295,7 +295,7 @@ out:
 /*
  * Write system call.
  */
-int sys_write(int fd, const char *buf, int count)
+long sys_write(int fd, const char *buf, int count)
 {
 	struct file *filp;
 	int ret = -EBADF;
@@ -374,7 +374,7 @@ out:
 /*
  * Pread64 system call.
  */
-int sys_pread64(int fd, void *buf, size_t count, off_t offset)
+long sys_pread64(int fd, void *buf, size_t count, off_t offset)
 {
 	struct inode *inode;
 	struct file *filp;
@@ -417,7 +417,7 @@ out:
 /*
  * Pwrite64 system call.
  */
-int sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
+long sys_pwrite64(int fd, const void *buf, size_t count, off_t offset)
 {
 	struct inode *inode;
 	struct file *filp;

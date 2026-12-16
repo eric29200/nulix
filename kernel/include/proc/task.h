@@ -228,8 +228,8 @@ int read_exec(struct dentry *dentry, off_t offset, char *addr, size_t count);
 
 pid_t sys_fork();
 pid_t sys_vfork();
-int sys_clone(unsigned long flags, unsigned long newsp);
-int sys_execve(const char *path, char *const argv[], char *const envp[]);
+long sys_clone(unsigned long flags, unsigned long newsp);
+long sys_execve(const char *path, char *const argv[], char *const envp[]);
 void do_exit(int error_code);
 void sys_exit(int status);
 void sys_exit_group(int status);

@@ -85,7 +85,7 @@ int do_truncate(struct inode *inode, off_t length)
 /*
  * Truncate system call.
  */
-int sys_truncate64(const char *pathname, off_t length)
+long sys_truncate64(const char *pathname, off_t length)
 {
 	struct dentry *dentry;
 	int ret;
@@ -148,7 +148,7 @@ out:
 /*
  * File truncate system call.
  */
-int sys_ftruncate64(int fd, off_t length)
+long sys_ftruncate64(int fd, off_t length)
 {
 	return do_ftruncate(fd, length);
 }

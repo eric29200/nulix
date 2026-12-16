@@ -506,7 +506,7 @@ struct task *get_task(pid_t pid)
 /*
  * Sched yield system call.
  */
-int sys_sched_yield()
+long sys_sched_yield()
 {
 	current->yield = 1;
 	schedule();
@@ -597,7 +597,7 @@ uid_t sys_geteuid()
 /*
  * Get session id system call.
  */
-int sys_getsid(pid_t pid)
+long sys_getsid(pid_t pid)
 {
 	struct task *task;
 
@@ -616,7 +616,7 @@ int sys_getsid(pid_t pid)
 /*
  * Set process group id system call.
  */
-int sys_setpgid(pid_t pid, pid_t pgid)
+long sys_setpgid(pid_t pid, pid_t pgid)
 {
 	struct task *task;
 
@@ -642,7 +642,7 @@ int sys_setpgid(pid_t pid, pid_t pgid)
 /*
  * Set user id system call.
  */
-int sys_setuid(uid_t uid)
+long sys_setuid(uid_t uid)
 {
 	uid_t old_euid = current->euid;
 
@@ -662,7 +662,7 @@ int sys_setuid(uid_t uid)
 /*
  * Set group id system call.
  */
-int sys_setgid(gid_t gid)
+long sys_setgid(gid_t gid)
 {
 	gid_t old_egid = current->egid;
 
@@ -682,7 +682,7 @@ int sys_setgid(gid_t gid)
 /*
  * Set session id system call.
  */
-int sys_setsid()
+long sys_setsid()
 {
 	struct list_head *pos;
 	struct task *task;
@@ -704,7 +704,7 @@ int sys_setsid()
 /*
  * Set gid system call.
  */
-int sys_setresgid(gid_t rgid, gid_t egid, gid_t sgid)
+long sys_setresgid(gid_t rgid, gid_t egid, gid_t sgid)
 {
 	gid_t old_egid = current->egid;
 
@@ -736,7 +736,7 @@ int sys_setresgid(gid_t rgid, gid_t egid, gid_t sgid)
 /*
  * Set uid system call.
  */
-int sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+long sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 {
 	uid_t old_euid = current->euid;
 
@@ -768,7 +768,7 @@ int sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 /*
  * Get groups system call.
  */
-int sys_getgroups(int size, gid_t *list)
+long sys_getgroups(int size, gid_t *list)
 {
 	if (size < 0)
 		return -EINVAL;
@@ -786,7 +786,7 @@ int sys_getgroups(int size, gid_t *list)
 /*
  * Set groups system call.
  */
-int sys_setgroups(size_t size, const gid_t *list)
+long sys_setgroups(size_t size, const gid_t *list)
 {
 	size_t i;
 

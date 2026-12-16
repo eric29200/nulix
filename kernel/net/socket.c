@@ -449,7 +449,7 @@ int sock_create(int family, int type, int protocol, struct socket **res)
 /*
  * Create a socket.
  */
-int sys_socket(int domain, int type, int protocol)
+long sys_socket(int domain, int type, int protocol)
 {
 	struct socket *sock;
 	int ret, fd;
@@ -513,7 +513,7 @@ static int move_addr_to_user(const void *kaddr, size_t klen, void *uaddr, size_t
 /*
  * Bind system call (attach an address to a socket).
  */
-int sys_bind(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
+long sys_bind(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct sockaddr *kaddr = (struct sockaddr *) address;
@@ -546,7 +546,7 @@ out:
 /*
  * Connect system call.
  */
-int sys_connect(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
+long sys_connect(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct sockaddr *kaddr = (struct sockaddr *) address;
@@ -579,7 +579,7 @@ out:
 /*
  * Listen system call.
  */
-int sys_listen(int sockfd, int backlog)
+long sys_listen(int sockfd, int backlog)
 {
 	struct socket *sock;
 	int ret;
@@ -605,7 +605,7 @@ out:
 /*
  * Accept system call.
  */
-int sys_accept(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_accept(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
 	struct socket *sock, *new_sock;
 	char address[MAX_SOCK_ADDR];
@@ -682,7 +682,7 @@ out_release:
 /*
  * Send system call.
  */
-int sys_send(int sockfd, const void *buf, size_t len, int flags)
+long sys_send(int sockfd, const void *buf, size_t len, int flags)
 {
 	return sys_sendto(sockfd, buf, len, flags, NULL, 0);
 }
@@ -690,7 +690,7 @@ int sys_send(int sockfd, const void *buf, size_t len, int flags)
 /*
  * Send to system call.
  */
-int sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen)
+long sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct socket *sock;
@@ -743,7 +743,7 @@ int sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct 
 /*
  * Send a message system call.
  */
-int sys_sendmsg(int sockfd, const struct msghdr *msg, int flags)
+long sys_sendmsg(int sockfd, const struct msghdr *msg, int flags)
 {
 	struct iovec iovstack[UIO_FASTIOV];
 	struct iovec *iov = iovstack;
@@ -797,7 +797,7 @@ out:
 /*
  * Receive system call.
  */
-int sys_recv(int sockfd, void *buf, size_t size, int flags)
+long sys_recv(int sockfd, void *buf, size_t size, int flags)
 {
 	return sys_recvfrom(sockfd, buf, size, flags, NULL, NULL);
 }
@@ -805,7 +805,7 @@ int sys_recv(int sockfd, void *buf, size_t size, int flags)
 /*
  * Receive from system call.
  */
-int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen)
+long sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR] = { 0 };
 	struct socket *sock;
@@ -852,7 +852,7 @@ int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sock
 /*
  * Receive a message system call.
  */
-int sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
+long sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
 {
 	struct iovec iovstack[UIO_FASTIOV];
 	struct iovec *iov = iovstack;
@@ -908,7 +908,7 @@ out:
 /*
  * Shutdown system call.
  */
-int sys_shutdown(int sockfd, int how)
+long sys_shutdown(int sockfd, int how)
 {
 	struct socket *sock;
 	int ret;
@@ -934,7 +934,7 @@ out:
 /*
  * Get peer name system call.
  */
-int sys_getpeername(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_getpeername(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	size_t len = MAX_SOCK_ADDR;
@@ -968,7 +968,7 @@ out:
 /*
  * Get sock name system call.
  */
-int sys_getsockname(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_getsockname(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	size_t len = MAX_SOCK_ADDR;
@@ -1068,7 +1068,7 @@ static int sock_setsockopt(struct socket *sock, int optname, void *optval, size_
 /*
  * Get socket options system call.
  */
-int sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *optlen)
+long sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *optlen)
 {
 	struct socket *sock;
 	int ret;
@@ -1102,7 +1102,7 @@ out:
 /*
  * Set socket options system call.
  */
-int sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optlen)
+long sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optlen)
 {
 	struct socket *sock;
 	int ret;
@@ -1136,7 +1136,7 @@ out:
 /*
  * Create a pair of connected sockets.
  */
-int sys_socketpair(int domain, int type, int protocol, int sv[2])
+long sys_socketpair(int domain, int type, int protocol, int sv[2])
 {
 	struct socket *sock1, *sock2;
 	int fd1, fd2, ret;
@@ -1194,7 +1194,7 @@ out:
 /*
  * Socketcall system call.
  */
-int sys_socketcall(int call, unsigned long *uargs)
+long sys_socketcall(int call, unsigned long *uargs)
 {
 	/* number of arguments of each call */
 	static const uint8_t nargs[SYS_RECVMSG + 1] = { 0, 3, 3, 3, 2, 3, 3, 3, 4, 4, 4, 6, 6, 2, 5, 5, 3, 3 };

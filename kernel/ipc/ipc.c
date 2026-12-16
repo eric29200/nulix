@@ -257,7 +257,7 @@ int ipc_findkey(struct ipc_ids *ids, key_t key)
 /*
  * IPC dispatcher system call.
  */
-int sys_ipc(uint32_t call, int first, int second, unsigned long third, void *ptr, int fifth)
+long sys_ipc(uint32_t call, int first, int second, unsigned long third, void *ptr, int fifth)
 {
 	int version = call >> 16, ret;
 	struct ipc_kludge *tmp;

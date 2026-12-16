@@ -550,7 +550,7 @@ static int do_sys_mount(char *dev_name, char *dir_name, char *type, unsigned lon
 /*
  * Mount system call.
  */
-int sys_mount(char *udev_name, char *udir_name, char *utype, unsigned long flags, void *udata)
+long sys_mount(char *udev_name, char *udir_name, char *utype, unsigned long flags, void *udata)
 {
 	char *kdev_name = NULL, *kdir_name = NULL, *ktype = NULL, *kdata = NULL;
 	long len;
@@ -739,7 +739,7 @@ static int umount_dev(dev_t dev, int flags)
 /*
  * Umount2 system call.
  */
-int sys_umount2(const char *target, int flags)
+long sys_umount2(const char *target, int flags)
 {
 	struct super_block *sb;
 	struct dentry *dentry;
@@ -774,7 +774,7 @@ int sys_umount2(const char *target, int flags)
 /*
  * Umount system call.
  */
-int sys_umount(const char *target)
+long sys_umount(const char *target)
 {
 	return sys_umount2(target, 0);
 }

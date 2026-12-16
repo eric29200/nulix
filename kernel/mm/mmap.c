@@ -1111,7 +1111,7 @@ int old_mmap(struct mmap_arg_struct *arg)
 /*
  * Memory map 2 system call.
  */
-int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, uint32_t pgoffset)
+long sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, uint32_t pgoffset)
 {
 	struct file *filp = NULL;
 	int ret;
@@ -1138,7 +1138,7 @@ int sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, ui
 /*
  * Memory unmap system call.
  */
-int sys_munmap(unsigned long addr, size_t length)
+long sys_munmap(unsigned long addr, size_t length)
 {
 	int ret;
 
@@ -1152,7 +1152,7 @@ int sys_munmap(unsigned long addr, size_t length)
 /*
  * Memory region remap system call.
  */
-int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
+long sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
 	int ret;
 
@@ -1166,7 +1166,7 @@ int sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int 
 /*
  * Madvise system call.
  */
-int sys_madvise(unsigned long addr, size_t length, int advice)
+long sys_madvise(unsigned long addr, size_t length, int advice)
 {
 	UNUSED(addr);
 	UNUSED(length);
@@ -1177,7 +1177,7 @@ int sys_madvise(unsigned long addr, size_t length, int advice)
 /*
  * Mprotect system call.
  */
-int sys_mprotect(unsigned long addr, size_t len, int prot)
+long sys_mprotect(unsigned long addr, size_t len, int prot)
 {
 	int ret;
 
@@ -1232,7 +1232,7 @@ out:
 /*
  * Determine wether pages are resident in memory.
  */
-int sys_mincore(unsigned long addr, size_t len, unsigned char *vec)
+long sys_mincore(unsigned long addr, size_t len, unsigned char *vec)
 {
 	UNUSED(addr);
 	UNUSED(len);

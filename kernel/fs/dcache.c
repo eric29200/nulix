@@ -465,7 +465,7 @@ char *d_path(struct dentry *dentry, char *buf, int len, int *error)
 /*
  * Get current working dir system call.
  */
-int sys_getcwd(char *buf, size_t size)
+long sys_getcwd(char *buf, size_t size)
 {
 	struct dentry *pwd = current->fs->pwd;
 	char *cwd, *page;

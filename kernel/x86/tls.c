@@ -45,7 +45,7 @@ static void fill_user_desc(struct user_desc *info, int idx, struct desc_struct *
 /*
  * Get thread area.
  */
-int sys_get_thread_area(struct user_desc *u_info)
+long sys_get_thread_area(struct user_desc *u_info)
 {
 	int idx = u_info->entry_number;
 
@@ -62,7 +62,7 @@ int sys_get_thread_area(struct user_desc *u_info)
 /*
  * Set thread area system call.
  */
-int sys_set_thread_area(struct user_desc *u_info)
+long sys_set_thread_area(struct user_desc *u_info)
 {
 	int idx = u_info->entry_number;
 

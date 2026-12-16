@@ -63,7 +63,7 @@ int clock_get(clockid_t clockid, struct timespec *tp)
 /*
  * Get time system call.
  */
-int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
+long sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
 {
 	struct timespec ktp;
 	int ret;
@@ -80,7 +80,7 @@ int sys_clock_gettime64(clockid_t clockid, struct timespec *utp)
 /*
  * Get time system call.
  */
-int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
+long sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
 {
  	struct old_timespec ktp;
 	struct timespec tp;
@@ -100,7 +100,7 @@ int sys_clock_gettime32(clockid_t clockid, struct old_timespec *utp)
 /*
  * Get clock resolution system call (clocks are updated by timer interrupt).
  */
-int sys_clock_getres64(clockid_t clockid, struct timespec *utp)
+long sys_clock_getres64(clockid_t clockid, struct timespec *utp)
 {
 	struct timespec ktp;
 	int ret;
@@ -119,7 +119,7 @@ int sys_clock_getres64(clockid_t clockid, struct timespec *utp)
 /*
  * Get clock resolution system call (clocks are updated by timer interrupt).
  */
-int sys_clock_getres32(clockid_t clockid, struct old_timespec *utp)
+long sys_clock_getres32(clockid_t clockid, struct old_timespec *utp)
 {
 	struct old_timespec ktp;
 	struct timespec tp;
@@ -139,7 +139,7 @@ int sys_clock_getres32(clockid_t clockid, struct old_timespec *utp)
 /*
  * Get time in seconds.
  */
-int sys_time(int *tloc)
+long sys_time(int *tloc)
 {
 	struct kernel_timeval now;
 	time_t ret;
@@ -178,7 +178,7 @@ long sys_times(struct tms *buf)
 /*
  * Get random system call.
  */
-int sys_getrandom(void *buf, size_t buflen, unsigned int flags)
+long sys_getrandom(void *buf, size_t buflen, unsigned int flags)
 {
 	/* unused flags */
 	UNUSED(flags);
@@ -190,7 +190,7 @@ int sys_getrandom(void *buf, size_t buflen, unsigned int flags)
 /*
  * Get rusage system call.
  */
-int sys_getrusage(int who, struct rusage *ru)
+long sys_getrusage(int who, struct rusage *ru)
 {
 	struct rusage kru;
 
@@ -218,7 +218,7 @@ int sys_getrusage(int who, struct rusage *ru)
 /*
  * Pause system call.
  */
-int sys_pause()
+long sys_pause()
 {
 	/* set current state sleeping and reschedule */
 	current->state = TASK_SLEEPING;
@@ -230,7 +230,7 @@ int sys_pause()
 /*
  * Prlimit system call.
  */
-int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rlimit64 *old_limit)
+long sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rlimit64 *old_limit)
 {
 	unsigned long cur = 0, max = 0;
 	struct task *task;
@@ -308,7 +308,7 @@ static int do_restart()
 /*
  * Reboot system call.
  */
-int sys_reboot(int magic1, int magic2, int cmd, void *arg)
+long sys_reboot(int magic1, int magic2, int cmd, void *arg)
 {
 	/* unused argument */
 	UNUSED(arg);
@@ -362,7 +362,7 @@ void do_sysinfo(struct sysinfo *info)
 /*
  * System info system call.
  */
-int sys_sysinfo(struct sysinfo *uinfo)
+long sys_sysinfo(struct sysinfo *uinfo)
 {
 	struct sysinfo kinfo;
 
@@ -386,7 +386,7 @@ mode_t sys_umask(mode_t mask)
 /*
  * Uname system call.
  */
-int sys_uname(struct utsname *buf)
+long sys_uname(struct utsname *buf)
 {
 	if (!buf)
 		return -EINVAL;
@@ -397,7 +397,7 @@ int sys_uname(struct utsname *buf)
 /*
  * Set host name system call.
  */
-int sys_sethostname(const char *name, size_t len)
+long sys_sethostname(const char *name, size_t len)
 {
 	/* only root can change host name */
 	if (!suser())
@@ -443,7 +443,7 @@ static int proc_sel(struct task *task, int which, int who)
 /*
  * Get priority system call.
  */
-int sys_getpriority(int which, int who)
+long sys_getpriority(int which, int who)
 {
 	int max_prio = -ESRCH;
 	struct list_head *pos;
@@ -476,7 +476,7 @@ int sys_getpriority(int which, int who)
 /*
  * Set priority system call.
  */
-int sys_setpriority(int which, int who, int niceval)
+long sys_setpriority(int which, int who, int niceval)
 {
 	struct list_head *pos;
 	struct task *task;
@@ -521,7 +521,7 @@ int sys_setpriority(int which, int who, int niceval)
 /*
  * Operation on a process or thread.
  */
-int sys_prctl(int option, unsigned long arg2, unsigned long arg3, unsigned long arg4, unsigned long arg5)
+long sys_prctl(int option, unsigned long arg2, unsigned long arg3, unsigned long arg4, unsigned long arg5)
 {
 	UNUSED(arg2);
 	UNUSED(arg3);

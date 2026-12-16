@@ -184,23 +184,23 @@ int sock_fcntl(struct file *filp, int cmd, unsigned long arg);
 int sock_readv_writev(int type, struct file *filp, const struct iovec *iov, int iovcnt, size_t len);
 
 /* socket system calls */
-int sys_socket(int domain, int type, int protocol);
-int sys_bind(int sockfd, const struct sockaddr *addr, size_t addrlen);
-int sys_connect(int sockfd, const struct sockaddr *addr, size_t addrlen);
-int sys_listen(int sockfd, int backlog);
-int sys_accept(int sockfd, struct sockaddr *addr, size_t *addrlen);
-int sys_send(int sockfd, const void * buf, size_t len, int flags);
-int sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen);
-int sys_sendmsg(int sockfd, const struct msghdr *msg, int flags);
-int sys_recv(int sockfd, void *buf, size_t size, int flags);
-int sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen);
-int sys_recvmsg(int sockfd, struct msghdr *msg, int flags);
-int sys_shutdown(int sockfd, int how);
-int sys_getpeername(int sockfd, struct sockaddr *addr, size_t *addrlen);
-int sys_getsockname(int sockfd, struct sockaddr *addr, size_t *addrlen);
-int sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *optlen);
-int sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optlen);
-int sys_socketcall(int call, unsigned long *args);
-int sys_socketpair(int domain, int type, int protocol, int sv[2]);
+long sys_socket(int domain, int type, int protocol);
+long sys_bind(int sockfd, const struct sockaddr *addr, size_t addrlen);
+long sys_connect(int sockfd, const struct sockaddr *addr, size_t addrlen);
+long sys_listen(int sockfd, int backlog);
+long sys_accept(int sockfd, struct sockaddr *addr, size_t *addrlen);
+long sys_send(int sockfd, const void * buf, size_t len, int flags);
+long sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen);
+long sys_sendmsg(int sockfd, const struct msghdr *msg, int flags);
+long sys_recv(int sockfd, void *buf, size_t size, int flags);
+long sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen);
+long sys_recvmsg(int sockfd, struct msghdr *msg, int flags);
+long sys_shutdown(int sockfd, int how);
+long sys_getpeername(int sockfd, struct sockaddr *addr, size_t *addrlen);
+long sys_getsockname(int sockfd, struct sockaddr *addr, size_t *addrlen);
+long sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *optlen);
+long sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optlen);
+long sys_socketcall(int call, unsigned long *args);
+long sys_socketpair(int domain, int type, int protocol, int sv[2]);
 
 #endif

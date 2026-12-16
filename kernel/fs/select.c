@@ -141,7 +141,7 @@ static int do_poll(struct pollfd *fds, size_t ndfs, time_t *timeout)
 /*
  * Poll system call.
  */
-int sys_poll(struct pollfd *fds, size_t nfds, int utimeout)
+long sys_poll(struct pollfd *fds, size_t nfds, int utimeout)
 {
 	time_t timeout = 0;
 
@@ -306,7 +306,7 @@ end_check:
 /*
  * Select system call.
  */
-int sys_select(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timeval *tvp)
+long sys_select(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timeval *tvp)
 {
 	time_t timeout = MAX_SCHEDULE_TIMEOUT;
 	int ret;
@@ -331,7 +331,7 @@ int sys_select(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *except
 /*
  * Pselect6 system call.
  */
-int sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *tvp, sigset_t *sigmask)
+long sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *tvp, sigset_t *sigmask)
 {
 	time_t timeout = MAX_SCHEDULE_TIMEOUT;
 	sigset_t current_sigmask;
@@ -376,7 +376,7 @@ int sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exce
 /*
  * Ppoll system call.
  */
-int sys_ppoll(struct pollfd *fds, size_t nfds, struct old_timespec *ts, const sigset_t *sigmask)
+long sys_ppoll(struct pollfd *fds, size_t nfds, struct old_timespec *ts, const sigset_t *sigmask)
 {
 	sigset_t current_sigmask;
 	time_t timeout;

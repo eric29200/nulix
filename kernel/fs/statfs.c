@@ -28,7 +28,7 @@ static int do_statfs64(struct inode *inode, struct statfs64 *ubuf)
 /*
  * Statfs system call.
  */
-int sys_statfs64(const char *path, size_t size, struct statfs64 *buf)
+long sys_statfs64(const char *path, size_t size, struct statfs64 *buf)
 {
 	struct dentry *dentry;
 	int ret;
@@ -52,7 +52,7 @@ int sys_statfs64(const char *path, size_t size, struct statfs64 *buf)
 /*
  * Fstatfs system call.
  */
-int sys_fstatfs64(int fd, size_t size, struct statfs64 *buf)
+long sys_fstatfs64(int fd, size_t size, struct statfs64 *buf)
 {
 	struct dentry *dentry;
 	struct inode *inode;

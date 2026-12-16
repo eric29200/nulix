@@ -199,7 +199,7 @@ static int read_ldt(void *ptr, uint32_t bytecount)
 /*
  * Modify Local Descriptor Table system call.
  */
-int sys_modify_ldt(int func, void *ptr, uint32_t bytecount)
+long sys_modify_ldt(int func, void *ptr, uint32_t bytecount)
 {
 	switch (func) {
 		case 0:

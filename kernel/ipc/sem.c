@@ -162,7 +162,7 @@ found:
 /*
  * Get a semaphores array.
  */
-int sys_semget(key_t key, int nsems, int semflg)
+long sys_semget(key_t key, int nsems, int semflg)
 {
 	struct sem_array *sma;
 	int id;
@@ -324,7 +324,7 @@ undo:
 /*
  * Semaphore operation.
  */
-int sys_semop(int semid, struct sembuf *sops, size_t nsops)
+long sys_semop(int semid, struct sembuf *sops, size_t nsops)
 {
 	struct sem_undo *un = NULL;
 	int undos = 0, alter = 0;
@@ -559,7 +559,7 @@ static int semctl_info(int cmd, struct seminfo *p)
 /*
  * Control a semaphores array.
  */
-int sys_semctl(int semid, int semnum, int cmd, void *buf)
+long sys_semctl(int semid, int semnum, int cmd, void *buf)
 {
 	union semun semun_arg;
 

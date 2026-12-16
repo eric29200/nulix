@@ -62,7 +62,7 @@ static int do_stat(struct inode *inode, struct old_stat *ustatbuf)
 /*
  * Stat64 system call.
  */
-int sys_stat64(const char *pathname, struct stat64 *statbuf)
+long sys_stat64(const char *pathname, struct stat64 *statbuf)
 {
 	struct dentry *dentry;
 	int ret;
@@ -82,7 +82,7 @@ int sys_stat64(const char *pathname, struct stat64 *statbuf)
 /*
  * Lstat64 system call.
  */
-int sys_lstat64(const char *pathname, struct stat64 *statbuf)
+long sys_lstat64(const char *pathname, struct stat64 *statbuf)
 {
 	struct dentry *dentry;
 	int ret;
@@ -102,7 +102,7 @@ int sys_lstat64(const char *pathname, struct stat64 *statbuf)
 /*
  * Fstat64 system call.
  */
-int sys_fstat64(int fd, struct stat64 *statbuf)
+long sys_fstat64(int fd, struct stat64 *statbuf)
 {
 	struct dentry *dentry;
 	struct inode *inode;
@@ -135,7 +135,7 @@ out:
 /*
  * Fstatat64 system call.
  */
-int sys_fstatat64(int dirfd, const char *pathname, struct stat64 *statbuf, int flags)
+long sys_fstatat64(int dirfd, const char *pathname, struct stat64 *statbuf, int flags)
 {
 	struct dentry *dentry;
 	int ret;
@@ -155,7 +155,7 @@ int sys_fstatat64(int dirfd, const char *pathname, struct stat64 *statbuf, int f
 /*
  * Statx system call.
  */
-int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct statx *ustatbuf)
+long sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct statx *ustatbuf)
 {
 	struct statx kstatbuf = { 0 };
 	struct dentry *dentry;
@@ -204,7 +204,7 @@ int sys_statx(int dirfd, const char *pathname, int flags, unsigned int mask, str
 /*
  * Stat system call.
  */
-int sys_stat(const char *pathname, struct old_stat *statbuf)
+long sys_stat(const char *pathname, struct old_stat *statbuf)
 {
 	struct dentry *dentry;
 	int ret;
@@ -224,7 +224,7 @@ int sys_stat(const char *pathname, struct old_stat *statbuf)
 /*
  * Fstat system call.
  */
-int sys_fstat(int fd, struct old_stat *statbuf)
+long sys_fstat(int fd, struct old_stat *statbuf)
 {
 	struct dentry *dentry;
 	struct inode *inode;

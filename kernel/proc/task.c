@@ -861,7 +861,7 @@ pid_t sys_vfork()
 /*
  * Clone system call.
  */
-int sys_clone(unsigned long flags, unsigned long newsp)
+long sys_clone(unsigned long flags, unsigned long newsp)
 {
 	return do_fork(flags, newsp);
 }

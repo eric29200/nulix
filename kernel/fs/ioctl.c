@@ -31,7 +31,7 @@ static int file_ioctl(struct file *filp, unsigned long request, unsigned long ar
 /*
  * Ioctl system call.
  */
-int sys_ioctl(int fd, unsigned long request, unsigned long arg)
+long sys_ioctl(int fd, unsigned long request, unsigned long arg)
 {
 	struct file *filp;
 	int ret = 0, on;

@@ -682,7 +682,7 @@ void sync_dev(dev_t dev)
 /*
  * Sync system call.
  */
-int sys_sync()
+long sys_sync()
 {
 	sync_dev(0);
 	return 0;
@@ -741,7 +741,7 @@ void set_blocksize(dev_t dev, size_t blocksize)
 /*
  * Fsync system call (don't do anything because all block buffers should be clean).
  */
-int sys_fsync(int fd)
+long sys_fsync(int fd)
 {
 	UNUSED(fd);
 	return 0;
@@ -750,7 +750,7 @@ int sys_fsync(int fd)
 /*
  * Fdatasync system call (don't do anything because all block buffers should be clean).
  */
-int sys_fdatasync(int fd)
+long sys_fdatasync(int fd)
 {
 	UNUSED(fd);
 	return 0;

@@ -45,7 +45,7 @@ static DECLARE_WAIT_QUEUE_HEAD(log_wait);
 /*
  * Syslog system call.
  */
-int sys_syslog(int type, char *buf, int len)
+long sys_syslog(int type, char *buf, int len)
 {
 	unsigned long flags;
 	int count, i;

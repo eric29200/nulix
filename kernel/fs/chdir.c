@@ -8,7 +8,7 @@
 /*
  * Change directory system call.
  */
-int sys_chdir(const char *path)
+long sys_chdir(const char *path)
 {
 	struct dentry *dentry, *tmp;
 	struct inode *inode;
@@ -44,7 +44,7 @@ out:
 /*
  * Fchdir system call.
  */
-int sys_fchdir(int fd)
+long sys_fchdir(int fd)
 {
 	struct dentry *dentry, *tmp;
 	struct inode *inode;

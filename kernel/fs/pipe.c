@@ -555,7 +555,7 @@ err:
 /*
  * Pipe system call.
  */
-int sys_pipe(int pipefd[2])
+long sys_pipe(int pipefd[2])
 {
 	return sys_pipe2(pipefd, 0);
 }
@@ -563,7 +563,7 @@ int sys_pipe(int pipefd[2])
 /*
  * Pipe2 system call.
  */
-int sys_pipe2(int pipefd[2], int flags)
+long sys_pipe2(int pipefd[2], int flags)
 {
 	int fd[2], ret;
 

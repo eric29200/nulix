@@ -199,7 +199,7 @@ static int ptrace_getsiginfo(struct task *child, siginfo_t *info)
 /*
  * Ptrace system call.
  */
-int sys_ptrace(long request, pid_t pid, unsigned long addr, unsigned long data)
+long sys_ptrace(long request, pid_t pid, unsigned long addr, unsigned long data)
 {
 	unsigned long tmp = 0, i;
 	struct task *child;

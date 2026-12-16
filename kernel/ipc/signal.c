@@ -542,7 +542,7 @@ static int setup_rt_frame(int sig, struct sigaction *act, siginfo_t *info, sigse
 /*
  * Get/set alternate signal stack system call.
  */
-int sys_sigaltstack(const stack_t *uss, stack_t *uoss)
+long sys_sigaltstack(const stack_t *uss, stack_t *uoss)
 {
 	unsigned long sp = current->thread.regs.useresp;
 	stack_t ss, oss;
@@ -873,7 +873,7 @@ int do_signal(struct registers *regs)
 /*
  * Wait for a signal system call.
  */
-int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
+long sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 {
 	struct registers *regs = &current->thread.regs;
 	sigset_t knewset, oldset;
@@ -914,7 +914,7 @@ int sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 /*
  * Examine pending signals.
  */
-int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize)
+long sys_rt_sigpending(sigset_t *uset, size_t sigsetsize)
 {
 	sigset_t kset;
 
@@ -936,7 +936,7 @@ int sys_rt_sigpending(sigset_t *uset, size_t sigsetsize)
 /*
  * Sigaction system call (= change action taken by a process on receipt of a specific signal).
  */
-int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact, size_t sigsetsize)
+long sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *oldact, size_t sigsetsize)
 {
 	struct sigaction knewact, koldact;
 
@@ -975,7 +975,7 @@ int sys_rt_sigaction(int signum, const struct sigaction *act, struct sigaction *
 /*
  * Change blocked signals system call.
  */
-int sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize)
+long sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize)
 {
 	sigset_t kset, koldset = current->blocked;
 
@@ -1012,7 +1012,7 @@ int sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t 
 /*
  * Signal return system call.
  */
-int sys_sigreturn()
+long sys_sigreturn()
 {
 	struct registers *regs = &current->thread.regs;
 	struct sigframe *frame;
@@ -1042,7 +1042,7 @@ badframe:
 /*
  * Signal return system call (end of a SA_SIGINFO signal handler, see struct rt_sigframe).
  */
-int sys_rt_sigreturn()
+long sys_rt_sigreturn()
 {
 	struct registers *regs = &current->thread.regs;
 	struct rt_sigframe *frame;
@@ -1072,7 +1072,7 @@ badframe:
 /*
  * Kill system call (send a signal to a process).
  */
-int sys_kill(pid_t pid, int sig)
+long sys_kill(pid_t pid, int sig)
 {
 	siginfo_t info;
 
@@ -1091,7 +1091,7 @@ int sys_kill(pid_t pid, int sig)
 /*
  * Thread kill system call (send a signal to a process).
  */
-int sys_tkill(pid_t pid, int sig)
+long sys_tkill(pid_t pid, int sig)
 {
 	/* only valid for single tasks */
 	if (pid <= 0)
@@ -1103,7 +1103,7 @@ int sys_tkill(pid_t pid, int sig)
 /*
  * Wait for a signal.
  */
-int sys_rt_sigtimedwait(const sigset_t *usigset, void *uinfo, const struct old_timespec *uts, size_t sigsetsize)
+long sys_rt_sigtimedwait(const sigset_t *usigset, void *uinfo, const struct old_timespec *uts, size_t sigsetsize)
 {
 	time_t timeout = MAX_SCHEDULE_TIMEOUT;
 	sigset_t these, old_blocked;

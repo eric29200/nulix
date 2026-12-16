@@ -102,6 +102,6 @@ int ipcperms(struct kern_ipc_perm *ipcp, short flag);
 int ipc_checkid(struct ipc_ids *ids, struct kern_ipc_perm * ipcp, int uid);
 struct kern_ipc_perm *ipc_get(struct ipc_ids *ids, int id);
 int ipc_findkey(struct ipc_ids *ids, key_t key);
-int sys_ipc(uint32_t call, int first, int second, unsigned long third, void *ptr, int fifth);
+long sys_ipc(uint32_t call, int first, int second, unsigned long third, void *ptr, int fifth);
 
 #endif

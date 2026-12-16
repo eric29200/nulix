@@ -172,7 +172,7 @@ static int testmsg(struct msg *msg, long type, int mode)
 /*
  * Get a message queue.
  */
-int sys_msgget(key_t key, int msgflg)
+long sys_msgget(key_t key, int msgflg)
 {
 	struct msg_queue *msq;
 	int id;
@@ -210,7 +210,7 @@ int sys_msgget(key_t key, int msgflg)
 /*
  * Send a message.
  */
-int sys_msgsnd(int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg)
+long sys_msgsnd(int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg)
 {
 	struct msg_queue *msq;
 	struct msg *msg;
@@ -305,7 +305,7 @@ err:
 /*
  * Receive a message.
  */
-int sys_msgrcv(int msqid, struct msgbuf *msgp, size_t msgsz, long msgtyp, int msgflg)
+long sys_msgrcv(int msqid, struct msgbuf *msgp, size_t msgsz, long msgtyp, int msgflg)
 {
 	struct msg *msg, *found_msg;
 	struct list_head *pos;
@@ -527,7 +527,7 @@ static int msgctl_info(int cmd, struct msginfo *p)
 /*
  * Control a message queue.
  */
-int sys_msgctl(int msqid, int cmd, void *buf)
+long sys_msgctl(int msqid, int cmd, void *buf)
 {
 	/* check parameters */
 	if (msqid < 0 || cmd < 0)

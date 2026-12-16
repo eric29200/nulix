@@ -87,8 +87,8 @@ struct seminfo {
 
 void init_sem();
 void sem_exit();
-int sys_semop(int semid, struct sembuf *sops, size_t nsops);
-int sys_semget(key_t key, int nsems, int semflg);
-int sys_semctl(int semid, int semnum, int cmd, void *buf);
+long sys_semop(int semid, struct sembuf *sops, size_t nsops);
+long sys_semget(key_t key, int nsems, int semflg);
+long sys_semctl(int semid, int semnum, int cmd, void *buf);
 
 #endif

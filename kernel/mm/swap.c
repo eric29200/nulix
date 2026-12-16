@@ -907,7 +907,7 @@ found:
 /*
  * Start swapping to file/device.
  */
-int sys_swapon(const char *path, int swap_flags)
+long sys_swapon(const char *path, int swap_flags)
 {
 	size_t swap_file_size, nr_good_pages = 0, i;
 	union swap_header *swap_header = NULL;
@@ -1252,7 +1252,7 @@ found_entry:
 /*
  * Stop swapping to file/device.
  */
-int sys_swapoff(const char *path)
+long sys_swapoff(const char *path)
 {
 	struct swap_info *si = NULL;
 	struct file filp = { 0 };

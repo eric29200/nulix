@@ -61,7 +61,7 @@ int swap_out(int priority);
 int swap_in(struct vm_area *vma, pte_t *pte, unsigned long entry, int write_access);
 int swap_duplicate(unsigned long entry);
 int get_swaparea_info(char *buf);
-int sys_swapon(const char *path, int swap_flags);
-int sys_swapoff(const char *path);
+long sys_swapon(const char *path, int swap_flags);
+long sys_swapoff(const char *path);
 
 #endif

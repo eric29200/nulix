@@ -549,7 +549,7 @@ out:
 /*
  * Mkdir system call.
  */
-int sys_mkdir(const char *filename, mode_t mode)
+long sys_mkdir(const char *filename, mode_t mode)
 {
 	char *kfilename;
 	int ret;
@@ -570,7 +570,7 @@ out:
 /*
  * Mkdirat system call.
  */
-int sys_mkdirat(int dirfd, const char *pathname, mode_t mode)
+long sys_mkdirat(int dirfd, const char *pathname, mode_t mode)
 {
 	char *kfilename;
 	int ret;
@@ -640,7 +640,7 @@ out_release_old:
 /*
  * Link system call (make a new name for a file = hard link).
  */
-int sys_link(const char *oldpath, const char *newpath)
+long sys_link(const char *oldpath, const char *newpath)
 {
 	char *koldpath, *knewpath;
 	int ret;
@@ -669,7 +669,7 @@ out:
 /*
  * Linkat system call.
  */
-int sys_linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, int flags)
+long sys_linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, int flags)
 {
 	char *koldpath, *knewpath;
 	int ret;
@@ -731,7 +731,7 @@ out:
 /*
  * Create symbolic link system call.
  */
-int sys_symlink(const char *target, const char *linkpath)
+long sys_symlink(const char *target, const char *linkpath)
 {
 	char *ktarget, *klinkpath;
 	int ret;
@@ -760,7 +760,7 @@ out:
 /*
  * Create symbolic link system call.
  */
-int sys_symlinkat(const char *target, int newdirfd, const char *linkpath)
+long sys_symlinkat(const char *target, int newdirfd, const char *linkpath)
 {
 	char *ktarget, *klinkpath;
 	int ret;
@@ -858,7 +858,7 @@ out:
 /*
  * Rmdir system call.
  */
-int sys_rmdir(const char *pathname)
+long sys_rmdir(const char *pathname)
 {
 	char *kpathname;
 	int ret;
@@ -920,7 +920,7 @@ out:
 /*
  * Unlink system call.
  */
-int sys_unlink(const char *pathname)
+long sys_unlink(const char *pathname)
 {
 	char *kpathname;
 	int ret;
@@ -941,7 +941,7 @@ out:
 /*
  * Unlink at system call.
  */
-int sys_unlinkat(int dirfd, const char *pathname, int flags)
+long sys_unlinkat(int dirfd, const char *pathname, int flags)
 {
 	char *kpathname;
 	int ret;
@@ -1160,7 +1160,7 @@ out:
 /*
  * Rename system call.
  */
-int sys_rename(const char *oldpath, const char *newpath)
+long sys_rename(const char *oldpath, const char *newpath)
 {
 	char *koldpath, *knewpath;
 	int ret;
@@ -1189,7 +1189,7 @@ out:
 /*
  * Rename at system call.
  */
-int sys_renameat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath)
+long sys_renameat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath)
 {
 	char *koldpath, *knewpath;
 	int ret;
@@ -1218,7 +1218,7 @@ out:
 /*
  * Rename at system call.
  */
-int sys_renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, unsigned int flags)
+long sys_renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath, unsigned int flags)
 {
 	char *koldpath, *knewpath;
 	int ret;
@@ -1282,7 +1282,7 @@ out:
 /*
  * Mknod system call.
  */
-int sys_mknod(const char *pathname, mode_t mode, dev_t dev)
+long sys_mknod(const char *pathname, mode_t mode, dev_t dev)
 {
 	struct dentry *res;
 	char *kpathname;

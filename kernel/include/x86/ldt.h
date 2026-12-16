@@ -8,7 +8,7 @@
 #define LDT_ENTRIES		8192
 #define LDT_ENTRY_SIZE		8
 
-int sys_modify_ldt(int func, void *ptr, uint32_t bytecount);
+long sys_modify_ldt(int func, void *ptr, uint32_t bytecount);
 void switch_ldt(struct task *prev, struct task *next);
 int clone_ldt(struct mm_struct *src, struct mm_struct *dst);
 

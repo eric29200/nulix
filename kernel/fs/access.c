@@ -27,7 +27,7 @@ static int do_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
 /*
  * Access system call.
  */
-int sys_access(const char *filename, mode_t mode)
+long sys_access(const char *filename, mode_t mode)
 {
 	char *kfilename;
 	int ret;
@@ -48,7 +48,7 @@ out:
 /*
  * Faccessat system call.
  */
-int sys_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
+long sys_faccessat(int dirfd, const char *pathname, mode_t mode, int flags)
 {
 	char *kfilename;
 	int ret;
@@ -69,7 +69,7 @@ out:
 /*
  * Faccessat2 system call.
  */
-int sys_faccessat2(int dirfd, const char *pathname, mode_t mode, int flags)
+long sys_faccessat2(int dirfd, const char *pathname, mode_t mode, int flags)
 {
 	char *kfilename;
 	int ret;
@@ -90,7 +90,7 @@ out:
 /*
  * Fadvise system call (ignore this system call).
  */
-int sys_fadvise64(int fd, off_t offset, off_t len, int advice)
+long sys_fadvise64(int fd, off_t offset, off_t len, int advice)
 {
 	UNUSED(fd);
 	UNUSED(offset);

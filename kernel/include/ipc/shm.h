@@ -61,9 +61,9 @@ struct shm_info {
 
 void init_shm();
 struct file *shm_anon_file(size_t size);
-int sys_shmget(key_t key, size_t size, int shmflg);
-int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret);
-int sys_shmdt(char *shmaddr);
-int sys_shmctl(int shmid, int cmd, struct shmid_ds *buf);
+long sys_shmget(key_t key, size_t size, int shmflg);
+long sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret);
+long sys_shmdt(char *shmaddr);
+long sys_shmctl(int shmid, int cmd, struct shmid_ds *buf);
 
 #endif

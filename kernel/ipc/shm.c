@@ -317,7 +317,7 @@ static int shm_newseg(key_t key, int shmflg, size_t size)
 /*
  * Get a shared memory segment.
  */
-int sys_shmget(key_t key, size_t size, int shmflg)
+long sys_shmget(key_t key, size_t size, int shmflg)
 {
 	struct shmid_kernel *shp;
 	int id;
@@ -357,7 +357,7 @@ int sys_shmget(key_t key, size_t size, int shmflg)
 /*
  * Attach a shared memory segment to current process.
  */
-int sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
+long sys_shmat(int shmid, char *shmaddr, int shmflg, unsigned long *addr_ret)
 {
 	unsigned long addr, flags, prot, buf;
 	struct shmid_kernel *shp;
@@ -444,7 +444,7 @@ out:
 /*
  * Detach a shared memory segment from a process.
  */
-int sys_shmdt(char *shmaddr)
+long sys_shmdt(char *shmaddr)
 {
 	unsigned long addr = (unsigned long) shmaddr;
 	struct vm_area *vma;
@@ -556,7 +556,7 @@ static int shmctl_rmid(int shmid)
 /*
  * Control a shared memory segment.
  */
-int sys_shmctl(int shmid, int cmd, struct shmid_ds *buf)
+long sys_shmctl(int shmid, int cmd, struct shmid_ds *buf)
 {
 	/* check parameters */
 	if (cmd < 0 || shmid < 0)
