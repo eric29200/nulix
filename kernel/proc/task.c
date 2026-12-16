@@ -401,7 +401,7 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 	if (parent) {
 		/* duplicate user registers */
 		memcpy(&task->thread.regs, &parent->thread.regs, sizeof(struct registers));
-		task->thread.regs.eax = 0;
+		task->thread.regs.ax = 0;
 
 		/* duplicate TLS */
 		memcpy(&task->thread.tls, &parent->thread.tls, sizeof(struct desc_struct));
@@ -422,7 +422,7 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 
 	/* set user stack */
 	if (user_sp)
-		task->thread.regs.useresp = user_sp;
+		task->thread.regs.sp = user_sp;
 
 	return ret;
 }

@@ -90,27 +90,27 @@ static unsigned long getreg(struct task *child, int regno)
 		case CS:
 			return child->thread.regs.cs & 0xFFFF;
 		case EIP:
-			return child->thread.regs.eip;
+			return child->thread.regs.ip;
 		case UESP:
-			return child->thread.regs.useresp;
+			return child->thread.regs.sp;
 		case EAX:
-			return child->thread.regs.eax;
+			return child->thread.regs.ax;
 		case EBX:
-			return child->thread.regs.ebx;
+			return child->thread.regs.bx;
 		case ECX:
-			return child->thread.regs.ecx;
+			return child->thread.regs.cx;
 		case EDX:
-			return child->thread.regs.edx;
+			return child->thread.regs.dx;
 		case ESI:
-			return child->thread.regs.esi;
+			return child->thread.regs.si;
 		case EDI:
-			return child->thread.regs.edi;
+			return child->thread.regs.di;
 		case EBP:
-			return child->thread.regs.ebp;
+			return child->thread.regs.bp;
 		case EFL:
-			return child->thread.regs.eflags;
+			return child->thread.regs.flags;
 		case ORIG_EAX:
-			return child->thread.regs.orig_eax;
+			return child->thread.regs.orig_ax;
 		default:
 			printk("getreg: bad register in getreg() : %d", regno);
 			break;

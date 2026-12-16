@@ -63,7 +63,7 @@ struct thread_struct {
 	int				bh_running;				/* saved bottom half running flag */
 	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
-	unsigned long			esp;					/* kernel stack pointer */
+	unsigned long			sp;					/* kernel stack pointer */
 	struct desc_struct		tls;					/* Thread Local Storage address */
 	struct registers		regs;					/* saved registers at syscall entry */
 	union fpu_state			fpu;					/* saved fpu/sse registers */

@@ -194,19 +194,19 @@ static const void *syscalls[] = {
  */
 static void syscall_handler(struct registers *regs)
 {
-	unsigned long syscall_nr = regs->eax;
+	unsigned long syscall_nr = regs->ax;
 	int ret;
 
 	/* save system call number */
-	regs->orig_eax = syscall_nr;
+	regs->orig_ax = syscall_nr;
 
 	/* system calls are interruptible (exception_handler() disables interrupts again on return) */
 	irq_enable();
 
 	/* system call not handled */
 	if (syscall_nr >= sizeof(syscalls) / sizeof(syscalls[0]) || syscalls[syscall_nr] == NULL) {
-		regs->eax = -ENOSYS;
-		printk("Unknown system call : %d (process %d @ 0x%x)\n", syscall_nr, current->pid, regs->eip);
+		regs->ax = -ENOSYS;
+		printk("Unknown system call : %d (process %d @ 0x%x)\n", syscall_nr, current->pid, regs->ip);
 		return;
 	}
 
@@ -218,11 +218,11 @@ static void syscall_handler(struct registers *regs)
 	memcpy(&current->thread.regs, regs, sizeof(struct registers));
 
 	/* execute system call */
-	ret = ((syscall_f) syscalls[syscall_nr])(regs->ebx, regs->ecx, regs->edx, regs->esi, regs->edi, regs->ebp);
+	ret = ((syscall_f) syscalls[syscall_nr])(regs->bx, regs->cx, regs->dx, regs->si, regs->di, regs->bp);
 
 	/* restore registers and set return value */
 	memcpy(regs, &current->thread.regs, sizeof(struct registers));
-	regs->eax = ret;
+	regs->ax = ret;
 }
 
 /*

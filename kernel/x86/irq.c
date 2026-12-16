@@ -108,7 +108,7 @@ void irq_handler(struct registers *regs)
 
 	/* interrupt from user mode : this is not a system call */
 	if ((regs->cs & 3) == 3)
-		regs->orig_eax = -1;
+		regs->orig_ax = -1;
 
 	/* enter interrupt context */
 	local_irq_count++;

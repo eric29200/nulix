@@ -51,7 +51,7 @@ void exception_handler(struct registers *regs)
 {
 	/* exception from user mode : this is not a system call */
 	if ((regs->cs & 3) == 3 && regs->int_no != 0x80)
-		regs->orig_eax = -1;
+		regs->orig_ax = -1;
 
 	/* handle exception */
 	if (exception_handlers[regs->int_no]) {
@@ -65,7 +65,7 @@ void exception_handler(struct registers *regs)
 		regs->int_no < 20 ? exception_messages[regs->int_no]: "",
 		current->pid,
 		current->name,
-		regs->eip);
+		regs->ip);
 	do_exit(SIGSEGV);
 
 out:
@@ -73,6 +73,6 @@ out:
 	irq_disable();
 
 	/* run bottom halves (only if the faulting code had interrupts enabled) */
-	if ((regs->eflags & EFLAGS_IF) && bh_pending())
+	if ((regs->flags & EFLAGS_IF) && bh_pending())
 		do_bottom_half();
 }

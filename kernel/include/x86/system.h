@@ -11,22 +11,22 @@ struct registers {
 	unsigned long fs;
 	unsigned long es;
 	unsigned long ds;
-	unsigned long edi;
-	unsigned long esi;
-	unsigned long ebp;
-	unsigned long esp;
-	unsigned long ebx;
-	unsigned long edx;
-	unsigned long ecx;
-	unsigned long eax;
+	unsigned long di;
+	unsigned long si;
+	unsigned long bp;
+	unsigned long kernel_sp;
+	unsigned long bx;
+	unsigned long dx;
+	unsigned long cx;
+	unsigned long ax;
 	unsigned long int_no;
 	unsigned long err_code;
-	unsigned long eip;
+	unsigned long ip;
 	unsigned long cs;
-	unsigned long eflags;
-	unsigned long useresp;
+	unsigned long flags;
+	unsigned long sp;
 	unsigned long ss;
-	unsigned long orig_eax;
+	unsigned long orig_ax;
 } __attribute__((packed));
 
 /*

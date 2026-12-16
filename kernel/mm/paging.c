@@ -676,7 +676,7 @@ void page_fault_handler(struct registers *regs)
 	__asm__ volatile("mov %%cr2, %0" : "=r" (fault_addr));
 
 	/* CR2 is saved : handle the fault with interrupts enabled, if the faulting code had them enabled */
-	if (regs->eflags & EFLAGS_IF)
+	if (regs->flags & EFLAGS_IF)
 		irq_enable();
 
 	/* page fault on task end : kill current task */
@@ -739,16 +739,16 @@ bad_area:
 	up(&mm->mmap_sem);
 bad_area_nolock:
 	/* fault in a user copy : make it fail (caller may hold locks, don't kill it) */
-	if (!user && regs->eip >= (unsigned long) __copy_user
-		&& regs->eip < (unsigned long) __copy_user_fault
+	if (!user && regs->ip >= (unsigned long) __copy_user
+		&& regs->ip < (unsigned long) __copy_user_fault
 		&& user_range_ok(fault_addr, 1)) {
-		regs->eip = (unsigned long) __copy_user_fault;
+		regs->ip = (unsigned long) __copy_user_fault;
 		return;
 	}
 
 	/* output message */
 	printk("Page fault at address=0x%x | present=%d write-access=%d user-mode=%d reserved=%d instruction-fetch=%d (process %d - %s at 0x%x)\n",
-		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, regs->eip);
+		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, regs->ip);
 
 	/* user mode : exit process */
 	if (user)
@@ -757,7 +757,7 @@ bad_area_nolock:
 	/* fault on a user address */
 	if (user_range_ok(fault_addr, 1) && current->pid > 1) {
 		printk("Process %d (%s) : bad pointer 0x%x given to system call %d, killed\n",
-			current->pid, current->name, fault_addr, (int) current->thread.regs.orig_eax);
+			current->pid, current->name, fault_addr, (int) current->thread.regs.orig_ax);
 		do_exit(SIGSEGV);
 	}
 
