@@ -340,9 +340,6 @@ int proc_environ_read(struct task *task, char *page)
 	if (!mm)
 		return 0;
 
-	/* switch to task's pgd */
-	switch_pgd(task->mm->pgd);
-
 	/* task can exit while we sleep : keep a reference on its memory */
 	mm->count++;
 	ret = proc_read_strings(mm, mm->env_start, mm->env_end, page);

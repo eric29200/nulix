@@ -599,7 +599,10 @@ static int proc_base_read(struct file *filp, char *buf, size_t count, off_t *ppo
 		count = len - *ppos;
 
 	/* copy content to user buffer and update file position */
-	memcpy(buf, page + *ppos, count);
+	if (copy_to_user(buf, page + *ppos, count)) {
+		free_page(page);
+		return -EFAULT;
+	}
 	*ppos += count;
 out:
 	free_page(page);
