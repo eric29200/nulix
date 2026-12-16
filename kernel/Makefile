@@ -10,15 +10,16 @@ LDFLAGS		= -N
 
 ifeq ($(ARCH), i386)
 	CFLAGS		+= -m32
-	LDFLAGS		+= -T link.ld -m elf_i386
+	LDFLAGS		+= -T link_32.ld -m elf_i386
 	PSF_FORMAT	= elf32-i386
+	OTHER_ARCH	= %_64.c %_64.S
 else
 	$(error Unknown architecture "$(ARCH)")
 endif
 
 
-C_SOURCES 	= $(wildcard */*.c */*/*.c)
-AS_SOURCES 	= $(wildcard */*.S)
+C_SOURCES 	= $(filter-out $(OTHER_ARCH), $(wildcard */*.c */*/*.c))
+AS_SOURCES 	= $(filter-out $(OTHER_ARCH), $(wildcard */*.S))
 PSF_SOURCES 	= $(wildcard */*.psf)
 OBJS 		= $(addprefix $(BUILD_DIR)/, ${C_SOURCES:.c=.o} ${AS_SOURCES:.S=.o} ${PSF_SOURCES:.psf=.o})
 LIBGCC		= -L$(shell dirname `$(CC) $(CFLAGS) -print-libgcc-file-name`) -lgcc
