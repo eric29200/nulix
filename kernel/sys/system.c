@@ -232,7 +232,7 @@ int sys_pause()
  */
 int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rlimit64 *old_limit)
 {
-	uint32_t cur = 0, max = 0;
+	unsigned long cur = 0, max = 0;
 	struct task *task;
 
 	/* check resource */
@@ -257,8 +257,8 @@ int sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct rl
 
 	/* check new limit (64 bits values are clamped to 32 bits) */
 	if (new_limit) {
-		cur = new_limit->rlim_cur > 0xFFFFFFFFULL ? 0xFFFFFFFF : new_limit->rlim_cur;
-		max = new_limit->rlim_max > 0xFFFFFFFFULL ? 0xFFFFFFFF : new_limit->rlim_max;
+		cur = new_limit->rlim_cur > ULONG_MAX ? ULONG_MAX : new_limit->rlim_cur;
+		max = new_limit->rlim_max > ULONG_MAX ? ULONG_MAX : new_limit->rlim_max;
 		if (cur > max)
 			return -EINVAL;
 
@@ -521,7 +521,7 @@ int sys_setpriority(int which, int who, int niceval)
 /*
  * Operation on a process or thread.
  */
-int sys_prctl(int option, uint32_t arg2, uint32_t arg3, uint32_t arg4, uint32_t arg5)
+int sys_prctl(int option, unsigned long arg2, unsigned long arg3, unsigned long arg4, unsigned long arg5)
 {
 	UNUSED(arg2);
 	UNUSED(arg3);

@@ -50,8 +50,8 @@ struct rusage {
  * Resource limit.
  */
 struct rlimit {
-	uint32_t		rlim_cur;	/* soft limit */
-	uint32_t		rlim_max;	/* hard limit */
+	unsigned long		rlim_cur;	/* soft limit */
+	unsigned long		rlim_max;	/* hard limit */
 };
 
 /*

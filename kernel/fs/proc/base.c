@@ -589,7 +589,7 @@ static int proc_base_read(struct file *filp, char *buf, size_t count, off_t *ppo
 	len = inode->u.proc_i.op.proc_read(task, page);
 
 	/* file position after end */
-	if (*ppos >= len) {
+	if (*ppos >= (off_t) len) {
 		count = 0;
 		goto out;
 	}
@@ -812,7 +812,7 @@ static int proc_fd_readdir(struct file *filp, void *dirent, filldir_t filldir)
 			continue;
 
 		/* skip files before offset */
-		if (filp->f_pos > i++)
+		if (filp->f_pos > (off_t) i++)
 			continue;
 
 		/* fill in directory entry */

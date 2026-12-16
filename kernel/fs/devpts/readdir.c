@@ -47,7 +47,7 @@ int devpts_readdir(struct file *filp, void *dirent, filldir_t filldir)
 		de = list_entry(pos, struct devpts_entry, list);
 
 		/* skip entries before offset */
-		if (filp->f_pos > i++)
+		if (filp->f_pos > (off_t) i++)
 			continue;
 
 		/* fill in directory entry */

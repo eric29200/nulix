@@ -83,10 +83,10 @@ struct tms {
  * Timer value.
  */
 struct itimerval {
-	int32_t it_interval_sec;	/* timer interval in seconds */
-	int32_t it_interval_usec;	/* timer interval in micro seconds */
-	int32_t it_value_sec;		/* current value in seconds */
-	int32_t it_value_usec;		/* current value in micro seconds */
+	long it_interval_sec;		/* timer interval in seconds */
+	long it_interval_usec;		/* timer interval in micro seconds */
+	long it_value_sec;		/* current value in seconds */
+	long it_value_usec;		/* current value in micro seconds */
 };
 
 time_t mktime(uint32_t year, uint32_t month, int32_t day, uint32_t hour, uint32_t min, uint32_t sec);

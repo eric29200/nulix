@@ -26,7 +26,7 @@ static int proc_calc_metrics(char *page, char **start, off_t off, size_t count, 
 	*start = page + off;
 
 	/* check offset */
-	if (off >= len)
+	if (off >= (off_t) len)
 		return 0;
 
 	/* compute length */

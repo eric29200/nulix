@@ -33,7 +33,7 @@ int tmpfs_file_read_locked(struct file *filp, char *buf, size_t count, off_t *pp
 			break;
 
 		page = list_entry(pos, struct page, list);
-		if (page_offset + PAGE_SIZE <= *ppos) {
+		if ((off_t) (page_offset + PAGE_SIZE) <= *ppos) {
 			page_offset += PAGE_SIZE;
 			continue;
 		}
@@ -144,7 +144,7 @@ int tmpfs_file_write(struct file *filp, const char *buf, size_t count, off_t *pp
 			break;
 
 		page = list_entry(pos, struct page, list);
-		if (page_offset + PAGE_SIZE <= *ppos) {
+		if ((off_t) (page_offset + PAGE_SIZE) <= *ppos) {
 			page_offset += PAGE_SIZE;
 			continue;
 		}

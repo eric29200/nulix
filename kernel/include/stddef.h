@@ -24,7 +24,7 @@ typedef int clockid_t;
 typedef int key_t;
 
 typedef unsigned char cc_t;
-typedef unsigned long tcflag_t;
+typedef unsigned int tcflag_t;
 
 #define NFD_BITS				(8 * sizeof(unsigned long))
 #define FDSET_SIZE				1024

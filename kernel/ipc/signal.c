@@ -191,7 +191,7 @@ out:
  */
 int send_sig(struct task *task, int sig, int priv)
 {
-	return send_sig_info(task, sig, (void *) (priv != 0));
+	return send_sig_info(task, sig, (void *) (unsigned long) (priv != 0));
 }
 
 /*
@@ -215,7 +215,7 @@ int kill_proc_info(pid_t pid, int sig, siginfo_t *info)
  */
 int kill_proc(pid_t pid, int sig, int priv)
 {
-	return kill_proc_info(pid, sig, (void *) (priv != 0));
+	return kill_proc_info(pid, sig, (void *) (unsigned long) (priv != 0));
 }
 
 /*
@@ -253,7 +253,7 @@ int kill_pg_info(pid_t pgrp, int sig, siginfo_t *info)
  */
 int kill_pg(pid_t pgrp, int sig, int priv)
 {
-	return kill_pg_info(pgrp, sig, (void *) (priv != 0));
+	return kill_pg_info(pgrp, sig, (void *) (unsigned long) (priv != 0));
 }
 
 /*

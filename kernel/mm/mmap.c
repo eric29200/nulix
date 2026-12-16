@@ -195,7 +195,7 @@ void remove_shared_vma(struct vm_area *vma)
 static void merge_segments(struct mm_struct *mm, unsigned long start_addr, unsigned long end_addr)
 {
 	struct vm_area *vma, *prev, *next;
-	unsigned long off;
+	off_t off;
 
 	/* find memory area */
 	vma = find_vma_prev(mm, start_addr, &prev);
@@ -1063,7 +1063,7 @@ void vmtruncate(struct inode *inode, off_t offset)
 		}
 
 		/* area unaffected ? */
-		if (first - vma->vm_offset >= len)
+		if (first - vma->vm_offset >= (off_t) len)
 			continue;
 
 		/* area partially affected */

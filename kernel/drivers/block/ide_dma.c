@@ -70,7 +70,8 @@ static int ide_build_sglist(struct ide_hwif *hwif, struct request *req)
  */
 static int ide_build_dmatable(struct ide_hwif *hwif, struct request *req)
 {
-	unsigned long *table = hwif->dma_table, cur_addr, cur_len, bcount;
+	unsigned long cur_addr, cur_len, bcount;
+	uint32_t *table = hwif->dma_table;
 	struct scatterlist *sg;
 	int nents, count = 0;
 

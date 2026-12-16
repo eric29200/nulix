@@ -349,7 +349,7 @@ void set_bh_page(struct buffer_head *bh, struct page *page, int offset)
 
 	/* set buffer */
 	if (page >= highmem_start_page)
-		bh->b_data = (char *) offset;
+		bh->b_data = (char *) (unsigned long) offset;
 	else
 		bh->b_data = page_address(page) + offset;
 

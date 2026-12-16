@@ -231,7 +231,7 @@ struct ide_hwif {
 	struct gendisk *		gd;
 	struct pci_device *		pci_dev;
 	unsigned long			dma_base;
-	unsigned long *			dma_table;
+	uint32_t *			dma_table;
 	struct scatterlist *		sg_table;
 	uint8_t				irq;
 	struct request *		req;			/* current request (NULL = interface is idle) */

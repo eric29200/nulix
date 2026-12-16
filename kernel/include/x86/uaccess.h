@@ -8,7 +8,7 @@
 #define VERIFY_READ		0
 #define VERIFY_WRITE		1
 
-#define KERNEL_DS		0xFFFFFFFFUL		/* kernel : whole address space */
+#define KERNEL_DS		(~0UL)			/* kernel : whole address space */
 #define USER_DS			PAGE_OFFSET		/* user : user ranges only */
 
 #define USER_START		KCODE_END

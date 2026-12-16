@@ -382,7 +382,7 @@ static void rw_swap_page_base(int rw, unsigned long entry, struct page *page)
 	}
 
 	/* check page */
-	if (PageSwapCache(page) && page->offset != entry) {
+	if (PageSwapCache(page) && page->offset != (off_t) entry) {
 		printk("rw_swap_page_base: swap entry mismatch\n");
 		goto err;
 	}
@@ -442,7 +442,7 @@ static void rw_swap_page(int rw, unsigned long entry, struct page *page)
 		unlock_page(page);
 		return;
 	}
-	if (page->offset != entry) {
+	if (page->offset != (off_t) entry) {
 		printk("rw_swap_page: swap entry mismatch\n");
 		unlock_page(page);
 		return;
@@ -913,6 +913,7 @@ int sys_swapon(const char *path, int swap_flags)
 	union swap_header *swap_header = NULL;
 	struct dentry *swap_dentry;
 	struct file filp = { 0 };
+	unsigned long max_offset;
 	struct swap_info *p;
 	uint32_t type;
 	int ret, page;
@@ -1023,7 +1024,8 @@ int sys_swapon(const char *path, int swap_flags)
 	p->max = swap_header->info.last_page;
 
 	/* check max offset */
-	if (p->max >= SWP_OFFSET(SWP_ENTRY(0, ~0UL)))
+	max_offset = SWP_OFFSET(SWP_ENTRY(0, ~0UL));
+	if (p->max >= max_offset)
 		goto err;
 
 	/* allocate swap map */

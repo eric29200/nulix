@@ -37,7 +37,7 @@ int generic_block_read(struct file *filp, char *buf, size_t count, off_t *ppos)
 	/* limit to device */
 	if (*ppos > size)
 		return 0;
-	if (*ppos + count > size)
+	if (*ppos + (off_t) count > size)
 		count = size - *ppos;
 
 	left = count;
@@ -102,7 +102,7 @@ int generic_block_write(struct file *filp, const char *buf, size_t count, off_t 
 	/* limit to device */
 	if (*ppos > size)
 		return 0;
-	if (*ppos + count > size)
+	if (*ppos + (off_t) count > size)
 		count = size - *ppos;
 
 	left = count;
