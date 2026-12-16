@@ -1,27 +1,46 @@
+ARCH		?= i386
 CC		= gcc
 LD		= ld
 OBJCOPY		= objcopy
-KERNEL		= kernel.bin
+BUILD_DIR	= build/$(ARCH)
+KERNEL		= $(BUILD_DIR)/kernel.bin
 HEADER_PATH	= include
+CFLAGS		= -nostdlib -nostdinc -fno-builtin -fno-stack-protector -mgeneral-regs-only -nostartfiles -nodefaultlibs -Wall -Wextra -I$(HEADER_PATH) -D__KERNEL__ -g -O3
+LDFLAGS		= -N
+
+ifeq ($(ARCH), i386)
+	CFLAGS		+= -m32
+	LDFLAGS		+= -T link.ld -m elf_i386
+	PSF_FORMAT	= elf32-i386
+else
+	$(error Unknown architecture "$(ARCH)")
+endif
+
+
 C_SOURCES 	= $(wildcard */*.c */*/*.c)
 AS_SOURCES 	= $(wildcard */*.S)
 PSF_SOURCES 	= $(wildcard */*.psf)
-OBJS 		= ${C_SOURCES:.c=.o} ${AS_SOURCES:.S=.o} ${PSF_SOURCES:.psf=.o}
-CFLAGS		= -m32 -nostdlib -nostdinc -fno-builtin -fno-stack-protector -mgeneral-regs-only -nostartfiles -nodefaultlibs -Wall -Wextra -I$(HEADER_PATH) -D__KERNEL__ -g -O3
-LDFLAGS		= -N -T link.ld -m elf_i386
+OBJS 		= $(addprefix $(BUILD_DIR)/, ${C_SOURCES:.c=.o} ${AS_SOURCES:.S=.o} ${PSF_SOURCES:.psf=.o})
 LIBGCC		= -L$(shell dirname `$(CC) $(CFLAGS) -print-libgcc-file-name`) -lgcc
-
-%.o: %.psf
-	$(OBJCOPY) -O elf32-i386 -B i386 -I binary $< $@
-
-%.o: %.c
-	${CC} ${CFLAGS} -c $< -o $@
-
-%.o: %.S
-	${CC} ${CFLAGS} -c $< -o $@
 
 $(KERNEL): $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $^ $(LIBGCC)
 
+$(BUILD_DIR)/%.o: %.psf
+	@mkdir -p $(@D)
+	$(OBJCOPY) -O $(PSF_FORMAT) -B i386 -I binary $< $@
+
+$(BUILD_DIR)/%.o: %.c
+	@mkdir -p $(@D)
+	${CC} ${CFLAGS} -MMD -c $< -o $@
+
+$(BUILD_DIR)/%.o: %.S
+	@mkdir -p $(@D)
+	${CC} ${CFLAGS} -MMD -c $< -o $@
+
+# headers dependencies
+-include $(OBJS:.o=.d)
+
 clean:
-	rm -f *.o */*.o */*/*.o $(KERNEL)
+	rm -rf build
+	rm -f *.o */*.o */*/*.o kernel.bin

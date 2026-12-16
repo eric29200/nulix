@@ -1,4 +1,5 @@
-KERNEL		= kernel/kernel.bin
+ARCH		?= i386
+KERNEL		= kernel/build/$(ARCH)/kernel.bin
 ISO		= nulix.iso
 NJOBS		= $(shell nproc)
 MEM_SIZE	= 3G
@@ -10,7 +11,7 @@ args		= `arg="$(filter-out $@,$(MAKECMDGOALS))" && echo $${arg:-${1}}`
 all: run
 
 kernel_compile:
-	make -j$(NJOBS) -C kernel
+	make -j$(NJOBS) -C kernel ARCH=$(ARCH)
 	cp $(KERNEL) iso/boot/
 	grub-mkrescue -o $(ISO) iso
 

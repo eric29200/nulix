@@ -14,6 +14,7 @@
 *.iso
 */*.bin
 *.img
+kernel/build/
 sysroot/*
 root/*
 ports/build/*
