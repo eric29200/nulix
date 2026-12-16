@@ -44,6 +44,13 @@ static inline struct task *get_current()
 	return c;
 }
 
+/*
+ * Get nice value of a task (-20..20).
+ */
+static inline int task_nice(struct task *task)
+{
+	return 20 - (task->priority * 20 + DEF_PRIORITY / 2) / DEF_PRIORITY;
+}
 
 /*
  * Check if a process has pending signals.
@@ -90,7 +97,8 @@ struct task *find_task(pid_t pid);
 pid_t get_next_pid();
 void schedule();
 time_t schedule_timeout(time_t timeout);
-void do_timer_interrupt();
+void do_timer_interrupt(int user_mode);
+size_t count_running_tasks();
 
 void wake_up_process(struct task *task);
 

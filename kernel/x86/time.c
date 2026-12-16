@@ -110,8 +110,7 @@ static uint32_t calibrate_tsc()
  */
 static void pit_handler(struct registers *regs)
 {
-	UNUSED(regs);
-	do_timer_interrupt();
+	do_timer_interrupt((regs->cs & 3) == 3);
 }
 
 /*

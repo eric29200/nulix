@@ -54,23 +54,20 @@ static int filesystems_read_proc(char *page, char **start, off_t off, size_t cou
  */
 static int loadavg_read_proc(char *page, char **start, off_t off, size_t count, int *eof)
 {
-	int nrun = 0, a, b, c;
+	int a, b, c;
 	size_t len;
 
-	/* compute load average */
-	CALC_LOAD(avenrun[0], EXP_1, nrun);
-	CALC_LOAD(avenrun[1], EXP_5, nrun);
-	CALC_LOAD(avenrun[2], EXP_15, nrun);
+	/* round load averages */
 	a = avenrun[0] + (FIXED_1 / 200);
-	b = avenrun[0] + (FIXED_1 / 200);
-	c = avenrun[0] + (FIXED_1 / 200);
+	b = avenrun[1] + (FIXED_1 / 200);
+	c = avenrun[2] + (FIXED_1 / 200);
 
 	/* print load average in buffer */
-	len = sprintf(page, "%d.%d %d.%d %d.%d %d/%d %d\n",
+	len = sprintf(page, "%d.%02d %d.%02d %d.%02d %d/%d %d\n",
 		LOAD_INT(a), LOAD_FRAC(a),
 		LOAD_INT(b), LOAD_FRAC(b),
 		LOAD_INT(c), LOAD_FRAC(c),
-		nrun, nr_tasks, last_pid);
+		count_running_tasks(), nr_tasks, last_pid);
 
 	return proc_calc_metrics(page, start, off, count, eof, len);
 }
@@ -124,29 +121,36 @@ static int mounts_read_proc(char *page, char **start, off_t off, size_t count, i
  */
 static int kstat_read_proc(char *page, char **start, off_t off, size_t count, int *eof)
 {
+	long user, nice, system, idle;
 	uint32_t intr = 0;
 	size_t len, i;
-	time_t idle;
 
 	/* compute number of interrupts */
 	for (i = 0; i < NR_IRQS; i++)
 		intr += kstat.irqs[i];
 
-	/* compute idle time */
-	idle = jiffies - (kstat.cpu_user + kstat.cpu_nice + kstat.cpu_system);
+	/* compute cpu times */
+	user = jiffies_to_clock_t(kstat.cpu_user);
+	nice = jiffies_to_clock_t(kstat.cpu_nice);
+	system = jiffies_to_clock_t(kstat.cpu_system);
+	idle = jiffies_to_clock_t(jiffies - (kstat.cpu_user + kstat.cpu_nice + kstat.cpu_system));
 
 	/* print stats */
-	len = sprintf(page,	"cpu %d %d %d %d 0 0 0 0 0 0\n"
+	len = sprintf(page,	"cpu  %ld %ld %ld %ld 0 0 0 0 0 0\n"
+				"cpu0 %ld %ld %ld %ld 0 0 0 0 0 0\n"
 				"intr %u\n"
 				"ctxt %u\n"
-				"btime %llu\n",
-			kstat.cpu_user,
-			kstat.cpu_nice,
-			kstat.cpu_system,
-			idle,
+				"btime %llu\n"
+				"processes %d\n"
+				"procs_running %d\n"
+				"procs_blocked 0\n",
+			user, nice, system, idle,
+			user, nice, system, idle,
 			intr,
 			kstat.context_switch,
-			startup_time);
+			startup_time,
+			last_pid,
+			count_running_tasks());
 
 	return proc_calc_metrics(page, start, off, count, eof, len);
 }
@@ -156,14 +160,16 @@ static int kstat_read_proc(char *page, char **start, off_t off, size_t count, in
  */
 static int uptime_read_proc(char *page, char **start, off_t off, size_t count, int *eof)
 {
-	struct task *init_task;
+	time_t idle;
 	size_t len;
 
-	/* get init task */
-	init_task = list_first_entry(&tasks_list, struct task, list);
+	/* compute idle time */
+	idle = jiffies - (kstat.cpu_user + kstat.cpu_nice + kstat.cpu_system);
 
 	/* print uptime in temporary buffer */
-	len = sprintf(page, "%ld.%ld %ld.%ld\n", jiffies / HZ, jiffies % HZ, init_task->utime / HZ, init_task->utime % HZ);
+	len = sprintf(page, "%lld.%02lld %lld.%02lld\n",
+		jiffies / HZ, (jiffies % HZ) * 100 / HZ,
+		idle / HZ, (idle % HZ) * 100 / HZ);
 
 	return proc_calc_metrics(page, start, off, count, eof, len);
 }

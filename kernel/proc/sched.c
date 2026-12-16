@@ -118,22 +118,61 @@ int spawn_init()
 }
 
 /*
- * Update current process times.
+ * Count running tasks (idle task excluded).
  */
-static void update_process_times()
+size_t count_running_tasks()
 {
-	if (!current)
-		return;
+	struct list_head *pos;
+	struct task *task;
+	size_t ret = 0;
 
-	/* update system time */
-	if (!current->pid) {
-		kstat.cpu_system++;
-		return;
+	list_for_each(pos, &tasks_list) {
+		task = list_entry(pos, struct task, list);
+		if (task->pid && task->state == TASK_RUNNING)
+			ret++;
 	}
 
-	/* update user time */
-	kstat.cpu_user++;
-	current->utime++;
+	return ret;
+}
+
+/*
+ * Update load averages (every LOAD_FREQ jiffies).
+ */
+static void calc_load()
+{
+	static int count = LOAD_FREQ;
+	unsigned long nrun;
+
+	if (--count > 0)
+		return;
+
+	count = LOAD_FREQ;
+	nrun = count_running_tasks() * FIXED_1;
+	CALC_LOAD(avenrun[0], EXP_1, nrun);
+	CALC_LOAD(avenrun[1], EXP_5, nrun);
+	CALC_LOAD(avenrun[2], EXP_15, nrun);
+}
+
+/*
+ * Update current process times.
+ */
+static void update_process_times(int user_mode)
+{
+	/* idle task : idle time is computed from jiffies */
+	if (!current || !current->pid)
+		return;
+
+	/* update user/system time */
+	if (user_mode) {
+		current->utime++;
+		if (task_nice(current) > 0)
+			kstat.cpu_nice++;
+		else
+			kstat.cpu_user++;
+	} else {
+		current->stime++;
+		kstat.cpu_system++;
+	}
 
 	/* update counter */
 	current->counter--;
@@ -146,11 +185,12 @@ static void update_process_times()
 /*
  * Handle timer (PIT) interrupt.
  */
-void do_timer_interrupt()
+void do_timer_interrupt(int user_mode)
 {
 	/* update times */
 	update_times();
-	update_process_times();
+	update_process_times(user_mode);
+	calc_load();
 
 	/* run timers */
 	mark_bh(TIMER_BH);

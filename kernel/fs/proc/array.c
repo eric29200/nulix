@@ -42,10 +42,10 @@ int proc_stat_read(struct task *task, char *page)
 				"%c %d "						/* state, ppid */
 				"%d %d "						/* pgrp, session */
 				"%d "							/* tty */
-				"0 0 "							/* tpgid, flags */
+				"%d 0 "							/* tpgid, flags */
 				"0 0 0 0 "						/* minflt, cminflt, majflt, cmajflt */
 				"%ld %ld %ld %ld "					/* utime, stime, cutime, cstime */
-				"0 0 "							/* priority, nice */
+				"%d %d "							/* priority, nice */
 				"1 0 "							/* num_threads, itrealvalue */
 				"%ld "							/* starttime */
 				"%d %d 0 "						/* vsize, rss, rsslim */
@@ -59,8 +59,11 @@ int proc_stat_read(struct task *task, char *page)
 				proc_states[task->state - 1], task->parent ? task->parent->pid : task->pid,
 				task->pgrp, task->session,
 				task->tty ? dev_t_to_nr(task->tty->device) : 0,
-				task->utime, task->stime, task->cutime, task->cstime,
-				task->start_time,
+				task->tty ? task->tty->pgrp : -1,
+				jiffies_to_clock_t(task->utime), jiffies_to_clock_t(task->stime),
+				jiffies_to_clock_t(task->cutime), jiffies_to_clock_t(task->cstime),
+				20 + task_nice(task), task_nice(task),
+				jiffies_to_clock_t(task->start_time),
 				vsize, task->mm ? task->mm->rss : 0
 			);
 }
@@ -165,7 +168,7 @@ int proc_status_read(struct task *task, char *page)
 /*
  * Statistics on pages.
  */
-static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size_t *pages, size_t *shared, size_t *total)
+static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size_t *pages, size_t *shared)
 {
 	struct page *page;
 	pte_t *ptep, pte;
@@ -194,9 +197,6 @@ static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size
 		if (pte_none(pte))
 			continue;
 
-		/* update total */
-		*total +=1;
-
 		if (!pte_present(pte))
 			continue;
 
@@ -217,7 +217,7 @@ static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size
 /*
  * Statistics on pages.
  */
-static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size_t *pages, size_t *shared, size_t *total)
+static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size_t *pages, size_t *shared)
 {
 	unsigned long end;
 	pmd_t *pmd;
@@ -233,7 +233,7 @@ static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size
 
 	/* for each page table */
 	do {
-		statm_pte_range(pmd, address, end - address, pages, shared, total);
+		statm_pte_range(pmd, address, end - address, pages, shared);
 		address = (address + PMD_SIZE) & PMD_MASK;
 		pmd++;
 	} while (address < end);
@@ -242,11 +242,11 @@ static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size
 /*
  * Statistics on pages.
  */
-static void statm_pgd_range(pgd_t *pgd, unsigned long address, unsigned long end, size_t *pages, size_t *shared, size_t *total)
+static void statm_pgd_range(pgd_t *pgd, unsigned long address, unsigned long end, size_t *pages, size_t *shared)
 {
 	/* for each page directory */
 	while (address < end) {
-		statm_pmd_range(pgd, address, end - address, pages, shared, total);
+		statm_pmd_range(pgd, address, end - address, pages, shared);
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		pgd++;
 	}
@@ -265,12 +265,12 @@ int proc_statm_read(struct task *task, char *page)
 	if (task->mm) {
 		for (vma = task->mm->mmap; vma != NULL; vma = vma->vm_next) {
 			/* stat pages */
-			size_t pages = 0, shared = 0, total = 0;
+			size_t pages = 0, shared = 0;
 			pgd = pgd_offset(current->mm->pgd, vma->vm_start);
-			statm_pgd_range(pgd, vma->vm_start, vma->vm_end, &pages, &shared, &total);
+			statm_pgd_range(pgd, vma->vm_start, vma->vm_end, &pages, &shared);
 
 			/* update total, resident, shared and dirty pages */
-			size += total;
+			size += (vma->vm_end - vma->vm_start) >> PAGE_SHIFT;
 			resident += pages;
 			share += shared;
 
