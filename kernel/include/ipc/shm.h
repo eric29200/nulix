@@ -31,8 +31,8 @@ struct shmid_ds {
 	time_t	 		shm_ctime;
 	pid_t 			shm_cpid;
 	pid_t 			shm_lpid;
-	uint32_t 		shm_nattch;
-	uint8_t			__unused[36];
+	unsigned long 		shm_nattch;
+	unsigned long		__unused[2];
 };
 
 /*

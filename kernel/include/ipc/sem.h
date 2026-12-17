@@ -55,9 +55,15 @@ struct sembuf {
 struct semid_ds {
 	struct ipc_perm		sem_perm;		/* permissions */
 	time_t			sem_otime;		/* last semop time */
+#ifdef __x86_64__
+	unsigned long		__unused1;
+#endif
 	time_t			sem_ctime;		/* last change time */
-	unsigned short		sem_nsems;		/* number of semaphores in array */
-	uint8_t			__unused[24];
+#ifdef __x86_64__
+	unsigned long		__unused2;
+#endif
+	unsigned long		sem_nsems;		/* number of semaphores in array */
+	unsigned long		__unused[2];
 };
 
 /*
