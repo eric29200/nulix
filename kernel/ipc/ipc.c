@@ -25,6 +25,12 @@ void kernel_to_ipc_perm(struct kern_ipc_perm *in, struct ipc_perm *out)
  */
 int ipc_parse_version(int *cmd)
 {
+#ifdef __x86_64__
+	/* no old version on x86_64, and IPC_64 flag is not used */
+	*cmd &= ~IPC_64;
+	return IPC_64;
+#endif
+
 	if (*cmd & IPC_64) {
 		*cmd ^= IPC_64;
 		return IPC_64;

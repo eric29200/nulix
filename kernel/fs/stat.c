@@ -15,7 +15,9 @@ static int do_stat64(struct inode *inode, struct stat64 *ustatbuf)
 	struct stat64 kstatbuf = { 0 };
 
 	/* fill in statbuf */
+#ifndef __x86_64__
 	kstatbuf.__st_ino = inode->i_ino;
+#endif
 	kstatbuf.st_mode = inode->i_mode;
 	kstatbuf.st_nlink = inode->i_nlinks;
 	kstatbuf.st_uid = inode->i_uid;
