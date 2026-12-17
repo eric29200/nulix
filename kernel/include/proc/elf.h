@@ -101,9 +101,9 @@ struct elf_header {
 		uint16_t	e_type;			/* object file type */
 		uint16_t	e_machine;		/* architecture */
 		uint32_t	e_version;		/* object file version */
-		uint32_t	e_entry;		/* entry point virtual address */
-		uint32_t	e_phoff;		/* program header table file offset */
-		uint32_t	e_shoff;		/* section header table file offset */
+		unsigned long	e_entry;		/* entry point virtual address */
+		unsigned long	e_phoff;		/* program header table file offset */
+		unsigned long	e_shoff;		/* section header table file offset */
 		uint32_t	e_flags;		/* processor-specific flags */
 		uint16_t	e_ehsize;		/* ELF header size in bytes */
 		uint16_t	e_phentsize;		/* program header table entry size */
@@ -116,6 +116,18 @@ struct elf_header {
 /*
  * ELF program header.
  */
+#if ELF_CLASS == ELFCLASS64
+struct elf_prog_header {
+		uint32_t	p_type;			/* segment type */
+		uint32_t	p_flags;		/* segment flags */
+		uint64_t	p_offset;		/* segment file offset */
+		uint64_t	p_vaddr;		/* segment virtual address */
+		uint64_t	p_paddr;		/* segment physical address */
+		uint64_t	p_filesz;		/* segment size in file */
+		uint64_t	p_memsz;		/* segment size in memory */
+		uint64_t	p_align;		/* segment alignment */
+};
+#else
 struct elf_prog_header {
 		uint32_t	p_type;			/* segment type */
 		uint32_t	p_offset;		/* segment file offset */
@@ -126,5 +138,6 @@ struct elf_prog_header {
 		uint32_t	p_flags;		/* segment flags */
 		uint32_t	p_align;		/* segment alignment */
 };
+#endif
 
 #endif
