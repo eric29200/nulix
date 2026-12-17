@@ -9,9 +9,11 @@
 /* global variables */
 static struct swap_info swap_info[MAX_SWAPFILES];
 static size_t nr_swapfiles = 0;
-static struct inode swapper_inode;
 static int least_priority = 0;
 static LIST_HEAD(swap_list);
+static struct inode swapper_inode = {
+	.i_pages	= LIST_HEAD_INIT(swapper_inode.i_pages),
+};
 
 /*
  * Get informations on swap.
