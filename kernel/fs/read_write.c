@@ -74,7 +74,7 @@ static off_t do_llseek(struct file *filp, off_t offset, int whence)
 off_t sys_lseek(int fd, off_t offset, int whence)
 {
 	struct file *filp;
-	int ret;
+	off_t ret;
 
 	/* get file */
 	filp = fget(fd);
