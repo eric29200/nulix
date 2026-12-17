@@ -792,7 +792,7 @@ bad_area_nolock:
 	}
 
 	/* output message */
-	printk("Page fault at address=0x%x | present=%d write-access=%d user-mode=%d reserved=%d instruction-fetch=%d (process %d - %s at 0x%x)\n",
+	printk("Page fault at address=0x%lx | present=%d write-access=%d user-mode=%d reserved=%d instruction-fetch=%d (process %d - %s at 0x%lx)\n",
 		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, regs->ip);
 
 	/* user mode : exit process */
@@ -801,7 +801,7 @@ bad_area_nolock:
 
 	/* fault on a user address */
 	if (user_range_ok(fault_addr, 1) && current->pid > 1) {
-		printk("Process %d (%s) : bad pointer 0x%x given to system call %d, killed\n",
+		printk("Process %d (%s) : bad pointer 0x%lx given to system call %d, killed\n",
 			current->pid, current->name, fault_addr, (int) current->thread.regs.orig_ax);
 		do_exit(SIGSEGV);
 	}

@@ -94,7 +94,7 @@ static void padzero(unsigned long elf_bss)
 /*
  * Create ELF tables and setup stack.
  */
-static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header, unsigned long load_addr, unsigned long load_bias, unsigned long interp_load_addr)
+static unsigned long elf_create_tables(struct binprm *bprm, struct elf_header *elf_header, unsigned long load_addr, unsigned long load_bias, unsigned long interp_load_addr)
 {
 	unsigned long sp, *csp, start, end, args_str, random_addr;
 	int i;

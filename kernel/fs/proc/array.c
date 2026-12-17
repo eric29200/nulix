@@ -45,7 +45,7 @@ int proc_stat_read(struct task *task, char *page)
 				"%d 0 "							/* tpgid, flags */
 				"0 0 0 0 "						/* minflt, cminflt, majflt, cmajflt */
 				"%ld %ld %ld %ld "					/* utime, stime, cutime, cstime */
-				"%d %d "							/* priority, nice */
+				"%lu %lu "						/* priority, nice */
 				"1 0 "							/* num_threads, itrealvalue */
 				"%ld "							/* starttime */
 				"%d %d 0 "						/* vsize, rss, rsslim */
@@ -64,7 +64,7 @@ int proc_stat_read(struct task *task, char *page)
 				jiffies_to_clock_t(task->cutime), jiffies_to_clock_t(task->cstime),
 				20 + task_nice(task), task_nice(task),
 				jiffies_to_clock_t(task->start_time),
-				vsize, task->mm ? task->mm->rss : 0
+				vsize, task->mm ? task->mm->rss : 0UL
 			);
 }
 
