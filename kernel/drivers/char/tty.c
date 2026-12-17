@@ -5,6 +5,7 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <ipc/signal.h>
+#include <x86/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <ctype.h>
@@ -588,10 +589,25 @@ void disassociate_ctty()
 }
 
 /*
+ * Resize a tty.
+ */
+static void tty_resize(struct tty *tty, struct winsize *ws)
+{
+	/* same size */
+	if (memcmp(&tty->winsize, ws, sizeof(struct winsize)) == 0)
+		return;
+
+	/* set new size and warn foreground processes */
+	tty->winsize = *ws;
+	kill_pg(tty->pgrp, SIGWINCH, 1);
+}
+
+/*
  * TTY ioctl.
  */
 static int __tty_ioctl(struct inode *inode, struct file *filp, int request, unsigned long arg)
 {
+	struct winsize ws;
 	struct tty *tty;
 	int ret;
 
@@ -616,7 +632,13 @@ static int __tty_ioctl(struct inode *inode, struct file *filp, int request, unsi
 			memcpy((struct winsize *) arg, &tty->winsize, sizeof(struct winsize));
 			break;
 		case TIOCSWINSZ:
-			memcpy(&tty->winsize, (struct winsize *) arg, sizeof(struct winsize));
+			if (copy_from_user(&ws, (struct winsize *) arg, sizeof(struct winsize)))
+				return -EFAULT;
+
+			/* master and slave ptys have the same size */
+			tty_resize(tty, &ws);
+			if (tty->link)
+				tty_resize(tty->link, &ws);
 			break;
 		case TIOCGPGRP:
 			*((pid_t *) arg) = tty->pgrp;
