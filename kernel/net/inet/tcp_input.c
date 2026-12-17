@@ -242,7 +242,6 @@ static int tcp_rcv_listen(struct sock *sk, struct sk_buff *skb)
 	sk_new->sport = skb->h.tcp_header->dst_port;
 
 	/* insert in sockets list */
-	list_del(&sk_new->list);
 	list_add_tail(&sk_new->list, &inet_sockets);
 
 	/* send SYN/ACK */
