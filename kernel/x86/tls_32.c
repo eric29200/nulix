@@ -83,12 +83,3 @@ long sys_set_thread_area(struct user_desc *u_info)
 
 	return 0;
 }
-
-/*
- * Set pointer to thread id system call.
- */
-pid_t sys_set_tid_address(int *tidptr)
-{
-	UNUSED(tidptr);
-	return current->pid;
-}

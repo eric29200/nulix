@@ -1,6 +1,7 @@
 #ifndef _ELF_H_
 #define _ELF_H_
 
+#include <x86/elf.h>
 #include <stddef.h>
 
 /* e_ident */
@@ -62,6 +63,7 @@
 /* machine */
 #define EM_NONE		0	/* no machine */
 #define EM_386		3	/* intel 80386 */
+#define EM_X86_64	62	/* AMD x86-64 */
 
 /* flags */
 #define FLAG_EXEC	1	/* exec flag */
@@ -90,9 +92,6 @@
 #define AT_SECURE	23	/* secure mode (set uid/gid program) */
 #define AT_RANDOM	25	/* address of 16 random bytes */
 
-
-/* relocate ET_DYN program at 2 GB (needed to make sure brk can grow without intersecting vmas) */
-#define ELF_ET_DYN_BASE		(UMAP_END / 2)
 
 /*
  * ELF header.

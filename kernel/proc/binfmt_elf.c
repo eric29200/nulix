@@ -32,7 +32,7 @@ static int elf_check(struct elf_header *elf_header)
 		|| elf_header->e_ident[EI_MAG3] != ELFMAG3)
 		return -ENOEXEC;
 
-	if (elf_header->e_ident[EI_CLASS] != ELFCLASS32)
+	if (elf_header->e_ident[EI_CLASS] != ELF_CLASS)
 		return -ENOEXEC;
 
 	if (elf_header->e_ident[EI_DATA] != ELFDATA2LSB)
@@ -41,7 +41,7 @@ static int elf_check(struct elf_header *elf_header)
 	if (elf_header->e_ident[EI_VERSION] != EV_CURRENT)
 		return -ENOEXEC;
 
-	if (elf_header->e_machine != EM_386)
+	if (elf_header->e_machine != ELF_MACHINE)
 		return -ENOEXEC;
 
 	if (elf_header->e_type != ET_EXEC && elf_header->e_type != ET_DYN)
@@ -112,7 +112,7 @@ static int elf_create_tables(struct binprm *bprm, struct elf_header *elf_header,
 	sp -= 2 * DLINFO_ITEMS * sizeof(unsigned long);
 	sp -= (1 + (bprm->argc + 1) + (bprm->envc + 1)) * sizeof(unsigned long);
 
-	/* i386 ABI : stack must be 16 bytes aligned at program entry */
+	/* i386 and x86_64 ABI : stack must be 16 bytes aligned at program entry */
 	sp &= ~15UL;
 
 	/* map initial stack */

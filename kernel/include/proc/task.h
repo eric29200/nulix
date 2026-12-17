@@ -216,6 +216,7 @@ int open_dentry(struct dentry *dentry, mode_t mode);
 int read_exec(struct dentry *dentry, off_t offset, char *addr, size_t count);
 
 pid_t sys_fork();
+long sys_set_tid_address(int *tidptr);
 pid_t sys_vfork();
 long sys_clone(unsigned long flags, unsigned long newsp);
 long sys_execve(const char *path, char *const argv[], char *const envp[]);

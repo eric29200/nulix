@@ -12,7 +12,7 @@ long sys_clock_gettime32(clockid_t clockid, struct old_timespec *tp);
 long sys_clock_getres64(clockid_t clockid, struct timespec *tp);
 long sys_clock_getres32(clockid_t clockid, struct old_timespec *tp);
 int clock_get(clockid_t clockid, struct timespec *tp);
-long sys_time(int *tloc);
+long sys_time(long *tloc);
 long sys_times(struct tms *buf);
 long sys_getrandom(void *buf, size_t buflen, unsigned int flags);
 long sys_getrusage(int who, struct rusage *ru);

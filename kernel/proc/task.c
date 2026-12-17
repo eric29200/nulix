@@ -3,6 +3,7 @@
 #include <x86/gdt.h>
 #include <x86/ldt.h>
 #include <x86/uaccess.h>
+#include <x86/tls.h>
 #include <mm/paging.h>
 #include <proc/task.h>
 #include <proc/sched.h>
@@ -403,9 +404,6 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 		memcpy(&task->thread.regs, &parent->thread.regs, sizeof(struct registers));
 		task->thread.regs.ax = 0;
 
-		/* duplicate TLS */
-		memcpy(&task->thread.tls, &parent->thread.tls, sizeof(struct desc_struct));
-
 		/* duplicate address limit */
 		task->thread.addr_limit = parent->thread.addr_limit;
 
@@ -415,10 +413,12 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 		else
 			memcpy(&task->thread.fpu, &parent->thread.fpu, sizeof(union fpu_state));
 	} else {
-		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.tls);
 		fpu_init_state(&task->thread.fpu);
 		task->thread.addr_limit = KERNEL_DS;
 	}
+
+	/* copy thread local storage */
+	copy_thread_tls(task, parent);
 
 	/* set user stack */
 	if (user_sp)
@@ -820,4 +820,13 @@ pid_t sys_vfork()
 long sys_clone(unsigned long flags, unsigned long newsp)
 {
 	return do_fork(flags, newsp);
+}
+
+/*
+ * Set pointer to thread id system call.
+ */
+long sys_set_tid_address(int *tidptr)
+{
+	UNUSED(tidptr);
+	return current->pid;
 }

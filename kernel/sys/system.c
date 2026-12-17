@@ -6,6 +6,7 @@
 #include <sys/sysinfo.h>
 #include <x86/io.h>
 #include <x86/uaccess.h>
+#include <x86/elf.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <resource.h>
@@ -16,7 +17,6 @@
 #define UTS_NODENAME		"nulix"
 #define UTS_RELEASE		"4.19.0"
 #define UTS_VERSION		"nulix 4.19.0"
-#define UTS_MACHINE		"i686"
 
 /*
  * Utsname.
@@ -139,7 +139,7 @@ long sys_clock_getres32(clockid_t clockid, struct old_timespec *utp)
 /*
  * Get time in seconds.
  */
-long sys_time(int *tloc)
+long sys_time(long *tloc)
 {
 	struct kernel_timeval now;
 	time_t ret;
@@ -148,7 +148,7 @@ long sys_time(int *tloc)
 	get_xtimes(&now);
 	ret = startup_time + now.tv_nsec;
 
-	if (tloc && put_user((int) ret, tloc))
+	if (tloc && put_user((long) ret, tloc))
 		return -EFAULT;
 
 	return ret;

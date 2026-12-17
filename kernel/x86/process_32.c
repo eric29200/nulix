@@ -71,6 +71,17 @@ void start_thread(struct registers *regs, unsigned long ip, unsigned long sp)
 }
 
 /*
+ * Copy Thread Local Storage.
+ */
+void copy_thread_tls(struct task *task, struct task *parent)
+{
+	if (parent)
+		task->thread.tls = parent->thread.tls;
+	else
+		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.tls);
+}
+
+/*
  * Switch to next task.
  */
 void switch_to(struct task *prev, struct task *next)

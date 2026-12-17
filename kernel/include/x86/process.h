@@ -20,6 +20,7 @@ struct task;
 
 void init_thread_stack(struct task *task, void (*entry)(struct task *));
 void start_thread(struct registers *regs, unsigned long ip, unsigned long sp);
+void copy_thread_tls(struct task *task, struct task *parent);
 void switch_to(struct task *prev, struct task *next);
 
 /* defined in x86/setup_*.S */
