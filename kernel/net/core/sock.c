@@ -74,12 +74,21 @@ struct sk_buff *sock_wmalloc(struct sock *sk, size_t size, int force)
 }
 
 /*
+ * Wake up processes waiting on a socket.
+ */
+void sock_wake_up(struct sock *sk)
+{
+	if (sk->sleep)
+		wake_up(sk->sleep);
+}
+
+/*
  * Default socket wake up.
  */
 void sock_def_wakeup(struct sock *sk)
 {
 	if (!sk->dead)
-		wake_up(sk->sleep);
+		sock_wake_up(sk);
 }
 
 /*

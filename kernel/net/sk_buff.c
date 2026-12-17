@@ -100,7 +100,7 @@ void skb_free(struct sk_buff *skb)
 			skb->sk->wmem_alloc = 0;
 
 		/* wake up writers */
-		wake_up(skb->sk->sleep);
+		sock_wake_up(skb->sk);
 	}
 
 	/* free socket buffer */

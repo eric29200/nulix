@@ -99,6 +99,7 @@ extern struct proto raw_prot;
 
 struct sock *sk_alloc(int family, int zero_it);
 void sk_free(struct sock *sk);
+void sock_wake_up(struct sock *sk);
 int sock_error(struct sock *sk);
 void sock_init_data(struct socket *sock, struct sock *sk);
 int sock_no_dup(struct socket *newsock, struct socket *oldsock);
