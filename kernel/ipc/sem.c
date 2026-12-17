@@ -14,6 +14,8 @@
 struct sem {
 	int			semval;		/* current value */
 	pid_t			sempid;		/* pid of last operation */
+	int			semncnt;	/* number of processes waiting for an increase of semval */
+	int			semzcnt;	/* number of processes waiting for semval = 0 */
 };
 
 /*
@@ -263,7 +265,7 @@ static int sem_allocundos(struct sem_array *sma, struct sem_undo **unp, int semi
 /*
  * Try to execute operations.
  */
-static int try_atomic_semop(struct sem_array *sma, struct sembuf *sops, size_t nsops, struct sem_undo *un, pid_t pid, int do_undo)
+static int try_atomic_semop(struct sem_array *sma, struct sembuf *sops, size_t nsops, struct sem_undo *un, pid_t pid, int do_undo, struct sembuf **blocking)
 {
 	struct sembuf *sop;
 	struct sem *curr;
@@ -314,6 +316,7 @@ out_of_range:
 	goto undo;
 would_block:
 	res = sop->sem_flg & IPC_NOWAIT ? -EAGAIN : 1;
+	*blocking = sop;
 undo:
 	sop--;
 	for (; sop >= sops; sop--)
@@ -326,11 +329,11 @@ undo:
  */
 long sys_semop(int semid, struct sembuf *sops, size_t nsops)
 {
+	struct sembuf *sop, *blocking;
 	struct sem_undo *un = NULL;
 	int undos = 0, alter = 0;
 	struct sem_array *sma;
-	struct sembuf *sop;
-	int ret;
+	int ret, *waiters;
 
 	/* check parameters */
 	if (nsops < 1 || semid < 0)
@@ -383,7 +386,7 @@ long sys_semop(int semid, struct sembuf *sops, size_t nsops)
 	}
 
 	/* try to execute operations */
-	ret = try_atomic_semop(sma, sops, nsops, un, current->pid, 0);
+	ret = try_atomic_semop(sma, sops, nsops, un, current->pid, 0, &blocking);
 	if (ret <= 0)
 		goto update;
 
@@ -392,6 +395,10 @@ long sys_semop(int semid, struct sembuf *sops, size_t nsops)
 		/* handle signal */
 		if (signal_pending(current))
 			return -EINTR;
+
+		/* one more process waiting for this semaphore */
+		waiters = blocking->sem_op ? &sma->sem_base[blocking->sem_num].semncnt : &sma->sem_base[blocking->sem_num].semzcnt;
+		(*waiters)++;
 
 		/* sleep on semaphore */
 		sleep_on(&sma->sem_wait);
@@ -405,8 +412,11 @@ long sys_semop(int semid, struct sembuf *sops, size_t nsops)
 		if (sem_checkid(sma, semid))
 			return -EIDRM;
 
+		/* update number of waiters */
+		(*waiters)--;
+
 		/* try to execute operations */
-		ret = try_atomic_semop(sma, sops, nsops, un, current->pid, 0);
+		ret = try_atomic_semop(sma, sops, nsops, un, current->pid, 0, &blocking);
 		if (ret <= 0)
 			break;
 	}
@@ -472,6 +482,66 @@ static int semctl_main(int semid, int cmd, union semun arg)
 	}
 
 	return 0;
+}
+
+/*
+ * Control a semaphore.
+ */
+static int semctl_one(int semid, int semnum, int cmd, int val)
+{
+	struct sem_array *sma;
+	struct sem_undo *un;
+	struct sem *sem;
+
+	/* get semaphores array */
+	sma = (struct sem_array *) ipc_get(&sem_ids, semid);
+	if (!sma)
+		return -EINVAL;
+
+	/* check semaphores array */
+	if (sem_checkid(sma, semid))
+		return -EIDRM;
+
+	/* check permissions */
+	if (ipcperms(&sma->sem_perm, cmd == SETVAL ? S_IWUGO : S_IRUGO))
+		return -EACCES;
+
+	/* get semaphore */
+	if (semnum < 0 || (size_t) semnum >= sma->sem_nsems)
+		return -EINVAL;
+	sem = &sma->sem_base[semnum];
+
+	switch (cmd) {
+		case GETVAL:
+			return sem->semval;
+		case GETPID:
+			return sem->sempid;
+		case GETNCNT:
+			return sem->semncnt;
+		case GETZCNT:
+			return sem->semzcnt;
+		case SETVAL:
+			/* check value */
+			if (val < 0 || val > SEMVMX)
+				return -ERANGE;
+
+			/* set value */
+			sem->semval = val;
+			sem->sempid = current->pid;
+
+			/* reset undos */
+			for (un = sma->undo; un; un = un->id_next)
+				un->semadj[semnum] = 0;
+
+			/* update change time */
+			sma->sem_ctime = CURRENT_TIME;
+
+			/* wake up processes */
+			wake_up(&sma->sem_wait);
+			return 0;
+		default:
+			return -EINVAL;
+	}
 }
 
 /*
@@ -563,8 +633,6 @@ long sys_semctl(int semid, int semnum, int cmd, void *buf)
 {
 	union semun semun_arg;
 
-	UNUSED(semnum);
-
 	/* parse version */
 	ipc_parse_version(&cmd);
 
@@ -580,6 +648,14 @@ long sys_semctl(int semid, int semnum, int cmd, void *buf)
 		case SETALL:
 			memcpy(&semun_arg, buf, sizeof(union semun));
 			return semctl_main(semid, cmd, semun_arg);
+		case GETVAL:
+		case GETPID:
+		case GETNCNT:
+		case GETZCNT:
+			return semctl_one(semid, semnum, cmd, 0);
+		case SETVAL:
+			memcpy(&semun_arg, buf, sizeof(union semun));
+			return semctl_one(semid, semnum, cmd, semun_arg.val);
 		case IPC_RMID:
 			return semctl_rmid(semid);
 		default:
