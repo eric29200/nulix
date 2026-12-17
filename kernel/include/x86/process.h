@@ -33,6 +33,10 @@ void start_thread(struct registers *regs, unsigned long ip, unsigned long sp);
 void copy_thread_tls(struct task *task, struct task *parent);
 void switch_to(struct task *prev, struct task *next);
 
+#ifdef __x86_64__
+long sys_arch_prctl(int code, unsigned long addr);
+#endif
+
 /* defined in x86/setup_*.S */
 void return_user_mode(struct registers *regs);
 
