@@ -89,6 +89,7 @@ static int tcp_poll(struct socket *sock, struct poll_table *wait)
 static int tcp_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 {
 	struct sockaddr_in *addr_in = (struct sockaddr_in *) msg->msg_name;
+	time_t timeo = sock_rcvtimeo(sk, msg->msg_flags & MSG_DONTWAIT);
 	size_t len, n, i, count = 0;
 	struct sk_buff *skb;
 	void *buf;
@@ -104,22 +105,22 @@ static int tcp_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
 
 		/* signal received : restart system call */
 		if (signal_pending(current))
-			return -ERESTARTSYS;
+			return sock_intr_errno(timeo);
 
 		/* message received : break */
 		if (!skb_queue_empty(&sk->receive_queue))
 			break;
 
-		/* non blocking */
-		if (msg->msg_flags & MSG_DONTWAIT)
-			return -EAGAIN;
-
 		/* socket shutdown */
 		if (sk->state == TCP_CLOSE_WAIT || (sk->shutdown & RCV_SHUTDOWN))
 			return 0;
 
+		/* non blocking or timeout */
+		if (!timeo)
+			return -EAGAIN;
+
 		/* sleep */
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 	}
 
 	/* get first message */
@@ -167,6 +168,7 @@ static int tcp_recvmsg(struct sock *sk, struct msghdr *msg, size_t size)
  */
 static int tcp_sendmsg(struct sock *sk, const struct msghdr *msg, size_t size)
 {
+	time_t timeo = sock_sndtimeo(sk, msg->msg_flags & MSG_DONTWAIT);
 	int ret;
 
 	/* sleep until connected */
@@ -177,18 +179,18 @@ static int tcp_sendmsg(struct sock *sk, const struct msghdr *msg, size_t size)
 
 		/* signal received : restart system call */
 		if (signal_pending(current))
-			return -ERESTARTSYS;
+			return sock_intr_errno(timeo);
 
 		/* connected : break */
 		if (tcp_connected(sk->state))
 			break;
 
-		/* non blocking */
-		if (msg->msg_flags & MSG_DONTWAIT)
+		/* non blocking or timeout */
+		if (!timeo)
 			return -EAGAIN;
 
 		/* sleep */
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 	}
 
 	/* send message */
@@ -272,13 +274,13 @@ static struct sk_buff *tcp_find_established(struct sock *sk)
 /*
  * Wait for an incoming connection.
  */
-static struct sk_buff *wait_for_connect(struct sock *sk)
+static struct sk_buff *wait_for_connect(struct sock *sk, time_t timeo, int *err)
 {
 	struct sk_buff *skb;
 
 	for (;;) {
 		/* sleep */
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 
 		/* find establised connection */
 		skb = tcp_find_established(sk);
@@ -286,8 +288,16 @@ static struct sk_buff *wait_for_connect(struct sock *sk)
 			return skb;
 
 		/* handle signals */
-		if (signal_pending(current))
+		if (signal_pending(current)) {
+			*err = -sock_intr_errno(timeo);
 			return NULL;
+		}
+
+		/* timeout */
+		if (!timeo) {
+			*err = EAGAIN;
+			return NULL;
+		}
 	}
 }
 
@@ -310,12 +320,11 @@ static struct sock *tcp_accept(struct sock *sk, int flags)
 	if (!skb) {
 		/* non blocking : return */
 		ret = EAGAIN;
-		if (flags & O_NONBLOCK)
+		if (!sock_rcvtimeo(sk, flags & O_NONBLOCK))
 			goto out;
 
 		/* wait for connection */
-		ret = ERESTARTSYS;
-		skb = wait_for_connect(sk);
+		skb = wait_for_connect(sk, sk->rcvtimeo, &ret);
 		if (!skb)
 			goto out;
 	}

@@ -58,6 +58,8 @@
 #define SO_SNDLOWAT		19
 #define SO_RCVTIMEO		20
 #define SO_SNDTIMEO		21
+#define SO_RCVTIMEO_NEW		66
+#define SO_SNDTIMEO_NEW		67
 #define SO_ACCEPTCON		(1 << 16)
 
 /* IP options */

@@ -44,6 +44,7 @@ void add_wait_queue(struct wait_queue_head *head, struct wait_queue *wait);
 void remove_wait_queue(struct wait_queue *wait);
 void release_wait_queue(struct wait_queue_head *head);
 void sleep_on(struct wait_queue_head *wq);
+time_t sleep_on_timeout(struct wait_queue_head *wq, time_t timeout);
 void wake_up(struct wait_queue_head *wq);
 
 #endif

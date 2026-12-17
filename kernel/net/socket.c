@@ -1000,38 +1000,96 @@ out:
 }
 
 /*
+ * Set a socket timeout.
+ */
+static int sock_set_timeout(time_t *timeo, int64_t sec, int64_t usec)
+{
+	/* check time value */
+	if (usec < 0 || usec >= 1000000)
+		return -EDOM;
+
+	/* null timeout = wait forever, negative timeout = do not wait */
+	if (sec < 0)
+		*timeo = 0;
+	else if ((!sec && !usec) || sec >= MAX_SCHEDULE_TIMEOUT / HZ - 1)
+		*timeo = MAX_SCHEDULE_TIMEOUT;
+	else
+		*timeo = sec_nsec_to_jiffies(sec, usec * 1000);
+
+	return 0;
+}
+
+/*
+ * Get a socket timeout.
+ */
+static void sock_get_timeout(time_t timeo, struct timeval *tv)
+{
+	tv->tv_sec = tv->tv_usec = 0;
+
+	if (timeo != MAX_SCHEDULE_TIMEOUT) {
+		tv->tv_sec = timeo / HZ;
+		tv->tv_usec = (timeo % HZ) * (1000000L / HZ);
+	}
+}
+
+/*
  * Get socket options.
  */
 static int sock_getsockopt(struct socket *sock, int optname, void *optval, socklen_t *optlen)
 {
+	union {
+		int			val;
+		struct old_timeval	otv;
+		struct timeval		tv;
+	} v;
 	struct sock *sk = sock->sk;
-	size_t len;
+	size_t len = sizeof(int);
+	struct timeval tv;
+	void *res = &v;
+	socklen_t ulen;
 
-	/* check length */
-	if (!optlen)
-		return -EINVAL;
-	len = *optlen;
+	/* get user length */
+	if (get_user(ulen, optlen))
+		return -EFAULT;
 
 	switch (optname) {
-		case SO_SNDBUF:
-			*((int *) optval) = sk->sndbuf;
+		case SO_TYPE:
+			v.val = sock->type;
 			break;
+		case SO_SNDBUF:
+			v.val = sk->sndbuf;
+			break;
+		case SO_RCVTIMEO:
+		case SO_SNDTIMEO:
+			sock_get_timeout(optname == SO_RCVTIMEO ? sk->rcvtimeo : sk->sndtimeo, &tv);
+			v.otv.tv_sec = tv.tv_sec;
+			v.otv.tv_usec = tv.tv_usec;
+			len = sizeof(struct old_timeval);
+			break;
+		case SO_RCVTIMEO_NEW:
+		case SO_SNDTIMEO_NEW:
+			sock_get_timeout(optname == SO_RCVTIMEO_NEW ? sk->rcvtimeo : sk->sndtimeo, &v.tv);
+			len = sizeof(struct timeval);
+ 			break;
 		case SO_PEERCRED:
-		 	len = sizeof(struct ucred) < len ? sizeof(struct ucred) : len;
-			memcpy(optval, &sk->peercred, len);
+			res = &sk->peercred;
+			len = sizeof(struct ucred);
 			break;
 		case SO_ERROR:
-			*((int *) optval) = -sock_error(sk);
+			v.val = -sock_error(sk);
 			break;
 		default:
 			printk("sock_getsockopt(%d) undefined\n", optname);
-			break;
+			return 0;
 	}
 
-	/* fix length */
-	*optlen = len;
+	/* copy result to user space */
+	if (len > ulen)
+		len = ulen;
+	if (copy_to_user(optval, res, len))
+		return -EFAULT;
 
-	return 0;
+	return put_user(len, optlen);
 }
 
 /*
@@ -1040,6 +1098,8 @@ static int sock_getsockopt(struct socket *sock, int optname, void *optval, sockl
 static int sock_setsockopt(struct socket *sock, int optname, void *optval, socklen_t optlen)
 {
 	struct sock *sk = sock->sk;
+	struct old_timeval otv;
+	struct timeval tv;
 	int val, valbool;
 
 	/* get value */
@@ -1057,6 +1117,22 @@ static int sock_setsockopt(struct socket *sock, int optname, void *optval, sockl
 		case SO_REUSEADDR:
 			sk->reuse = valbool;
 			break;
+		case SO_RCVTIMEO:
+		case SO_SNDTIMEO:
+			if (optlen < sizeof(struct old_timeval))
+				return -EINVAL;
+			if (copy_from_user(&otv, optval, sizeof(struct old_timeval)))
+				return -EFAULT;
+
+			return sock_set_timeout(optname == SO_RCVTIMEO ? &sk->rcvtimeo : &sk->sndtimeo, otv.tv_sec, otv.tv_usec);
+		case SO_RCVTIMEO_NEW:
+		case SO_SNDTIMEO_NEW:
+			if (optlen < sizeof(struct timeval))
+				return -EINVAL;
+			if (copy_from_user(&tv, optval, sizeof(struct timeval)))
+				return -EFAULT;
+
+			return sock_set_timeout(optname == SO_RCVTIMEO_NEW ? &sk->rcvtimeo : &sk->sndtimeo, tv.tv_sec, tv.tv_usec);
 		default:
 			printk("sock_setsockopt(%d) undefined\n", optname);
 			break;

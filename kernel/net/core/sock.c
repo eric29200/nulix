@@ -110,6 +110,8 @@ void sock_init_data(struct socket *sock, struct sock *sk)
 	skb_queue_head_init(&sk->receive_queue);
 	sk->rcvbuf = SK_RMEM_MAX;
 	sk->sndbuf = SK_WMEM_MAX;
+	sk->rcvtimeo = MAX_SCHEDULE_TIMEOUT;
+	sk->sndtimeo = MAX_SCHEDULE_TIMEOUT;
 	sk->socket = sock;
 	sk->state = TCP_CLOSE;
 
@@ -203,6 +205,7 @@ int sock_no_socketpair(struct socket *sock1, struct socket *sock2)
  */
 struct sk_buff *sock_alloc_send_skb(struct sock *sk, size_t len, int nonblock, int *err)
 {
+	time_t timeo = sock_sndtimeo(sk, nonblock);
 	struct sk_buff *skb;
 
 	/* reset error code */
@@ -226,20 +229,20 @@ struct sk_buff *sock_alloc_send_skb(struct sock *sk, size_t len, int nonblock, i
 		if (skb)
 			break;
 
-		/* non blocking */
-		if (nonblock) {
+		/* non blocking or timeout */
+		if (!timeo) {
 			*err = -EAGAIN;
 			return NULL;
 		}
 
 		/* signal interrupt */
 		if (signal_pending(current)) {
-			*err = -ERESTARTSYS;
+			*err = sock_intr_errno(timeo);
 			return NULL;
 		}
 
 		/* wait */
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 	}
 
 	skb->free = 1;

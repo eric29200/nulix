@@ -388,9 +388,9 @@ void remove_wait_queue(struct wait_queue *wait)
 }
 
 /*
- * Sleep on a wait queue.
+ * Sleep on a wait queue, until timeout (in jiffies) expires. Returns remaining timeout.
  */
-void sleep_on(struct wait_queue_head *wq)
+time_t sleep_on_timeout(struct wait_queue_head *wq, time_t timeout)
 {
 	struct wait_queue wait;
 	unsigned long flags;
@@ -406,11 +406,21 @@ void sleep_on(struct wait_queue_head *wq)
 	add_wait_queue(wq, &wait);
 
 	/* reschedule */
-	schedule();
+	timeout = schedule_timeout(timeout);
 
 	/* remove from wait queue */
 	remove_wait_queue(&wait);
 	irq_restore(flags);
+
+	return timeout;
+}
+
+/*
+ * Sleep on a wait queue.
+ */
+void sleep_on(struct wait_queue_head *wq)
+{
+	sleep_on_timeout(wq, MAX_SCHEDULE_TIMEOUT);
 }
 
 /*

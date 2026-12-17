@@ -408,15 +408,17 @@ static int inet_dgram_connect(struct socket *sock, const struct sockaddr *addr, 
 /*
  * Wait for connection.
  */
-static void inet_wait_for_connect(struct sock *sk)
+static time_t inet_wait_for_connect(struct sock *sk, time_t timeo)
 {
 	while (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV) {
 		if (signal_pending(current))
 			break;
-		if (sk->err)
+		if (sk->err || !timeo)
 			break;
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 	}
+
+	return timeo;
 }
 
 /*
@@ -424,6 +426,7 @@ static void inet_wait_for_connect(struct sock *sk)
  */
 static int inet_stream_connect(struct socket *sock, const struct sockaddr *addr, size_t addrlen, int flags)
 {
+	time_t timeo = sock_sndtimeo(sock->sk, flags & O_NONBLOCK);
 	struct sock *sk = sock->sk;
 	int ret;
 
@@ -470,11 +473,15 @@ static int inet_stream_connect(struct socket *sock, const struct sockaddr *addr,
 
 	/* wait for connection */
 	if (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV) {
-		inet_wait_for_connect(sk);
+		timeo = inet_wait_for_connect(sk, timeo);
 
 		/* handle signal */
 		if (signal_pending(current))
-			return -ERESTARTSYS;
+			return sock_intr_errno(timeo);
+
+		/* timeout */
+		if (!timeo && (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV))
+			return -EINPROGRESS;
 	}
 
 	/* set socket "connected" */

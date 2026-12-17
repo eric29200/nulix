@@ -10,6 +10,7 @@
 #include <net/scm.h>
 #include <lib/semaphore.h>
 #include <proc/sched.h>
+#include <stderr.h>
 
 #define MIN_WRITE_SPACE			2048
 
@@ -70,6 +71,8 @@ struct sock {
 	struct list_head		list;
 	struct sk_buff_head		receive_queue;
 	int				timeout;
+	time_t				rcvtimeo;
+	time_t				sndtimeo;
 	struct timer_event		timer;
 	void				(*state_change)(struct sock *);
 	void				(*data_ready)(struct sock *, size_t);
@@ -115,6 +118,30 @@ struct sk_buff *skb_recv_datagram(struct sock *sk, int flags, int noblock, int *
 void skb_copy_datagram_iovec(struct sk_buff *skb, int offset, struct iovec *to, size_t size);
 int datagram_connect(struct sock *sk, const struct sockaddr *addr, size_t addrlen);
 int datagram_poll(struct socket *sock, struct poll_table *wait);
+
+/*
+ * Get receive timeout.
+ */
+static inline time_t sock_rcvtimeo(struct sock *sk, int noblock)
+{
+	return noblock ? 0 : sk->rcvtimeo;
+}
+
+/*
+ * Get send timeout.
+ */
+static inline time_t sock_sndtimeo(struct sock *sk, int noblock)
+{
+	return noblock ? 0 : sk->sndtimeo;
+}
+
+/*
+ * Get error code of an interrupted system call.
+ */
+static inline int sock_intr_errno(time_t timeo)
+{
+	return timeo == MAX_SCHEDULE_TIMEOUT ? -ERESTARTSYS : -EINTR;
+}
 
 /*
  * Get write space of a socket.

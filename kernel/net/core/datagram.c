@@ -10,6 +10,7 @@
  */
 struct sk_buff *skb_recv_datagram(struct sock *sk, int flags, int noblock, int *err)
 {
+	time_t timeo = sock_rcvtimeo(sk, noblock);
 	struct sk_buff *skb;
 	int ret = 0;
 
@@ -30,17 +31,17 @@ struct sk_buff *skb_recv_datagram(struct sock *sk, int flags, int noblock, int *
 			goto no_packet;
 
 		/* signal received : restart system call */
-		ret = -ERESTARTSYS;
+		ret = sock_intr_errno(timeo);
 		if (signal_pending(current))
 			goto no_packet;
 
-		/* non blocking */
+		/* non blocking or timeout */
 		ret = -EAGAIN;
 		if (noblock)
 			goto no_packet;
 
 		/* wait for a message */
-		sleep_on(sk->sleep);
+		timeo = sleep_on_timeout(sk->sleep, timeo);
 	}
 
 	/* peek or dequeue packet */

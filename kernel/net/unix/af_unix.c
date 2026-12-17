@@ -396,11 +396,12 @@ static int unix_dgram_recvmsg(struct socket *sock, struct msghdr *msg, size_t si
  */
 static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t size, struct scm_cookie *scm)
 {
-	int noblock = msg->msg_flags & MSG_DONTWAIT, check_creds = 0;
+	time_t timeo = sock_rcvtimeo(sock->sk, msg->msg_flags & MSG_DONTWAIT);
 	struct sockaddr_un *sunaddr = msg->msg_name;
 	size_t target = 1, chunk, copied = 0;
 	struct sock *sk = sock->sk;
 	struct sk_buff *skb;
+	int check_creds = 0;
 
 	/* check flags */
 	if (sock->flags & SO_ACCEPTCON)
@@ -434,17 +435,17 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t s
 			if (sk->shutdown & RCV_SHUTDOWN)
 				break;
 
-			/* non blocking */
+			/* non blocking or timeout */
 			up(&sk->protinfo.af_unix.readsem);
-			if (noblock)
-				return -EAGAIN;
+			if (!timeo)
+				return copied ? (int) copied : -EAGAIN;
 
 			/* wait for a message */
-			sleep_on(sk->sleep);
+			timeo = sleep_on_timeout(sk->sleep, timeo);
 
 			/* handle signal */
 			if (signal_pending(current))
-				return -ERESTARTSYS;
+				return copied ? (int) copied : sock_intr_errno(timeo);
 
 			down(&sk->protinfo.af_unix.readsem);
 			continue;
@@ -505,6 +506,7 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t s
  */
 static int unix_dgram_sendmsg(struct socket *sock, const struct msghdr *msg, size_t len, struct scm_cookie *scm)
 {
+	time_t timeo = sock_sndtimeo(sock->sk, msg->msg_flags & MSG_DONTWAIT);
 	struct sockaddr_un *sunaddr = msg->msg_name;
 	struct sock *sk = sock->sk;
 	unix_socket_t *other;
@@ -574,14 +576,14 @@ dead:
 
 	/* wait for space in other socket */
 	while (skb_queue_len(&other->receive_queue) >= UNIX_MAX_DGRAM_QLEN) {
-		/* non blocking */
-		if (msg->msg_flags & MSG_DONTWAIT) {
+		/* non blocking or timeout */
+		if (!timeo) {
 			ret = -EAGAIN;
 			goto err_unlock;
 		}
 
 		/* wait for space */
-		sleep_on(&unix_dgram_wqueue);
+		timeo = sleep_on_timeout(&unix_dgram_wqueue, timeo);
 
 		/* socket is dead */
 		if (other->dead)
@@ -595,7 +597,7 @@ dead:
 
 		/* handle signal */
 		if (signal_pending(current)) {
-			ret = -ERESTARTSYS;
+			ret = sock_intr_errno(timeo);
 			goto err_unlock;
 		}
 	}
@@ -840,6 +842,7 @@ static int unix_listen(struct socket *sock, int backlog)
  */
 static int unix_accept(struct socket *sock, struct socket *sock_new, int flags)
 {
+	time_t timeo = sock_rcvtimeo(sock->sk, flags & O_NONBLOCK);
 	unix_socket_t *sk = sock->sk, *sk_new = sock_new->sk;
 	struct sk_buff *skb;
 	unix_socket_t *tsk;
@@ -858,16 +861,16 @@ static int unix_accept(struct socket *sock, struct socket *sock_new, int flags)
 		/* get next message */
 		skb = skb_dequeue(&sk->receive_queue);
 		if (!skb) {
-			/* non blocking */
-			if (flags & O_NONBLOCK)
+			/* non blocking or timeout */
+			if (!timeo)
 				return -EAGAIN;
 
 			/* wait for a message */
-			sleep_on(sk->sleep);
+			timeo = sleep_on_timeout(sk->sleep, timeo);
 
 			/* handle pending signal */
 			if (signal_pending(current))
-				return -ERESTARTSYS;
+				return sock_intr_errno(timeo);
 
 			continue;
 		}
@@ -952,14 +955,12 @@ static int unix_dgram_connect(struct socket *sock, const struct sockaddr *addr, 
  */
 static int unix_stream_connect(struct socket *sock, const struct sockaddr *addr, size_t addrlen, int flags)
 {
+	time_t timeo = sock_sndtimeo(sock->sk, flags & O_NONBLOCK);
 	struct sockaddr_un *sunaddr = (struct sockaddr_un *) addr;
 	struct sock *sk = sock->sk, *sk_new;
 	struct sk_buff *skb = NULL;
 	unix_socket_t *other;
 	int ret, alen;
-
-	/* unused flags */
-	UNUSED(flags);
 
 	/* make destination address */
 	alen = unix_mkname(sunaddr, addrlen);
@@ -980,16 +981,16 @@ restart:
 		if (other->dead || other->state != TCP_LISTEN)
 			return -ECONNREFUSED;
 
-		/* non blocking : return */
-		if (flags & O_NONBLOCK)
+		/* non blocking or timeout : return */
+		if (!timeo)
 			return -EAGAIN;
 
 		/* wait */
-		sleep_on(&unix_ack_wqueue);
+		timeo = sleep_on_timeout(&unix_ack_wqueue, timeo);
 
 		/* handle signals */
 		if (signal_pending(current))
-			return -ERESTARTSYS;
+			return sock_intr_errno(timeo);
 
 		goto restart;
 	}
