@@ -15,7 +15,11 @@
  *   - page tables geometry, and how to walk in pgd, pud and pmd
  *   - memory layout (kernel, user space, user stack)
  */
+#ifdef __x86_64__
+#include <x86/pgtable_64.h>
+#else
 #include <x86/pgtable_32.h>
+#endif
 
 /* defined in x86/paging_*.c */
 unsigned long init_kernel_mapping(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end);

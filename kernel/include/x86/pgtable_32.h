@@ -31,6 +31,9 @@ typedef unsigned long pte_t;
 
 #define IOREMAP_ADDR(phys)		((unsigned long) (phys))
 
+/* physical address of a kernel symbol (kernel is linked at its physical address) */
+#define __pa_symbol(sym)		((unsigned long) (sym))
+
 /* folded levels are always present */
 #define pgd_none(pgd)			((void) (pgd), 0)
 #define pud_none(pud)			((void) (pud), 0)

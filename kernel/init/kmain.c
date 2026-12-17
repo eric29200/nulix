@@ -375,7 +375,7 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 
 	/* init memory */
 	printk("Memory Init\n");
-	init_mem((unsigned long) &kernel_start, (unsigned long) &kernel_end, mem_upper);
+	init_mem(__pa_symbol(&kernel_start), __pa_symbol(&kernel_end), mem_upper);
 
 	/* init cpu */
 	printk("CPU Init\n");
