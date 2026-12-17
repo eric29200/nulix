@@ -407,7 +407,7 @@ static int tcp_close(struct sock *sk)
 /*
  * TCP get socket option.
  */
-static int tcp_getsockopt(struct sock *sk, int level, int optname, void *optval, size_t *optlen)
+static int tcp_getsockopt(struct sock *sk, int level, int optname, void *optval, socklen_t *optlen)
 {
 	UNUSED(sk);
 	UNUSED(level);

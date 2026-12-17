@@ -156,7 +156,7 @@ int sock_no_accept(struct socket *sock, struct socket *sock_new, int flags)
 /*
  * No getsockopt.
  */
-int sock_no_getsockopt(struct socket *sock, int level, int optname, void *optval, size_t *optlen)
+int sock_no_getsockopt(struct socket *sock, int level, int optname, void *optval, socklen_t *optlen)
 {
 	UNUSED(sock);
 	UNUSED(level);

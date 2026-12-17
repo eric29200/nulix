@@ -87,7 +87,7 @@ struct proto {
 	int (*connect)(struct sock *, const struct sockaddr *, size_t);
 	struct sock *(*accept)(struct sock *, int);
 	int (*poll)(struct socket *, struct poll_table *);
-	int (*getsockopt)(struct sock *sock, int, int, void *, size_t *);
+	int (*getsockopt)(struct sock *sock, int, int, void *, socklen_t *);
 	int (*setsockopt)(struct sock *sock, int, int, void *, size_t);
 };
 
@@ -104,7 +104,7 @@ void sock_init_data(struct socket *sock, struct sock *sk);
 int sock_no_dup(struct socket *newsock, struct socket *oldsock);
 int sock_no_listen(struct socket *sock, int backlog);
 int sock_no_accept(struct socket *sock, struct socket *sock_new, int flags);
-int sock_no_getsockopt(struct socket *sock, int level, int optname, void *optval, size_t *optlen);
+int sock_no_getsockopt(struct socket *sock, int level, int optname, void *optval, socklen_t *optlen);
 int sock_no_setsockopt(struct socket *sock, int level, int optname, void *optval, size_t optlen);
 int sock_no_socketpair(struct socket *sock1, struct socket *sock2);
 

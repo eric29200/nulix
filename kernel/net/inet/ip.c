@@ -189,7 +189,7 @@ int ip_build_xmit(struct sock *sk, void getfrag(const void *, char *, size_t), c
 /*
  * IP get socket option.
  */
-int ip_getsockopt(struct sock *sk, int level, int optname, void *optval, size_t *optlen)
+int ip_getsockopt(struct sock *sk, int level, int optname, void *optval, socklen_t *optlen)
 {
 	UNUSED(sk);
 	UNUSED(level);

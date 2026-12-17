@@ -22,6 +22,7 @@ typedef unsigned uid_t;
 typedef unsigned gid_t;
 typedef int clockid_t;
 typedef int key_t;
+typedef uint32_t socklen_t;
 
 typedef unsigned char cc_t;
 typedef unsigned int tcflag_t;

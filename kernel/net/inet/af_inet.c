@@ -528,7 +528,7 @@ static int inet_getname(struct socket *sock, struct sockaddr *addr, size_t *addr
 /*
  * Get socket options system call.
  */
-static int inet_getsockopt(struct socket *sock, int level, int optname, void *optval, size_t *optlen)
+static int inet_getsockopt(struct socket *sock, int level, int optname, void *optval, socklen_t *optlen)
 {
 	struct sock *sk = sock->sk;
 

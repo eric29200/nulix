@@ -495,7 +495,7 @@ static int move_addr_to_kernel(const void *uaddr, size_t ulen, void *kaddr)
 /*
  * Copy a socket address to user space.
  */
-static int move_addr_to_user(const void *kaddr, size_t klen, void *uaddr, size_t *ulen)
+static int move_addr_to_user(const void *kaddr, size_t klen, void *uaddr, socklen_t *ulen)
 {
 	size_t len;
 
@@ -513,7 +513,7 @@ static int move_addr_to_user(const void *kaddr, size_t klen, void *uaddr, size_t
 /*
  * Bind system call (attach an address to a socket).
  */
-long sys_bind(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
+long sys_bind(int sockfd, const struct sockaddr *uaddr, socklen_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct sockaddr *kaddr = (struct sockaddr *) address;
@@ -546,7 +546,7 @@ out:
 /*
  * Connect system call.
  */
-long sys_connect(int sockfd, const struct sockaddr *uaddr, size_t addrlen)
+long sys_connect(int sockfd, const struct sockaddr *uaddr, socklen_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct sockaddr *kaddr = (struct sockaddr *) address;
@@ -605,7 +605,7 @@ out:
 /*
  * Accept system call.
  */
-long sys_accept(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_accept(int sockfd, struct sockaddr *uaddr, socklen_t *addrlen)
 {
 	struct socket *sock, *new_sock;
 	char address[MAX_SOCK_ADDR];
@@ -690,7 +690,7 @@ long sys_send(int sockfd, const void *buf, size_t len, int flags)
 /*
  * Send to system call.
  */
-long sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, size_t addrlen)
+long sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, socklen_t addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	struct socket *sock;
@@ -805,7 +805,7 @@ long sys_recv(int sockfd, void *buf, size_t size, int flags)
 /*
  * Receive from system call.
  */
-long sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, size_t *addrlen)
+long sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct sockaddr *src_addr, socklen_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR] = { 0 };
 	struct socket *sock;
@@ -934,7 +934,7 @@ out:
 /*
  * Get peer name system call.
  */
-long sys_getpeername(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_getpeername(int sockfd, struct sockaddr *uaddr, socklen_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	size_t len = MAX_SOCK_ADDR;
@@ -968,7 +968,7 @@ out:
 /*
  * Get sock name system call.
  */
-long sys_getsockname(int sockfd, struct sockaddr *uaddr, size_t *addrlen)
+long sys_getsockname(int sockfd, struct sockaddr *uaddr, socklen_t *addrlen)
 {
 	char address[MAX_SOCK_ADDR];
 	size_t len = MAX_SOCK_ADDR;
@@ -1002,7 +1002,7 @@ out:
 /*
  * Get socket options.
  */
-static int sock_getsockopt(struct socket *sock, int optname, void *optval, size_t *optlen)
+static int sock_getsockopt(struct socket *sock, int optname, void *optval, socklen_t *optlen)
 {
 	struct sock *sk = sock->sk;
 	size_t len;
@@ -1037,7 +1037,7 @@ static int sock_getsockopt(struct socket *sock, int optname, void *optval, size_
 /*
  * Set socket options.
  */
-static int sock_setsockopt(struct socket *sock, int optname, void *optval, size_t optlen)
+static int sock_setsockopt(struct socket *sock, int optname, void *optval, socklen_t optlen)
 {
 	struct sock *sk = sock->sk;
 	int val, valbool;
@@ -1068,7 +1068,7 @@ static int sock_setsockopt(struct socket *sock, int optname, void *optval, size_
 /*
  * Get socket options system call.
  */
-long sys_getsockopt(int sockfd, int level, int optname, void *optval, size_t *optlen)
+long sys_getsockopt(int sockfd, int level, int optname, void *optval, socklen_t *optlen)
 {
 	struct socket *sock;
 	int ret;
@@ -1102,7 +1102,7 @@ out:
 /*
  * Set socket options system call.
  */
-long sys_setsockopt(int sockfd, int level, int optname, void *optval, size_t optlen)
+long sys_setsockopt(int sockfd, int level, int optname, void *optval, socklen_t optlen)
 {
 	struct socket *sock;
 	int ret;
@@ -1223,13 +1223,13 @@ long sys_socketcall(int call, unsigned long *uargs)
 			ret = sys_listen(kargs[0], kargs[1]);
 			break;
 		case SYS_ACCEPT:
-			ret = sys_accept(kargs[0], (struct sockaddr *) kargs[1], (size_t *) kargs[2]);
+			ret = sys_accept(kargs[0], (struct sockaddr *) kargs[1], (socklen_t *) kargs[2]);
 			break;
 		case SYS_GETSOCKNAME:
-			ret = sys_getsockname(kargs[0],(struct sockaddr *) kargs[1], (size_t *) kargs[2]);
+			ret = sys_getsockname(kargs[0],(struct sockaddr *) kargs[1], (socklen_t *) kargs[2]);
 			break;
 		case SYS_GETPEERNAME:
-			ret = sys_getpeername(kargs[0], (struct sockaddr *) kargs[1], (size_t *) kargs[2]);
+			ret = sys_getpeername(kargs[0], (struct sockaddr *) kargs[1], (socklen_t *) kargs[2]);
 			break;
 		case SYS_SEND:
 			ret = sys_send(kargs[0], (void *) kargs[1], kargs[2], kargs[3]);
@@ -1241,7 +1241,7 @@ long sys_socketcall(int call, unsigned long *uargs)
 			ret = sys_recv(kargs[0], (void *) kargs[1], kargs[2], kargs[3]);
 			break;
 		case SYS_RECVFROM:
-			ret = sys_recvfrom(kargs[0], (void *) kargs[1], kargs[2], kargs[3], (struct sockaddr *) kargs[4], (size_t *) kargs[5]);
+			ret = sys_recvfrom(kargs[0], (void *) kargs[1], kargs[2], kargs[3], (struct sockaddr *) kargs[4], (socklen_t *) kargs[5]);
 			break;
 		case SYS_SHUTDOWN:
 			ret = sys_shutdown(kargs[0], kargs[1]);
@@ -1250,7 +1250,7 @@ long sys_socketcall(int call, unsigned long *uargs)
 			ret = sys_setsockopt(kargs[0], kargs[1], kargs[2], (char *) kargs[3], kargs[4]);
 			break;
 		case SYS_GETSOCKOPT:
-			ret = sys_getsockopt(kargs[0], kargs[1], kargs[2], (char *) kargs[3], (size_t *) kargs[4]);
+			ret = sys_getsockopt(kargs[0], kargs[1], kargs[2], (char *) kargs[3], (socklen_t *) kargs[4]);
 			break;
 		case SYS_SENDMSG:
 			ret = sys_sendmsg(kargs[0], (struct msghdr *) kargs[1], kargs[2]);
