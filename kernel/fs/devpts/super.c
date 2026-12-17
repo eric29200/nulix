@@ -46,6 +46,8 @@ static struct super_block *devpts_read_super(struct super_block *sb, const char 
 	UNUSED(data);
 
 	/* set super block */
+	sb->s_blocksize = PAGE_SIZE;
+	sb->s_blocksize_bits = PAGE_SHIFT;
 	sb->s_magic = DEVPTS_SUPER_MAGIC;
 	sb->s_op = &devpts_sops;
 

@@ -231,6 +231,8 @@ static struct super_block *v9fs_read_super(struct super_block *sb, const char *d
 		goto err_session;
 
 	/* set super block */
+	sb->s_blocksize = PAGE_SIZE;
+	sb->s_blocksize_bits = PAGE_SHIFT;
 	sb->s_magic = V9FS_SUPER_MAGIC;
 	sb->s_op = &v9fs_sops;
 
