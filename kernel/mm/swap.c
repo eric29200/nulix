@@ -1166,7 +1166,7 @@ static void unuse_process(struct mm_struct *mm, unsigned long entry, struct page
 {
 	struct vm_area *vma;
 
-	if (!mm || mm == init_task->mm)
+	if (!mm)
 		return;
 
 	for (vma = mm->mmap; vma != NULL; vma = vma->vm_next)
