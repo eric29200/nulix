@@ -255,7 +255,7 @@ long sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct r
 		&& (task->uid != current->uid || task->euid != current->uid || task->suid != current->uid))
 		return -EPERM;
 
-	/* check new limit (64 bits values are clamped to 32 bits) */
+	/* check new limit (64 bits values are clamped to unsigned long) */
 	if (new_limit) {
 		cur = new_limit->rlim_cur > ULONG_MAX ? ULONG_MAX : new_limit->rlim_cur;
 		max = new_limit->rlim_max > ULONG_MAX ? ULONG_MAX : new_limit->rlim_max;
@@ -376,7 +376,7 @@ long sys_sysinfo(struct sysinfo *uinfo)
 /*
  * Umask system call.
  */
-mode_t sys_umask(mode_t mask)
+long sys_umask(mode_t mask)
 {
 	mode_t ret = current->fs->umask;
 	current->fs->umask = mask & 0777;

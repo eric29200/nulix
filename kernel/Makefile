@@ -9,17 +9,17 @@ CFLAGS		= -nostdlib -nostdinc -fno-builtin -fno-stack-protector -mgeneral-regs-o
 LDFLAGS		= -N
 
 ifeq ($(ARCH), i386)
-	CFLAGS		+= -m32
-	LDFLAGS		+= -T link_32.ld -m elf_i386
-	PSF_FORMAT	= elf32-i386
-	OTHER_ARCH	= %_64.c %_64.S
+CFLAGS		+= -m32
+LDFLAGS		+= -T link_32.ld -m elf_i386
+PSF_FORMAT	= elf32-i386
+OTHER_ARCH	= %_64.c %_64.S
 else ifeq ($(ARCH), x86_64)
-	CFLAGS		+= -m64 -fno-pie -mcmodel=kernel -mno-red-zone -fno-asynchronous-unwind-tables
-	LDFLAGS		+= -T link_64.ld -m elf_x86_64 -z max-page-size=4096
-	PSF_FORMAT	= elf64-x86-64
-	OTHER_ARCH	= %_32.c %_32.S
+CFLAGS		+= -m64 -fno-pie -mcmodel=kernel -mno-red-zone -fno-asynchronous-unwind-tables
+LDFLAGS		+= -T link_64.ld -m elf_x86_64 -z max-page-size=4096
+PSF_FORMAT	= elf64-x86-64
+OTHER_ARCH	= %_32.c %_32.S
 else
-	$(error Unknown architecture "$(ARCH)")
+$(error Unknown architecture "$(ARCH)")
 endif
 
 

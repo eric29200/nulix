@@ -45,10 +45,10 @@ int proc_stat_read(struct task *task, char *page)
 				"%d 0 "							/* tpgid, flags */
 				"0 0 0 0 "						/* minflt, cminflt, majflt, cmajflt */
 				"%ld %ld %ld %ld "					/* utime, stime, cutime, cstime */
-				"%lu %lu "						/* priority, nice */
+				"%d %d "						/* priority, nice */
 				"1 0 "							/* num_threads, itrealvalue */
 				"%ld "							/* starttime */
-				"%d %d 0 "						/* vsize, rss, rsslim */
+				"%lu %lu 0 "						/* vsize, rss, rsslim */
 				"0 0 0 0 0 "						/* startcode, endcode, startstack, kstkesp, kstkeip */
 				"0 0 0 0 "						/* signal, blocked, sigignore, sigcatch */
 				"0 0 0 "						/* wchan, nswap, cnswap */

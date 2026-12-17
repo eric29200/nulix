@@ -21,7 +21,7 @@ long sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct r
 long sys_reboot(int magic1, int magic2, int cmd, void *arg);
 long sys_sysinfo(struct sysinfo *uinfo);
 void do_sysinfo(struct sysinfo *info);
-mode_t sys_umask(mode_t mask);
+long sys_umask(mode_t mask);
 long sys_uname(struct utsname *buf);
 long sys_sethostname(const char *name, size_t len);
 long sys_getpriority(int which, int who);

@@ -678,7 +678,7 @@ int do_munmap(unsigned long addr, size_t len)
 static unsigned long do_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
 	struct vm_area *vma, *vma_next;
-	int ret = -EINVAL;
+	long ret = -EINVAL;
 	int map_flags;
 
 	/* check flags */
@@ -1056,10 +1056,10 @@ void vmtruncate(struct inode *inode, off_t offset)
 /*
  * Old mmap system call.
  */
-int old_mmap(struct mmap_arg_struct *arg)
+long old_mmap(struct mmap_arg_struct *arg)
 {
 	struct file *filp = NULL;
-	int ret;
+	long ret;
 
 	/* offset must be page aligned */
 	if (arg->offset & ~PAGE_MASK)
@@ -1090,7 +1090,7 @@ int old_mmap(struct mmap_arg_struct *arg)
 long sys_mmap2(unsigned long addr, size_t length, int prot, int flags, int fd, uint32_t pgoffset)
 {
 	struct file *filp = NULL;
-	int ret;
+	long ret;
 
 	/* get file (fd is ignored for anonymous mappings) */
 	if (!(flags & MAP_ANONYMOUS)) {

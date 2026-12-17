@@ -144,7 +144,7 @@ static pid_t do_wait(pid_t pid, int *wstatus, int options, struct rusage *ru)
 /*
  * Wait system call.
  */
-pid_t sys_waitpid(pid_t pid, int *wstatus, int options)
+long sys_waitpid(pid_t pid, int *wstatus, int options)
 {
 	struct rusage ru;
 
@@ -162,7 +162,7 @@ void sys_exit(int status)
 /*
  * Wait 4 system call.
  */
-pid_t sys_wait4(pid_t pid, int *wstatus, int options, struct rusage *rusage)
+long sys_wait4(pid_t pid, int *wstatus, int options, struct rusage *rusage)
 {
 	struct rusage ru;
 	pid_t ret;

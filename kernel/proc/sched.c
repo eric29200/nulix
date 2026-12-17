@@ -486,7 +486,7 @@ long sys_sched_yield()
 /*
  * Get pid system call.
  */
-pid_t sys_getpid()
+long sys_getpid()
 {
 	return current->pid;
 }
@@ -494,7 +494,7 @@ pid_t sys_getpid()
 /*
  * Get parent pid system call.
  */
-pid_t sys_getppid()
+long sys_getppid()
 {
 	if (current->parent)
 		return current->parent->pid;
@@ -506,7 +506,7 @@ pid_t sys_getppid()
 /*
  * Get process group id system call.
  */
-pid_t sys_getpgid(pid_t pid)
+long sys_getpgid(pid_t pid)
 {
 	struct task *task;
 
@@ -527,7 +527,7 @@ pid_t sys_getpgid(pid_t pid)
 /*
  * Get thread id system call.
  */
-pid_t sys_gettid()
+long sys_gettid()
 {
 	return current->pid;
 }
@@ -535,7 +535,7 @@ pid_t sys_gettid()
 /*
  * Get user id system call.
  */
-uid_t sys_getuid()
+long sys_getuid()
 {
 	return current->uid;
 }
@@ -543,7 +543,7 @@ uid_t sys_getuid()
 /*
  * Get group id system call.
  */
-gid_t sys_getgid()
+long sys_getgid()
 {
 	return current->gid;
 }
@@ -551,7 +551,7 @@ gid_t sys_getgid()
 /*
  * Get effective group id system call.
  */
-gid_t sys_getegid()
+long sys_getegid()
 {
 	return current->egid;
 }
@@ -559,7 +559,7 @@ gid_t sys_getegid()
 /*
  * Get effective user id system call.
  */
-uid_t sys_geteuid()
+long sys_geteuid()
 {
 	return current->euid;
 }
@@ -779,7 +779,7 @@ long sys_setgroups(size_t size, const gid_t *list)
 /*
  * Get process group id.
  */
-pid_t sys_getpgrp()
+long sys_getpgrp()
 {
 	return current->pgrp;
 }

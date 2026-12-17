@@ -62,7 +62,7 @@ int route_read_proc(char *page, char **start, off_t off, size_t count, int *eof)
 	*start = page + off;
 
 	/* check offset */
-	if (off >= len)
+	if (off >= (off_t) len)
 		return 0;
 
 	/* compute length */

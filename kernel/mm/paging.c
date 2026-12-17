@@ -154,7 +154,7 @@ pmd_t *find_pmd(pgd_t *pgd, unsigned long address)
 /*
  * Find the page table directory entry of an address (allocate page tables if needed).
  */
-pmd_t *get_pte_alloc(pgd_t *pgd, unsigned long address)
+pte_t *get_pte_alloc(pgd_t *pgd, unsigned long address)
 {
 	pud_t *pud;
 	pmd_t *pmd;

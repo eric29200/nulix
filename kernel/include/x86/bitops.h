@@ -76,7 +76,7 @@ static inline uint32_t find_first_zero_bit(uint32_t *addr, size_t limit)
 /*
  * Find first zero bit in a word.
  */
-static inline uint32_t ffz(uint32_t word)
+static inline unsigned long ffz(unsigned long word)
 {
 	__asm__("bsf %1,%0"
 		: "=r" (word)

@@ -102,14 +102,14 @@ size_t count_running_tasks();
 void wake_up_process(struct task *task);
 
 long sys_sched_yield();
-pid_t sys_getpid();
-pid_t sys_getppid();
-pid_t sys_getpgid(pid_t pid);
-pid_t sys_gettid();
-uid_t sys_getuid();
-gid_t sys_getgid();
-gid_t sys_getegid();
-uid_t sys_geteuid();
+long sys_getpid();
+long sys_getppid();
+long sys_getpgid(pid_t pid);
+long sys_gettid();
+long sys_getuid();
+long sys_getgid();
+long sys_getegid();
+long sys_geteuid();
 long sys_getsid(pid_t pid);
 long sys_setpgid(pid_t pid, pid_t pgid);
 long sys_setuid(uid_t uid);
@@ -119,6 +119,6 @@ long sys_setresgid(gid_t rgid, gid_t egid, gid_t sgid);
 long sys_setresuid(uid_t ruid, uid_t euid, uid_t suid);
 long sys_setgroups(size_t size, const gid_t *list);
 long sys_getgroups(int size, gid_t *list);
-pid_t sys_getpgrp();
+long sys_getpgrp();
 
 #endif

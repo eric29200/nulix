@@ -10,11 +10,11 @@ struct fxsave_struct {
 	uint16_t			cwd;			/* control word */
 	uint16_t			swd;			/* status word */
 	uint16_t			twd;			/* tag word */
+	uint16_t			fop;			/* last instruction opcode */
 #ifdef __x86_64__
 	uint64_t			fip;			/* last instruction pointer */
 	uint64_t			foo;			/* last operand offset */
 #else
-	uint16_t			fop;			/* last instruction opcode */
 	uint32_t			fip;			/* last instruction pointer */
 	uint32_t			fcs;			/* last instruction code segment */
 	uint32_t			foo;			/* last operand offset */

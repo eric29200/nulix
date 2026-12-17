@@ -220,15 +220,15 @@ void compute_creds(struct binprm *bprm);
 int open_dentry(struct dentry *dentry, mode_t mode);
 int read_exec(struct dentry *dentry, off_t offset, char *addr, size_t count);
 
-pid_t sys_fork();
+long sys_fork();
 long sys_set_tid_address(int *tidptr);
-pid_t sys_vfork();
+long sys_vfork();
 long sys_clone(unsigned long flags, unsigned long newsp);
 long sys_execve(const char *path, char *const argv[], char *const envp[]);
 void do_exit(int error_code);
 void sys_exit(int status);
 void sys_exit_group(int status);
-pid_t sys_waitpid(pid_t pid, int *wstatus, int options);
-pid_t sys_wait4(pid_t pid, int *wstatus, int options, struct rusage *rusage);
+long sys_waitpid(pid_t pid, int *wstatus, int options);
+long sys_wait4(pid_t pid, int *wstatus, int options, struct rusage *rusage);
 
 #endif

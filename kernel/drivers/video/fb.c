@@ -160,7 +160,7 @@ static int fb_mmap(struct file *filp, struct vm_area *vma)
 	/* mapping must stay inside the frame buffer memory */
 	fb_size = PAGE_ALIGN_UP(fb->pitch * fb->real_height);
 	len = vma->vm_end - vma->vm_start;
-	if (vma->vm_offset >= fb_size || len > fb_size - vma->vm_offset)
+	if ((size_t) vma->vm_offset >= fb_size || len > fb_size - vma->vm_offset)
 		return -EINVAL;
 
 	/* update inode */

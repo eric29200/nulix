@@ -10,7 +10,7 @@
 void syscall_handler(struct registers *regs)
 {
 	unsigned long syscall_nr = regs->ax;
-	int ret;
+	long ret;
 
 	/* save system call number */
 	regs->orig_ax = syscall_nr;

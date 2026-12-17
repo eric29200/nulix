@@ -801,7 +801,7 @@ int task_in_group(struct task *task, gid_t gid)
 /*
  * Fork system call.
  */
-pid_t sys_fork()
+long sys_fork()
 {
 	return do_fork(0, 0);
 }
@@ -809,7 +809,7 @@ pid_t sys_fork()
 /*
  * Vfork system call..
  */
-pid_t sys_vfork()
+long sys_vfork()
 {
 	return do_fork(CLONE_VFORK | CLONE_VM, 0);
 }
