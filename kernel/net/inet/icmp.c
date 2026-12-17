@@ -223,7 +223,6 @@ static int icmp_sendmsg(struct sock *sk, const struct msghdr *msg, size_t size)
 static int icmp_close(struct sock *sk)
 {
 	sk->state = TCP_CLOSE;
-	list_del(&sk->list);
 	sk->dead = 1;
 	destroy_sock(sk);
 	return 0;
