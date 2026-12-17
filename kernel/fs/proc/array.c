@@ -168,87 +168,39 @@ int proc_status_read(struct task *task, char *page)
 /*
  * Statistics on pages.
  */
-static void statm_pte_range(pmd_t *pmd, unsigned long address, size_t size, size_t *pages, size_t *shared)
+static void statm_range(pgd_t *pgd, unsigned long address, unsigned long end, size_t *pages, size_t *shared)
 {
+	unsigned long next;
 	struct page *page;
-	pte_t *ptep, pte;
-	unsigned long end;
-
-	if (pmd_none(*pmd))
-		return;
-
-	/* get first entry */
-	ptep = pte_offset(pmd, address);
-
-	/* compute end address */
-	address &= ~PMD_MASK;
-	end = address + size;
-	if (end > PMD_SIZE)
-		end = PMD_SIZE;
-
-	/* for each page table entry */
-	do {
-		pte = *ptep;
-
-		/* go to next entry */
-		address += PAGE_SIZE;
-		ptep++;
-
-		if (pte_none(pte))
-			continue;
-
-		if (!pte_present(pte))
-			continue;
-
-		/* virtual page */
-		page = pte_page(pte);
-		if (!VALID_PAGE(page))
-			continue;
-
-		/* update number of present pages */
-		*pages += 1;
-
-		/* update number of shared pages */
-		if (page->count > 1)
-			*shared += 1;
-	} while (address < end);
-}
-
-/*
- * Statistics on pages.
- */
-static void statm_pmd_range(pgd_t *pgd, unsigned long address, size_t size, size_t *pages, size_t *shared)
-{
-	unsigned long end;
 	pmd_t *pmd;
+	pte_t pte;
 
-	/* get page table */
-	pmd = pmd_offset(pgd);
+	for (; address < end; address = next) {
+		next = pmd_addr_end(address, end);
 
-	/* compute end address */
-	address &= ~PGDIR_MASK;
-	end = address + size;
-	if (end > PGDIR_SIZE)
-		end = PGDIR_SIZE;
+		/* no page table */
+		pmd = find_pmd(pgd, address);
+		if (!pmd)
+			continue;
 
-	/* for each page table */
-	do {
-		statm_pte_range(pmd, address, end - address, pages, shared);
-		address = (address + PMD_SIZE) & PMD_MASK;
-		pmd++;
-	} while (address < end);
-}
+		/* for each page table entry */
+		for (; address < next; address += PAGE_SIZE) {
+			pte = *pte_offset(pmd, address);
+			if (pte_none(pte) || !pte_present(pte))
+				continue;
 
-/*
- * Statistics on pages.
- */
-static void statm_pgd_range(pgd_t *pgd, unsigned long address, unsigned long end, size_t *pages, size_t *shared)
-{
-	/* for each page directory */
-	while (address < end) {
-		statm_pmd_range(pgd, address, end - address, pages, shared);
-		address = (address + PGDIR_SIZE) & PGDIR_MASK;
-		pgd++;
+			/* virtual page */
+			page = pte_page(pte);
+			if (!VALID_PAGE(page))
+				continue;
+
+			/* update number of present pages */
+			*pages += 1;
+
+			/* update number of shared pages */
+			if (page->count > 1)
+				*shared += 1;
+		}
 	}
 }
 
@@ -259,15 +211,13 @@ int proc_statm_read(struct task *task, char *page)
 {
 	size_t size = 0, resident = 0, share = 0, text = 0;
 	struct vm_area *vma;
-	pgd_t *pgd;
 
 	/* compute virtual memory */
 	if (task->mm) {
 		for (vma = task->mm->mmap; vma != NULL; vma = vma->vm_next) {
 			/* stat pages */
 			size_t pages = 0, shared = 0;
-			pgd = pgd_offset(current->mm->pgd, vma->vm_start);
-			statm_pgd_range(pgd, vma->vm_start, vma->vm_end, &pages, &shared);
+			statm_range(current->mm->pgd, vma->vm_start, vma->vm_end, &pages, &shared);
 
 			/* update total, resident, shared and dirty pages */
 			size += (vma->vm_end - vma->vm_start) >> PAGE_SHIFT;

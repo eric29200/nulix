@@ -244,7 +244,7 @@ static int fb_rgb_get_fix(struct framebuffer *fb, struct fb_fix_screeninfo *fix)
 
 	/* set informations */
 	strcpy(fix->id, "VESA VGA");
-	fix->smem_start = fb->addr;
+	fix->smem_start = fb->phys_addr;
 	fix->smem_len = fb->real_height * fb->pitch;
 	fix->type = FB_TYPE_PACKED_PIXELS;
 	fix->visual = FB_VISUAL_TRUECOLOR;

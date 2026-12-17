@@ -256,16 +256,12 @@ static void merge_segments(struct mm_struct *mm, unsigned long start_addr, unsig
  */
 static pte_t *get_one_pte(struct mm_struct *mm, unsigned long address)
 {
-	pgd_t *pgd;
 	pmd_t *pmd;
 	pte_t *pte;
 
-	/* get pgd */
-	pgd = pgd_offset(mm->pgd, address);
-
 	/* get pmd */
-	pmd = pmd_offset(pgd);
-	if (pmd_none(*pmd))
+	pmd = find_pmd(mm->pgd, address);
+	if (!pmd)
 		return NULL;
 
 	/* get pte */
@@ -274,26 +270,6 @@ static pte_t *get_one_pte(struct mm_struct *mm, unsigned long address)
 		return NULL;
 
 	return pte;
-}
-
-/*
- * Allocate one page table entry.
- */
-static pte_t *alloc_one_pte(struct mm_struct *mm, unsigned long address)
-{
-	pgd_t *pgd;
-	pmd_t *pmd;
-
-	/* get pgd */
-	pgd = pgd_offset(mm->pgd, address);
-
-	/* get pmd */
-	pmd = pmd_alloc(pgd, address);
-	if (!pmd)
-		return NULL;
-
-	/* allocate page table entry */
-	return pte_alloc(pmd, address);
 }
 
 /*
@@ -337,7 +313,7 @@ static int move_one_page(struct mm_struct *mm, unsigned long old_address, unsign
 		return 0;
 
 	/* allocate new pte */
-	dst = alloc_one_pte(mm, new_address);
+	dst = get_pte_alloc(mm->pgd, new_address);
 
 	/* copy pte */
 	return copy_one_pte(src, dst);

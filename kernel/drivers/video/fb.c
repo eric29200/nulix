@@ -21,7 +21,8 @@ int init_framebuffer(struct framebuffer *fb, struct multiboot_tag_framebuffer *t
 	int ret;
 
 	/* set frame buffer */
-	fb->addr = tag_fb->common.framebuffer_addr;
+	fb->phys_addr = tag_fb->common.framebuffer_addr;
+	fb->addr = IOREMAP_ADDR(fb->phys_addr);
 	fb->type = tag_fb->common.framebuffer_type;
 	fb->pitch = tag_fb->common.framebuffer_pitch;
 	fb->real_width = tag_fb->common.framebuffer_width;
@@ -166,7 +167,7 @@ static int fb_mmap(struct file *filp, struct vm_area *vma)
 	update_atime(inode);
 
 	/* remap frame buffer */
-	ret = remap_page_range(vma->vm_start, fb->addr + vma->vm_offset, vma->vm_end - vma->vm_start, PAGE_SHARED);
+	ret = remap_page_range(vma->vm_start, fb->phys_addr + vma->vm_offset, vma->vm_end - vma->vm_start, PAGE_SHARED);
 	if (ret)
 		return ret;
 
@@ -192,7 +193,6 @@ int init_framebuffer_device(struct multiboot_tag_framebuffer *tag_fb)
 
 	/* identity map frame buffer */
 	ret = ioremap(tag_fb->common.framebuffer_addr,
-		tag_fb->common.framebuffer_addr,
 		tag_fb->common.framebuffer_height * tag_fb->common.framebuffer_pitch,
 		PAGE_KERNEL);
 	if (ret)

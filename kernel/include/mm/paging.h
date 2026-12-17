@@ -2,34 +2,22 @@
 #define _MM_PAGING_H_
 
 #include <x86/interrupt.h>
+#include <x86/pgtable.h>
 #include <proc/wait.h>
 #include <mm/mm.h>
 #include <lib/list.h>
 #include <stddef.h>
 
-/* page directory, page middle directory (= page table) and page table entry */
-typedef unsigned long pgd_t;
-typedef unsigned long pmd_t;
-typedef unsigned long pte_t;
-
-#define PAGE_SHIFT			12
-#define PAGE_SIZE			(1 << PAGE_SHIFT)
-#define PAGE_MASK			(~(PAGE_SIZE - 1))
 #define PAGE_ALIGNED(addr)		(((addr) & PAGE_MASK) == (addr))
 #define PAGE_ALIGN_DOWN(addr)		((addr) & PAGE_MASK)
 #define PAGE_ALIGN_UP(addr)		(((addr) + PAGE_SIZE - 1) & PAGE_MASK)
 #define ALIGN_UP(addr, size)		(((addr) + size - 1) & (~(size - 1)))
-#define PTRS_PER_PTE			1024
-#define PTRS_PER_PMD			1
-#define PGDIR_SHIFT			22
 #define PGDIR_SIZE			(1UL << PGDIR_SHIFT)
 #define PGDIR_MASK			(~(PGDIR_SIZE - 1))
-#define PMD_SHIFT			22
+#define PUD_SIZE			(1UL << PUD_SHIFT)
+#define PUD_MASK			(~(PUD_SIZE - 1))
 #define PMD_SIZE			(1UL << PMD_SHIFT)
 #define PMD_MASK			(~(PMD_SIZE - 1))
-#define PAGE_OFFSET			0xC0000000
-#define PTE_TABLE_MASK			((PTRS_PER_PTE - 1) * sizeof(pte_t))
-#define PMD_TABLE_MASK			((PTRS_PER_PMD - 1) * sizeof(pmd_t))
 
 #define CR0_WP				0x00010000		/* write protect */
 #define CR0_PG				0x80000000		/* paging */
@@ -85,8 +73,6 @@ typedef unsigned long pte_t;
 #define SetPageSwapCache(page)		set_bit(&(page)->flags, PG_swap_cache)
 #define ClearPageSwapCache(page)	clear_bit(&(page)->flags, PG_swap_cache)
 
-#define __pa(addr)			((unsigned long)(addr) - PAGE_OFFSET)
-#define __va(addr)			((void *)((unsigned long)(addr) + PAGE_OFFSET))
 #define page_address(page)		((page)->virtual ? (page)->virtual : __va(((page) - page_array) * PAGE_SIZE))
 #define MAP_NR(addr)			(__pa(addr) >> PAGE_SHIFT)
 #define VALID_PAGE(page)		((unsigned long) (page - page_array) < nr_pages)
@@ -104,7 +90,8 @@ typedef unsigned long pte_t;
 #define pte_none(pte)			(!(pte))
 #define pte_dirty(pte)			((pte) & PAGE_DIRTY)
 #define pte_present(pte)		((pte) & (PAGE_PRESENT | PAGE_PROTNONE))
-#define pte_offset(pmd, addr) 		((pte_t *) (pmd_page(*pmd) + ((addr >> 10) & ((PTRS_PER_PTE - 1) << 2))))
+#define pte_index(addr)			(((addr) >> PAGE_SHIFT) & (PTRS_PER_PTE - 1))
+#define pte_offset(pmd, addr)		((pte_t *) pmd_page(*(pmd)) + pte_index(addr))
 
 static inline pte_t pte_mkwrite(pte_t pte)
 {
@@ -179,7 +166,7 @@ size_t zap_page_range(pgd_t *pgd, unsigned long start_address, size_t size);
 void change_protection(pgd_t *pgd, unsigned long start, unsigned long end, int pgprot);
 int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma);
 int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);
-int ioremap(unsigned long start, unsigned long phys_addr, size_t size, int pgprot);
+int ioremap(unsigned long phys_addr, size_t size, int pgprot);
 void switch_pgd(pgd_t *pgd);
 void page_fault_handler(struct registers *regs);
 pgd_t *create_page_directory();
@@ -192,8 +179,9 @@ int trylock_page(struct page *page);
 void lock_page(struct page *page);
 void unlock_page(struct page *page);
 void wait_on_pages(size_t pages_count, struct page **pages);
-pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address);
 pte_t *pte_alloc(pmd_t *pmd, unsigned long address);
+pmd_t *find_pmd(pgd_t *pgd, unsigned long address);
+pte_t *get_pte_alloc(pgd_t *pgd, unsigned long address);
 
 /* page allocation */
 int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end);
@@ -219,19 +207,38 @@ struct page *read_cache_page(struct inode *inode, off_t offset);
  */
 static inline pgd_t *pgd_offset(pgd_t *pgd, unsigned long address)
 {
-	return pgd + (address >> PGDIR_SHIFT);
+	return pgd + pgd_index(address);
 }
 
 /*
- * Get page table offset for an address.
+ * Get the end of the range covered by a page directory entry, limited to end.
  */
-static inline pmd_t *pmd_offset(pgd_t *pgd)
+static inline unsigned long pgd_addr_end(unsigned long address, unsigned long end)
 {
-	return (pmd_t *) pgd;
+	unsigned long next = (address + PGDIR_SIZE) & PGDIR_MASK;
+	return next - 1 < end - 1 ? next : end;
 }
 
 /*
- * Get page table entry.
+ * Get the end of the range covered by a page upper directory entry, limited to end.
+ */
+static inline unsigned long pud_addr_end(unsigned long address, unsigned long end)
+{
+	unsigned long next = (address + PUD_SIZE) & PUD_MASK;
+	return next - 1 < end - 1 ? next : end;
+}
+
+/*
+ * Get the end of the range covered by a page middle directory entry, limited to end.
+ */
+static inline unsigned long pmd_addr_end(unsigned long address, unsigned long end)
+{
+	unsigned long next = (address + PMD_SIZE) & PMD_MASK;
+	return next - 1 < end - 1 ? next : end;
+}
+
+/*
+ * Get page table address.
  */
 static inline unsigned long pmd_page(pmd_t pmd)
 {

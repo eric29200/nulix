@@ -9,9 +9,8 @@
 #define VERIFY_WRITE		1
 
 #define KERNEL_DS		(~0UL)			/* kernel : whole address space */
-#define USER_DS			PAGE_OFFSET		/* user : user ranges only */
+#define USER_DS			UMAP_END		/* user : user ranges only */
 
-#define USER_START		KCODE_END
 #define USER_STACK_BOTTOM	(USTACK_START - USTACK_LIMIT)
 
 #define get_fs()		(current->thread.addr_limit)
@@ -34,7 +33,7 @@ static inline int user_range_ok(unsigned long addr, size_t size)
 		return 0;
 
 	/* user code, data and heap : ok */
-	if (addr >= USER_START && end <= PAGE_OFFSET)
+	if (addr >= USER_START && end <= UMAP_END)
 		return 1;
 
 	/* user stack : ok */

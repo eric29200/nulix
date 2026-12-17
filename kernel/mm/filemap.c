@@ -186,70 +186,23 @@ static int filemap_sync_pte(pte_t *pte, struct vm_area *vma, unsigned long addre
 /*
  * Synchronize a memory region.
  */
-static int filemap_sync_pte_range(pmd_t *pmd, unsigned long address, size_t size, struct vm_area *vma, unsigned long offset, uint32_t flags)
+static int filemap_sync(struct vm_area *vma, unsigned long address, size_t size, uint32_t flags)
 {
-	unsigned long end;
-	int ret = 0;
-	pte_t *pte;
-
-	if (pmd_none(*pmd))
-		return 0;
-
-	pte = pte_offset(pmd, address);
-	offset += address & PMD_MASK;
-	address &= ~PMD_MASK;
-	end = address + size;
-	if (end > PMD_SIZE)
-		end = PMD_SIZE;
-
-	do {
-		ret |= filemap_sync_pte(pte, vma, address + offset, flags);
-		address += PAGE_SIZE;
-		pte++;
-	} while (address < end);
-
-	return ret;
-}
-
-/*
- * Synchronize a memory region.
- */
-static int filemap_sync_pmd_range(pgd_t *pgd, unsigned long address, size_t size, struct vm_area *vma, uint32_t flags)
-{
-	unsigned long offset, end;
+	unsigned long end = address + size, next;
 	int ret = 0;
 	pmd_t *pmd;
 
-	pmd = pmd_offset(pgd);
-	offset = address & PGDIR_MASK;
-	address &= ~PGDIR_MASK;
-	end = address + size;
-	if (end > PGDIR_SIZE)
-		end = PGDIR_SIZE;
+	for (; address < end; address = next) {
+		next = pmd_addr_end(address, end);
 
-	do {
-		ret |= filemap_sync_pte_range(pmd, address, end - address, vma, offset, flags);
-		address = (address + PMD_SIZE) & PMD_MASK;
-		pmd++;
-	} while (address < end);
+		/* no page table : go to next */
+		pmd = find_pmd(vma->vm_mm->pgd, address);
+		if (!pmd)
+			continue;
 
-	return ret;
-}
-
-/*
- * Synchronize a memory region.
- */
-static int filemap_sync(struct vm_area *vma, unsigned long address, size_t size, uint32_t flags)
-{
-	unsigned long end = address + size;
-	int ret = 0;
-	pgd_t *dir;
-
-	dir = pgd_offset(vma->vm_mm->pgd, address);
-	while (address < end) {
-		ret |= filemap_sync_pmd_range(dir, address, end - address, vma, flags);
-		address = (address + PGDIR_SIZE) & PGDIR_MASK;
-		dir++;
+		/* synchronize each page table entry */
+		for (; address < next; address += PAGE_SIZE)
+			ret |= filemap_sync_pte(pte_offset(pmd, address), vma, address, flags);
 	}
 
 	flush_tlb(vma->vm_mm->pgd);

@@ -19,9 +19,6 @@ struct page *page_array;
 /* page directories */
 pgd_t *pgd_kernel = NULL;
 
-/* end of kernel code */
-extern char kernel_text_end[];
-
 /*
  * Wait on a page.
  */
@@ -104,20 +101,10 @@ void flush_tlb(pgd_t *pgd)
 }
 
 /*
- * Allocate a new page directory entry.
- */
-pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address)
-{
-	UNUSED(address);
-	return (pmd_t *) pgd;
-}
-
-/*
  * Allocate a new page table entry.
  */
 pte_t *pte_alloc(pmd_t *pmd, unsigned long address)
 {
-	unsigned long offset = address = (address >> (PAGE_SHIFT - 2)) & 4 * (PTRS_PER_PTE - 1);
 	pte_t *pte;
 
 	/* page table already allocated */
@@ -135,7 +122,52 @@ pte_t *pte_alloc(pmd_t *pmd, unsigned long address)
 	/* set page table */
 	*pmd = __pa(pte) | PAGE_TABLE;
 out:
-	return (pte_t *) (pmd_page(*pmd) + offset);
+	return pte_offset(pmd, address);
+}
+
+/*
+ * Find the page middle directory entry of an address.
+ */
+pmd_t *find_pmd(pgd_t *pgd, unsigned long address)
+{
+	pud_t *pud;
+	pmd_t *pmd;
+
+	/* get page directory entry */
+	pgd = pgd_offset(pgd, address);
+	if (pgd_none(*pgd))
+		return NULL;
+
+	/* get page upper directory entry */
+	pud = pud_offset(pgd, address);
+	if (pud_none(*pud))
+		return NULL;
+
+	/* get page middle directory entry */
+	pmd = pmd_offset(pud, address);
+	if (pmd_none(*pmd))
+		return NULL;
+
+	return pmd;
+}
+
+/*
+ * Find the page table directory entry of an address (allocate page tables if needed).
+ */
+pmd_t *get_pte_alloc(pgd_t *pgd, unsigned long address)
+{
+	pud_t *pud;
+	pmd_t *pmd;
+
+	pud = pud_alloc(pgd_offset(pgd, address), address);
+	if (!pud)
+		return NULL;
+
+	pmd = pmd_alloc(pud, address);
+	if (!pmd)
+		return NULL;
+
+	return pte_alloc(pmd, address);
 }
 
 /*
@@ -207,29 +239,30 @@ static void remap_pte_range(pte_t *pte, unsigned long start, size_t size, unsign
 /*
  * Remap pages.
  */
-int remap_pmd_range(pmd_t *pmd, unsigned long start, size_t size, unsigned long phys_addr, int pgprot)
+static int remap_pmd_range(pud_t *pud, unsigned long start, unsigned long end, unsigned long phys_addr, int pgprot)
 {
-	unsigned long end;
+	unsigned long next;
+	pmd_t *pmd;
 	pte_t *pte;
 
-	phys_addr -= start;
+	/* allocate page middle directory */
+	pmd = pmd_alloc(pud, start);
+	if (!pmd)
+		return -ENOMEM;
 
-	/* compute end address */
-	end = start + size;
-	if (end > ((start + PGDIR_SIZE) & PGDIR_MASK))
-		end = ((start + PGDIR_SIZE) & PGDIR_MASK);
-
-	/* free page table */
 	do {
+		next = pmd_addr_end(start, end);
+
 		/* allocate page table entries */
 		pte = pte_alloc(pmd, start);
 		if (!pte)
 			return -ENOMEM;
 
 		/* remap */
-		remap_pte_range(pte, start, end - start, phys_addr + start, pgprot);
+		remap_pte_range(pte, start, next - start, phys_addr, pgprot);
 
-		start = (start + PMD_SIZE) & PMD_MASK;
+		phys_addr += next - start;
+		start = next;
 		pmd++;
 	} while (start < end);
 
@@ -239,81 +272,75 @@ int remap_pmd_range(pmd_t *pmd, unsigned long start, size_t size, unsigned long 
 /*
  * Remap pages.
  */
-int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot)
+static int remap_pud_range(pgd_t *pgd, unsigned long start, unsigned long end, unsigned long phys_addr, int pgprot)
 {
-	unsigned long end = start + size;
-	int ret = 0;
-	pmd_t *pmd;
-	pgd_t *dir;
+	unsigned long next;
+	pud_t *pud;
+	int ret;
 
-	/* get page directory */
-	dir = pgd_offset(current->mm->pgd, start);
+	/* allocate page upper directory */
+	pud = pud_alloc(pgd, start);
+	if (!pud)
+		return -ENOMEM;
 
-	/* fix physical address */
-	phys_addr -= start;
-
-	/* remap page directory */
 	do {
-		/* allocate page directory */
-		pmd = pmd_alloc(dir, start);
-		if (!pmd) {
-			ret = -ENOMEM;
-			break;
-		}
+		next = pud_addr_end(start, end);
 
-		/* remap */
-		ret = remap_pmd_range((pmd_t *) dir, start, end - start, phys_addr + start, pgprot);
+		ret = remap_pmd_range(pud, start, next, phys_addr, pgprot);
+		if (ret)
+			return ret;
+
+		phys_addr += next - start;
+		start = next;
+		pud++;
+	} while (start < end);
+
+	return 0;
+}
+
+/*
+ * Remap pages.
+ */
+static int remap_pgd_range(pgd_t *pgd, unsigned long start, unsigned long end, unsigned long phys_addr, int pgprot)
+{
+	pgd_t *dir = pgd_offset(pgd, start);
+	unsigned long next;
+	int ret = 0;
+
+	do {
+		next = pgd_addr_end(start, end);
+
+		ret = remap_pud_range(dir, start, next, phys_addr, pgprot);
 		if (ret)
 			break;
 
-		start = (start + PGDIR_SIZE) & PGDIR_MASK;
+		phys_addr += next - start;
+		start = next;
 		dir++;
 	} while (start < end);
 
 	/* flush tlb */
-	flush_tlb(current->mm->pgd);
+	flush_tlb(pgd);
 
 	return ret;
 }
 
 /*
- * Remap pages in kernel address space.
+ * Remap pages.
  */
-int ioremap(unsigned long start, unsigned long phys_addr, size_t size, int pgprot)
+int remap_page_range(unsigned long start, unsigned long phys_addr, size_t size, int pgprot)
 {
-	unsigned long end = start + size;
-	int ret = 0;
-	pmd_t *pmd;
-	pgd_t *dir;
+	return remap_pgd_range(current->mm->pgd, start, start + size, phys_addr, pgprot);
+}
 
-	/* get page directory */
-	dir = pgd_offset(pgd_kernel, start);
+/*
+ * Map device memory in kernel address space (at IOREMAP_ADDR(phys_addr)).
+ */
+int ioremap(unsigned long phys_addr, size_t size, int pgprot)
+{
+	unsigned long start = IOREMAP_ADDR(phys_addr);
 
-	/* fix physical address */
-	phys_addr -= start;
-
-	/* remap page directory */
-	do {
-		/* allocate page directory */
-		pmd = pmd_alloc(dir, start);
-		if (!pmd) {
-			ret = -ENOMEM;
-			break;
-		}
-
-		/* remap */
-		ret = remap_pmd_range((pmd_t *) dir, start, end - start, phys_addr + start, pgprot);
-		if (ret)
-			break;
-
-		start = (start + PGDIR_SIZE) & PGDIR_MASK;
-		dir++;
-	} while (start < end);
-
-	/* flush tlb */
-	flush_tlb(pgd_kernel);
-
-	return ret;
+	return remap_pgd_range(pgd_kernel, start, start + size, phys_addr, pgprot);
 }
 
 /*
@@ -355,25 +382,48 @@ static size_t zap_pte_range(pmd_t *pmd, unsigned long address, size_t size)
 /*
  * Unmap pages.
  */
-static size_t zap_pmd_range(pgd_t *dir, unsigned long address, size_t size)
+static size_t zap_pmd_range(pud_t *pud, unsigned long address, unsigned long end)
 {
-	unsigned long end;
+	unsigned long next;
 	size_t freed = 0;
 	pmd_t *pmd;
 
-	/* get page table */
-	pmd = pmd_offset(dir);
+	/* check page middle directory */
+	if (pud_none(*pud))
+		return 0;
 
-	/* compute end address */
-	end = address + size;
-	if (end > ((address + PGDIR_SIZE) & PGDIR_MASK))
-		end = ((address + PGDIR_SIZE) & PGDIR_MASK);
-
-	/* free page table */
+	/* free page tables */
+	pmd = pmd_offset(pud, address);
 	do {
-		freed += zap_pte_range(pmd, address, end - address);
-		address = (address + PMD_SIZE) & PMD_MASK;
+		next = pmd_addr_end(address, end);
+		freed += zap_pte_range(pmd, address, next - address);
+		address = next;
 		pmd++;
+	} while (address < end);
+
+	return freed;
+}
+
+/*
+ * Unmap pages.
+ */
+static size_t zap_pud_range(pgd_t *pgd, unsigned long address, unsigned long end)
+{
+	unsigned long next;
+	size_t freed = 0;
+	pud_t *pud;
+
+	/* check page upper directory */
+	if (pgd_none(*pgd))
+		return 0;
+
+	/* free page middle directories */
+	pud = pud_offset(pgd, address);
+	do {
+		next = pud_addr_end(address, end);
+		freed += zap_pmd_range(pud, address, next);
+		address = next;
+		pud++;
 	} while (address < end);
 
 	return freed;
@@ -384,7 +434,7 @@ static size_t zap_pmd_range(pgd_t *dir, unsigned long address, size_t size)
  */
 size_t zap_page_range(pgd_t *pgd, unsigned long address, size_t size)
 {
-	unsigned long end = address + size;
+	unsigned long end = address + size, next;
 	size_t freed = 0;
 	pgd_t *dir;
 
@@ -393,8 +443,9 @@ size_t zap_page_range(pgd_t *pgd, unsigned long address, size_t size)
 
 	/* free page directory */
 	do {
-		freed += zap_pmd_range(dir, address, end - address);
-		address = (address + PGDIR_SIZE) & PGDIR_MASK;
+		next = pgd_addr_end(address, end);
+		freed += zap_pud_range(dir, address, next);
+		address = next;
 		dir++;
 	} while (address < end);
 
@@ -415,9 +466,9 @@ void change_protection(pgd_t *pgd, unsigned long start, unsigned long end, int p
 
 	for (address = start; address < end;) {
 		/* no page table : go to next */
-		pmd = pmd_offset(pgd_offset(pgd, address));
-		if (pmd_none(*pmd)) {
-			address = (address + PMD_SIZE) & PMD_MASK;
+		pmd = find_pmd(pgd, address);
+		if (!pmd) {
+			address = pmd_addr_end(address, end);
 			continue;
 		}
 
@@ -594,16 +645,10 @@ static int handle_pte_fault(struct vm_area *vma, unsigned long address, int writ
  */
 static int handle_mm_fault(struct vm_area *vma, unsigned long address, int write_access)
 {
-	pgd_t *pgd;
-	pmd_t *pmd;
 	pte_t *pte;
 
 	/* get page table entry */
-	pgd = pgd_offset(vma->vm_mm->pgd, address);
-	pmd = pmd_alloc(pgd, address);
-	if (!pmd)
-		return -1;
-	pte = pte_alloc(pmd, address);
+	pte = get_pte_alloc(vma->vm_mm->pgd, address);
 	if (!pte)
 		return -1;
 
@@ -632,8 +677,8 @@ size_t read_process_memory(struct mm_struct *mm, unsigned long addr, void *buf, 
 
 		/* load page (it can be swapped out as soon as we sleep) */
 		for (;;) {
-			pmd = pmd_offset(pgd_offset(mm->pgd, addr));
-			if (!pmd_none(*pmd)) {
+			pmd = find_pmd(mm->pgd, addr);
+			if (pmd) {
 				pte = pte_offset(pmd, addr);
 				if (pte_present(*pte))
 					break;
@@ -800,121 +845,165 @@ pgd_t *create_page_directory()
 }
 
 /*
+ * Copy a page table entry.
+ */
+static void copy_one_pte(pte_t *pte_src, pte_t *pte_dst, struct vm_area *vma)
+{
+	pte_t pte = *pte_src;
+	struct page *page;
+
+	/* skip empty */
+	if (pte_none(pte))
+		return;
+
+	/* swapped page : duplicate swap entry */
+	if (!pte_present(pte)) {
+		swap_duplicate(pte);
+		*pte_dst = pte;
+		return;
+	}
+
+	/* virtual page */
+	page = pte_page(pte);
+	if (!VALID_PAGE(page) || PageReserved(page)) {
+		*pte_dst = pte;
+		return;
+	}
+
+	/* copy on write : write protect it both in src and dst */
+	if ((vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE) {
+		pte = pte_wrprotect(pte);
+		*pte_src = pte;
+	}
+
+	/* shared mapping : mark it clean in dst */
+	if (vma->vm_flags & VM_SHARED)
+		pte = pte_mkclean(pte);
+
+	/* set pte */
+	*pte_dst = pte_mkold(pte);
+
+	/* update page reference count */
+	page->count++;
+}
+
+/*
+ * Copy page range.
+ */
+static int copy_pte_range(pmd_t *pmd_src, pmd_t *pmd_dst, struct vm_area *vma, unsigned long address, unsigned long end)
+{
+	pte_t *pte_src, *pte_dst;
+
+	/* no page table */
+	if (pmd_none(*pmd_src))
+		return 0;
+
+	/* allocate a new page table */
+	pte_dst = pte_alloc(pmd_dst, address);
+	if (!pte_dst)
+		return -ENOMEM;
+
+	/* copy each page table entry */
+	pte_src = pte_offset(pmd_src, address);
+	for (; address < end; address += PAGE_SIZE)
+		copy_one_pte(pte_src++, pte_dst++, vma);
+
+	return 0;
+}
+
+/*
+ * Copy page range.
+ */
+static int copy_pmd_range(pud_t *pud_src, pud_t *pud_dst, struct vm_area *vma, unsigned long address, unsigned long end)
+{
+	pmd_t *pmd_src, *pmd_dst;
+	unsigned long next;
+
+	/* no page middle directory */
+	if (pud_none(*pud_src))
+		return 0;
+
+	/* allocate a new page middle directory */
+	pmd_dst = pmd_alloc(pud_dst, address);
+	if (!pmd_dst)
+		return -ENOMEM;
+
+	/* copy each page table */
+	pmd_src = pmd_offset(pud_src, address);
+	for (; address < end; address = next) {
+		next = pmd_addr_end(address, end);
+		if (copy_pte_range(pmd_src++, pmd_dst++, vma, address, next))
+			return -ENOMEM;
+	}
+
+	return 0;
+}
+
+/*
+ * Copy page range.
+ */
+static int copy_pud_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma, unsigned long address, unsigned long end)
+{
+	pud_t *pud_src, *pud_dst;
+	unsigned long next;
+
+	/* no page upper directory */
+	if (pgd_none(*pgd_src))
+		return 0;
+
+	/* allocate a new page upper directory */
+	pud_dst = pud_alloc(pgd_dst, address);
+	if (!pud_dst)
+		return -ENOMEM;
+
+	/* copy each page middle directory */
+	pud_src = pud_offset(pgd_src, address);
+	for (; address < end; address = next) {
+		next = pud_addr_end(address, end);
+		if (copy_pmd_range(pud_src++, pud_dst++, vma, address, next))
+			return -ENOMEM;
+	}
+
+	return 0;
+}
+
+/*
  * Copy page range.
  */
 int copy_page_range(pgd_t *pgd_src, pgd_t *pgd_dst, struct vm_area *vma)
 {
-	unsigned long address = vma->vm_start, end = vma->vm_end;
-	pte_t *pte_src, *pte_dst, pte;
-	pmd_t *pmd_src, *pmd_dst;
-	struct page *page;
-	int cow;
+	unsigned long address = vma->vm_start, end = vma->vm_end, next;
 
-	/* copy on write ? */
-	cow = (vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE;
+	/* get page directories */
+	pgd_src = pgd_offset(pgd_src, address);
+	pgd_dst = pgd_offset(pgd_dst, address);
 
-	pgd_src = pgd_offset(pgd_src, address) - 1;
-	pgd_dst = pgd_offset(pgd_dst, address) - 1;
+	/* copy each page upper directory */
+	for (; address < end; address = next) {
+		next = pgd_addr_end(address, end);
+		if (copy_pud_range(pgd_src++, pgd_dst++, vma, address, next))
+			return -ENOMEM;
 
-	for (;;) {
-		pgd_src++;
-		pgd_dst++;
-
-		pmd_src = pmd_offset(pgd_src);
-		pmd_dst = pmd_offset(pgd_dst);
-
-		/* for each page table */
-		do {
-			/* no page table : go to next */
-			if (pmd_none(*pmd_src)) {
-				address = (address + PMD_SIZE) & PMD_MASK;
-				if (address >= end)
-					goto out;
-				goto next_pmd;
-			}
-
-			/* allocate a new pmd */
-			if (pmd_none(*pmd_dst))
-				if (!pte_alloc(pmd_dst, 0))
-					goto nomem;
-
-			pte_src = pte_offset(pmd_src, address);
-			pte_dst = pte_offset(pmd_dst, address);
-
-			/* for each page table entry */
-			do {
-				pte = *pte_src;
-
-				/* skip empty */
-				if (pte_none(pte))
-					goto next_pte;
-
-				/* swapped page : duplicate swap entry */
-				if (!pte_present(pte)) {
-					swap_duplicate(pte);
-					*pte_dst = pte;
-					goto next_pte;
-				}
-
-				/* virtual page */
-				page = pte_page(pte);
-				if (!VALID_PAGE(page) || PageReserved(page)) {
-					*pte_dst = pte;
-					goto next_pte;
-				}
-
-				/* copy on write : write protect it both in src and dst */
-				if (cow) {
-					pte = pte_wrprotect(pte);
-					*pte_src = pte;
-				}
-
-				/* shared mapping : mark it clean in dst */
-				if (vma->vm_flags & VM_SHARED)
-					pte = pte_mkclean(pte);
-
-				/* set pte */
-				*pte_dst = pte_mkold(pte);
-
-				/* update page reference count */
-				page->count++;
-next_pte:
-				/* go to next page table entry */
-				address += PAGE_SIZE;
-				if (address >= end)
-					goto out;
-
-				pte_src++;
-				pte_dst++;
-			} while ((unsigned long) pte_src & PTE_TABLE_MASK);
-
-next_pmd:
-			pmd_src++;
-			pmd_dst++;
-		} while ((unsigned long) pmd_src & PMD_TABLE_MASK);
 	}
 
-out:
 	return 0;
-nomem:
-	return -ENOMEM;
 }
 
 /*
  * Free a page table.
  */
-static void free_pmd(pmd_t *pmd)
+static void free_pte_table(pmd_t *pmd)
 {
 	struct page *page;
 	pte_t *ptes;
 	int i;
 
-	/* get table entries */
-	ptes = (pte_t *) pmd_page(*pmd);
-	if (ptes < (pte_t *) PAGE_OFFSET)
-		return;
+	/* no page table */
+	if (pmd_none(*pmd))
+ 		return;
 
 	/* free pages */
+	ptes = pte_offset(pmd, 0UL);
 	for (i = 0; i < PTRS_PER_PTE; i++) {
 		if (pte_none(ptes[i]))
 			continue;
@@ -929,24 +1018,61 @@ static void free_pmd(pmd_t *pmd)
 }
 
 /*
+ * Free a page middle directory.
+ */
+static void free_pmd_table(pud_t *pud)
+{
+	pmd_t *pmd;
+	int i;
+
+	/* no page middle directory */
+	if (pud_none(*pud))
+		return;
+
+	/* free page tables */
+	pmd = pmd_offset(pud, 0UL);
+	for (i = 0; i < PTRS_PER_PMD; i++)
+		free_pte_table(&pmd[i]);
+
+	/* free page middle directory */
+	pmd_free(pmd);
+}
+
+/*
+ * Free a page upper directory.
+ */
+static void free_pud_table(pgd_t *pgd)
+{
+	pud_t *pud;
+	int i;
+
+	/* no page upper directory */
+	if (pgd_none(*pgd))
+		return;
+
+	/* free page middle directories */
+	pud = pud_offset(pgd, 0UL);
+	for (i = 0; i < PTRS_PER_PUD; i++)
+		free_pmd_table(&pud[i]);
+
+	/* free page upper directory */
+	pud_free(pud);
+}
+
+/*
  * Free a page directory.
  */
 void free_pgd(pgd_t *pgd)
 {
-	pmd_t *pmd, *pmd_kernel;
 	int i;
 
 	if (!pgd)
 		return;
 
-	/* get page tables */
-	pmd = pmd_offset(pgd);
-	pmd_kernel = pmd_offset(pgd_kernel);
-
-	/* free page tables */
-	for (i = 0; i < PTRS_PER_PTE; i++, pmd++, pmd_kernel++)
-		if (pmd_page(*pmd) != pmd_page(*pmd_kernel))
-			free_pmd(pmd);
+	/* free page tables (except kernel ones) */
+	for (i = 0; i < PTRS_PER_PGD; i++)
+		if ((pgd[i] & PAGE_MASK) != (pgd_kernel[i] & PAGE_MASK))
+			free_pud_table(&pgd[i]);
 
 	/* free page directory */
 	free_page(pgd);
@@ -957,81 +1083,18 @@ void free_pgd(pgd_t *pgd)
  */
 int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end)
 {
-	unsigned long addr, i;
-	pgd_t *pgd;
-	pmd_t *pmd;
-	pte_t *pte;
 	int ret;
 
 	/* compute number of pages */
 	nr_pages = mem_end / PAGE_SIZE;
 
-	/* allocate kernel page directory after kernel code */
-	pgd_kernel = (pgd_t *) PAGE_ALIGN_UP(kernel_end);
-	memset(pgd_kernel, 0, PAGE_SIZE);
-	kernel_end = (unsigned long) pgd_kernel + PAGE_SIZE;
-
-	/*
-	 * Map kernel code pages to low memory :
-	 *   - kernel code is read only
-	 *   - everything else (kernel data, bss, boot page tables, bios area) is read/write
-	 */
-	pmd = pmd_offset(pgd_kernel);
-	for (addr = KCODE_START; addr < KCODE_END; ) {
-		/* allocate page table */
-		*pmd = (pmd_t) kernel_end | PAGE_TABLE;
-		kernel_end += PAGE_SIZE;
-
-		/* set page table entries */
-		for (i = 0; i < PTRS_PER_PTE; i++) {
-			pte = (pte_t *) (*pmd & PAGE_MASK) + i;
-			if (addr >= kernel_start && addr < (unsigned long) kernel_text_end)
-				*pte = mk_pte_phys(addr, PAGE_KERNEL_READONLY);
-			else
-				*pte = mk_pte_phys(addr, PAGE_KERNEL);
-			addr += PAGE_SIZE;
-		}
-
-		/* go to next page table */
-		pmd++;
-	}
-
-	/* map kernel pages to high memory */
-	pmd = pmd_offset(pgd_kernel) + 768;
-	for (addr = 0; addr < mem_end && addr < __pa(KPAGE_END);) {
-		/* allocate page table */
-		*pmd = (pmd_t) kernel_end | PAGE_TABLE;
-		kernel_end += PAGE_SIZE;
-
-		/* set page table entries */
-		for (i = 0; i < PTRS_PER_PTE; i++) {
-			pte = (pte_t *) (*pmd & PAGE_MASK) + i;
-
-			if (addr < mem_end && addr < __pa(KPAGE_END))
-				*pte = mk_pte_phys(addr, PAGE_KERNEL);
-			else
-				*pte = 0;
-
-			addr += PAGE_SIZE;
-		}
-
-		/* go to next page table */
-		pmd++;
-	}
-
-	/* allocate pkmap page table entries */
-	addr = PKMAP_BASE;
-	pgd = pgd_offset(pgd_kernel, addr);
-	pmd = pmd_offset(pgd);
-	*pmd = (pmd_t) kernel_end | PAGE_TABLE;
-	kernel_end += PAGE_SIZE;
-	pkmap_page_table = pte_offset(pmd, addr);
+	/* create kernel page tables */
+	kernel_end = init_kernel_mapping(kernel_start, kernel_end, mem_end);
 
 	/* register page fault handler */
 	register_exception_handler(14, page_fault_handler);
 
-	/* move kernel's pgd to high memory and enable paging */
-	pgd_kernel = __va(pgd_kernel);
+	/* enable paging */
 	switch_pgd(pgd_kernel);
 
 	/* init page allocation */

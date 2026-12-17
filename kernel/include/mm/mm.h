@@ -3,16 +3,10 @@
 
 #include <lib/list.h>
 #include <grub/multiboot2.h>
+#include <x86/pgtable.h>
 #include <sys/sys.h>
 #include <stddef.h>
 
-#define KCODE_START			0x00000000				/* kernel code : from 0 to 4 MB */
-#define KCODE_END			0x00400000
-#define UMAP_START			0x40000000				/* user memory map : from 1 GB to 3 GB */
-#define UMAP_END			(PAGE_OFFSET)
-#define KPAGE_START			(PAGE_OFFSET)				/* kernel pages : from 3 GB to 4 GB */
-#define KPAGE_END			0xF0000000
-#define USTACK_START			0xF8000000				/* user stack */
 #define USTACK_LIMIT			(8 * 1024 * 1024)			/* user stack limit = 8 MB */
 
 /*

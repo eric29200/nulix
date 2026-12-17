@@ -728,28 +728,45 @@ static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, 
 }
 
 /*
- * Try to swap out a page directory.
+ * Try to swap out a page middle directory.
  */
-static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, unsigned long end)
+static int swap_out_pud(struct vm_area *vma, pud_t *pud, unsigned long address, unsigned long end)
 {
-	unsigned long pgd_end;
+	unsigned long next;
 	pmd_t *pmd;
 	int ret;
 
-	pmd = pmd_offset(pgd);
+	if (pud_none(*pud))
+		return 0;
 
-	pgd_end = (address + PGDIR_SIZE) & PGDIR_MASK;
-	if (end > pgd_end)
-		end = pgd_end;
-
-	do {
-		ret = swap_out_pmd(vma, pmd, address, end);
+	for (pmd = pmd_offset(pud, address); address < end; address = next, pmd++) {
+		next = pmd_addr_end(address, end);
+		ret = swap_out_pmd(vma, pmd, address, next);
 		if (ret)
 			return ret;
+	}
 
-		address = (address + PMD_SIZE) & PMD_MASK;
-		pmd++;
-	} while (address < end);
+	return 0;
+}
+
+/*
+ * Try to swap out a page upper directory.
+ */
+static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, unsigned long end)
+{
+	unsigned long next;
+	pud_t *pud;
+	int ret;
+
+	if (pgd_none(*pgd))
+		return 0;
+
+	for (pud = pud_offset(pgd, address); address < end; address = next, pud++) {
+		next = pud_addr_end(address, end);
+		ret = swap_out_pud(vma, pud, address, next);
+		if (ret)
+			return ret;
+	}
 
 	return 0;
 }
@@ -759,7 +776,7 @@ static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, 
  */
 static int swap_out_vma(struct vm_area *vma, unsigned long address)
 {
-	unsigned long end;
+	unsigned long end, next;
 	pgd_t *pgd;
 	int ret;
 
@@ -769,13 +786,11 @@ static int swap_out_vma(struct vm_area *vma, unsigned long address)
 
 	pgd = pgd_offset(vma->vm_mm->pgd, address);
 
-	for (end = vma->vm_end; address < end;) {
-		ret = swap_out_pgd(vma, pgd, address, end);
+	for (end = vma->vm_end; address < end; address = next, pgd++) {
+		next = pgd_addr_end(address, end);
+		ret = swap_out_pgd(vma, pgd, address, next);
 		if (ret)
 			return ret;
-
-		address = (address + PGDIR_SIZE) & PGDIR_MASK;
-		pgd++;
 	}
 
 	return 0;
@@ -1123,59 +1138,22 @@ static void unuse_pte(struct vm_area *vma, pte_t *pte, unsigned long entry, stru
 /*
  * Try to unuse a swap page.
  */
-static void unuse_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, size_t size, unsigned long entry, struct page *page)
-{
-	unsigned long end;
-	pte_t *pte;
-
-	if (pmd_none(*pmd))
-		return;
-
-	pte = pte_offset(pmd, address);
-	address &= ~PMD_MASK;
-	end = address + size;
-	if (end > PMD_SIZE)
-		end = PMD_SIZE;
-
-	do {
-		unuse_pte(vma, pte, entry, page);
-		address += PAGE_SIZE;
-		pte++;
-	} while (address < end);
-}
-
-/*
- * Try to unuse a swap page.
- */
-static void unuse_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, size_t size, unsigned long entry, struct page *page)
-{
-	unsigned long end;
-	pmd_t *pmd;
-
-	pmd = pmd_offset(pgd);
-	address &= ~PGDIR_MASK;
-	end = address + size;
-	if (end > PGDIR_SIZE)
-		end = PGDIR_SIZE;
-
-	do {
-		unuse_pmd(vma, pmd, address, end - address, entry, page);
-		address = (address + PMD_SIZE) & PMD_MASK;
-		pmd++;
-	} while (address < end);
-}
-
-/*
- * Try to unuse a swap page.
- */
 static void unuse_vma(struct vm_area *vma, pgd_t *pgd, unsigned long entry, struct page *page)
 {
-	unsigned long start = vma->vm_start, end = vma->vm_end;
+	unsigned long address, next;
+	pmd_t *pmd;
 
-	while (start < end) {
-		unuse_pgd(vma, pgd, start, end - start, entry, page);
-		start = (start + PGDIR_SIZE) & PGDIR_MASK;
-		pgd++;
+	for (address = vma->vm_start; address < vma->vm_end; address = next) {
+		next = pmd_addr_end(address, vma->vm_end);
+
+		/* no page table : go to next */
+		pmd = find_pmd(pgd, address);
+		if (!pmd)
+			continue;
+
+		/* check each page table entry */
+		for (; address < next; address += PAGE_SIZE)
+			unuse_pte(vma, pte_offset(pmd, address), entry, page);
 	}
 }
 
@@ -1185,15 +1163,12 @@ static void unuse_vma(struct vm_area *vma, pgd_t *pgd, unsigned long entry, stru
 static void unuse_process(struct mm_struct *mm, unsigned long entry, struct page *page)
 {
 	struct vm_area *vma;
-	pgd_t *pgd;
 
 	if (!mm || mm == init_task->mm)
 		return;
 
-	for (vma = mm->mmap; vma != NULL; vma = vma->vm_next) {
-		pgd = pgd_offset(mm->pgd, vma->vm_start);
-		unuse_vma(vma, pgd, entry, page);
-	}
+	for (vma = mm->mmap; vma != NULL; vma = vma->vm_next)
+		unuse_vma(vma, mm->pgd, entry, page);
 }
 
 /*

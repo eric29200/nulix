@@ -4,7 +4,6 @@
 #include <mm/paging.h>
 #include <string.h>
 
-#define PKMAP_BASE		0xFF800000
 #define LAST_PKMAP		1024
 #define LAST_PKMAP_MASK		(LAST_PKMAP - 1)
 
