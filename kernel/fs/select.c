@@ -331,17 +331,15 @@ long sys_select(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *excep
 /*
  * Pselect6 system call.
  */
-long sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *tvp, sigset_t *sigmask)
+long sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *tvp, struct pselect6_arg *arg)
 {
+	const sigset_t *sigmask = arg ? arg->sigmask : NULL;
+	sigset_t current_sigmask = current->blocked;
 	time_t timeout = MAX_SCHEDULE_TIMEOUT;
-	sigset_t current_sigmask;
 	int ret;
 
 	/* handle sigmask */
 	if (sigmask) {
-		/* save current sigmask */
-		current_sigmask = current->blocked;
-
 		/* set new sigmask (do not mask SIGKILL and SIGSTOP) */
 		current->blocked = *sigmask;
 		sigdelset(&current->blocked, SIGKILL);

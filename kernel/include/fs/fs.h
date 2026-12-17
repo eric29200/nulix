@@ -301,6 +301,14 @@ struct file_operations {
 	int (*mmap)(struct file *, struct vm_area *);
 };
 
+/*
+ * Last argument of pselect6 system call.
+ */
+struct pselect6_arg {
+	const sigset_t *	sigmask;
+	size_t			sigsetsize;
+};
+
 /* files table */
 extern struct file filp_table[NR_FILE];
 extern uint32_t buffermem_pages;
@@ -507,7 +515,7 @@ long sys_getdents64(int fd, void *dirp, size_t count);
 long sys_poll(struct pollfd *fds, size_t nfds, int timeout);
 long sys_ppoll(struct pollfd *fds, size_t nfds, struct old_timespec *ts, const sigset_t *sigmask);
 long sys_select(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timeval *timeout);
-long sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *timeout, sigset_t *sigmask);
+long sys_pselect6(int nfds, fd_set_t *readfds, fd_set_t *writefds, fd_set_t *exceptfds, struct old_timespec *timeout, struct pselect6_arg *arg);
 long sys_stat64(const char *pathname, struct stat64 *statbuf);
 long sys_lstat64(const char *pathname, struct stat64 *statbuf);
 long sys_fstat64(int fd, struct stat64 *statbuf);
