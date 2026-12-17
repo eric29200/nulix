@@ -745,6 +745,7 @@ long sys_sendto(int sockfd, const void *buf, size_t len, int flags, const struct
  */
 long sys_sendmsg(int sockfd, const struct msghdr *msg, int flags)
 {
+	char address[MAX_SOCK_ADDR] = { 0 };
 	struct iovec iovstack[UIO_FASTIOV];
 	struct iovec *iov = iovstack;
 	size_t total_len = 0, i;
@@ -774,9 +775,23 @@ long sys_sendmsg(int sockfd, const struct msghdr *msg, int flags)
 	/* copy vectors from user to kernel space */
 	memcpy(iov, msg_sys.msg_iov, sizeof(struct iovec) * msg_sys.msg_iovlen);
 
+	/* use kernel vectors */
+	msg_sys.msg_iov = iov;
+
 	/* compute total length */
 	for (i = 0; i < msg_sys.msg_iovlen; i++)
 		total_len += msg_sys.msg_iov[i].iov_len;
+
+	/* copy destination address from user space */
+	if (msg_sys.msg_name && msg_sys.msg_namelen) {
+		ret = move_addr_to_kernel(msg->msg_name, msg_sys.msg_namelen, address);
+		if (ret)
+			goto out_free;
+		msg_sys.msg_name = address;
+	} else {
+		msg_sys.msg_name = NULL;
+		msg_sys.msg_namelen = 0;
+	}
 
 	/* set flags */
 	msg_sys.msg_flags = flags;
@@ -785,8 +800,7 @@ long sys_sendmsg(int sockfd, const struct msghdr *msg, int flags)
 
 	/* send message */
 	ret = sock_sendmsg(sock, &msg_sys, total_len);
-
-	/* free vectors */
+out_free:
 	if (iov != iovstack)
 		kfree(iov);
 out:
@@ -854,6 +868,7 @@ long sys_recvfrom(int sockfd, const void *buf, size_t len, int flags, struct soc
  */
 long sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
 {
+	char address[MAX_SOCK_ADDR] = { 0 };
 	struct iovec iovstack[UIO_FASTIOV];
 	struct iovec *iov = iovstack;
 	size_t total_len = 0, i;
@@ -883,21 +898,37 @@ long sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
 	/* copy vectors from user to kernel space */
 	memcpy(iov, msg_sys.msg_iov, sizeof(struct iovec) * msg_sys.msg_iovlen);
 
+	/* use kernel vectors */
+	msg_sys.msg_iov = iov;
+
 	/* compute total length */
 	for (i = 0; i < msg_sys.msg_iovlen; i++)
 		total_len += msg_sys.msg_iov[i].iov_len;
 
+	/* get source address in kernel space */
+	msg_sys.msg_name = msg->msg_name ? address : NULL;
+	msg_sys.msg_namelen = msg->msg_name ? sizeof(struct sockaddr) : 0;
+
 	/* set flags */
-	msg_sys.msg_flags = flags;
+	msg_sys.msg_flags = flags & ~(MSG_TRUNC | MSG_CTRUNC);
 	if (sock->file->f_flags & O_NONBLOCK)
 		msg_sys.msg_flags |= MSG_DONTWAIT;
 
 	/* receive message */
 	ret = sock_recvmsg(sock, &msg_sys, total_len);
-	if (ret >= 0)
-		msg->msg_controllen = 0;
+	if (ret < 0)
+		goto out_free;
 
-	/* free vectors */
+	/* copy source address to user space */
+	if (msg->msg_name && move_addr_to_user(address, msg_sys.msg_namelen, msg->msg_name, &msg->msg_namelen)) {
+		ret = -EFAULT;
+		goto out_free;
+	}
+
+	/* update user message */
+	msg->msg_flags = msg_sys.msg_flags & (MSG_TRUNC | MSG_CTRUNC);
+	msg->msg_controllen = 0;
+out_free:
 	if (iov != iovstack)
 		kfree(iov);
 out:
