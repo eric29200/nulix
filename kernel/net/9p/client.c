@@ -289,6 +289,7 @@ static struct p9_request *p9_tag_alloc(struct p9_client *client, int8_t type, co
 	int alloc_tsize, alloc_rsize;
 	struct p9_request *req;
 	va_list apc;
+	size_t size;
 
 	/* allocate a new request */
 	req = (struct p9_request *) kmalloc(sizeof(struct p9_request));
@@ -302,11 +303,13 @@ static struct p9_request *p9_tag_alloc(struct p9_client *client, int8_t type, co
 
 	/* get transmit packet size */
 	va_copy(apc, ap);
-	alloc_tsize = min(client->msize, p9_msg_buf_size(type, fmt, apc));
+	size = p9_msg_buf_size(type, fmt, apc);
+	alloc_tsize = min(client->msize, size);
 	va_end(apc);
 
 	/* get reply packet size */
-	alloc_rsize = min(client->msize, p9_msg_buf_size(type + 1, fmt, ap));
+	size = p9_msg_buf_size(type + 1, fmt, ap);
+	alloc_rsize = min(client->msize, size);
 
 	/* init packets */
 	if (p9_fcall_init(&req->tc, alloc_tsize))
