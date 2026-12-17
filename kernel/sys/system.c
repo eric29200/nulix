@@ -146,7 +146,7 @@ long sys_time(long *tloc)
 
 	/* get current time */
 	get_xtimes(&now);
-	ret = startup_time + now.tv_nsec;
+	ret = startup_time + now.tv_sec;
 
 	if (tloc && put_user((long) ret, tloc))
 		return -EFAULT;
