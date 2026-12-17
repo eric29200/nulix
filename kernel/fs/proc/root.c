@@ -10,7 +10,7 @@
  */
 struct proc_dir_entry proc_root = {
 	PROC_ROOT_INO, 5, "/proc", S_IFDIR | S_IRUGO | S_IXUGO, 2, 0, 0, 0,
-	&proc_root_iops, NULL, &proc_root, NULL, NULL
+	&proc_root_iops, NULL, NULL, &proc_root, NULL
 };
 struct proc_dir_entry *proc_net;
 
