@@ -1130,7 +1130,7 @@ long sys_munmap(unsigned long addr, size_t length)
  */
 long sys_mremap(unsigned long old_address, size_t old_size, size_t new_size, int flags, unsigned long new_address)
 {
-	int ret;
+	long ret;
 
 	down(&current->mm->mmap_sem);
 	ret = do_mremap(old_address, old_size, new_size, flags, new_address);

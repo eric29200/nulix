@@ -5,7 +5,7 @@
 #include <x86/system.h>
 #include <stddef.h>
 
-typedef long (*syscall_f)(uint32_t nr, ...);
+typedef long (*syscall_f)(unsigned long nr, ...);
 
 /* defined in x86/syscall_*.c */
 extern const void *syscalls[];
