@@ -3,7 +3,11 @@
 
 #include <x86/system.h>
 
+#ifdef __x86_64__
+#define THREAD_ORDER		2
+#else
 #define THREAD_ORDER		1
+#endif
 #define THREAD_SIZE		(4096 << THREAD_ORDER)
 
 /*
@@ -12,7 +16,13 @@
 static inline unsigned long get_stack_pointer()
 {
 	unsigned long sp;
-	__asm__ __volatile__("mov %%esp, %0" : "=r" (sp));
+
+#ifdef __x86_64__
+	__asm__ __volatile__("mov %%rsp, %0" : "=r" (sp));
+#else
+ 	__asm__ __volatile__("mov %%esp, %0" : "=r" (sp));
+#endif
+
 	return sp;
 }
 

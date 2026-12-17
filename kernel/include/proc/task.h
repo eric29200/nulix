@@ -64,7 +64,12 @@ struct thread_struct {
 	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
 	unsigned long			sp;					/* kernel stack pointer */
-	struct desc_struct		tls;					/* Thread Local Storage address */
+#ifdef __x86_64__
+	unsigned long			fs_base;				/* fs segment base address (Thread Local Storage) */
+	unsigned long			gs_base;				/* gs segment base address */
+#else
+ 	struct desc_struct		tls;					/* Thread Local Storage address */
+#endif
 	struct registers		regs;					/* saved registers at syscall entry */
 	union fpu_state			fpu;					/* saved fpu/sse registers */
 	int				(*kthread_func)(void *);		/* kernel threads : function ro run */

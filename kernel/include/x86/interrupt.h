@@ -10,8 +10,8 @@
 #define SA_SHIRQ		0x04000000
 #define EFLAGS_IF		0x00000200
 
-#define __save_flags(x)		__asm__ __volatile__("pushfl ; popl %0":"=g" (x): :"memory")
-#define __restore_flags(x)	__asm__ __volatile__("pushl %0 ; popfl": :"g" (x):"memory", "cc")
+#define __save_flags(x)		__asm__ __volatile__("pushf ; pop %0":"=r" (x): :"memory")
+#define __restore_flags(x)	__asm__ __volatile__("push %0 ; popf": :"r" (x):"memory", "cc")
 #define irq_enable()		__asm__ __volatile__("sti": : :"memory")
 #define irq_disable()		__asm__ __volatile__("cli": : :"memory")
 #define irq_save(x)		do { __save_flags(x); irq_disable(); } while (0)

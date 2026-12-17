@@ -12,6 +12,10 @@ struct idt_entry {
 	uint8_t		zero;
 	uint8_t		flags;
 	uint16_t	base_high;
+#ifdef __x86_64__
+	uint32_t	base_upper;
+	uint32_t	reserved;
+#endif
 } __attribute__((packed));
 
 /*
@@ -19,7 +23,7 @@ struct idt_entry {
  */
 struct idt_ptr {
 	uint16_t	limit;
-	uint32_t	base;
+	unsigned long	base;
 } __attribute__((packed));
 
 void init_idt();

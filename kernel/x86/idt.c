@@ -9,15 +9,18 @@
 static struct idt_entry idt_entries[256];
 static struct idt_ptr idt_ptr;
 
-extern void idt_flush(uint32_t);
+extern void idt_flush(unsigned long);
 
 /*
  * Set interrupt entry.
  */
-static void idt_set_gate(uint32_t num, uint32_t base, uint16_t selector, uint8_t flags)
+static void idt_set_gate(uint32_t num, unsigned long base, uint16_t selector, uint8_t flags)
 {
 	idt_entries[num].base_low = base & 0xFFFF;
 	idt_entries[num].base_high = (base >> 16) & 0xFFFF;
+#ifdef __x86_64__
+	idt_entries[num].base_upper = base >> 32;
+#endif
 	idt_entries[num].selector = selector;
 	idt_entries[num].zero = 0;
 	idt_entries[num].flags = flags;
@@ -29,7 +32,7 @@ static void idt_set_gate(uint32_t num, uint32_t base, uint16_t selector, uint8_t
 void init_idt()
 {
 	idt_ptr.limit = sizeof(struct idt_entry) * 256 - 1;
-	idt_ptr.base = (uint32_t) &idt_entries;
+	idt_ptr.base = (unsigned long) &idt_entries;
 
 	/* memzero idt entries */
 	memset(&idt_entries, 0, sizeof(struct idt_entry) * 256);
@@ -67,7 +70,9 @@ void init_idt()
 	idt_set_gate(29, (unsigned long) exception29, 0x08, IDT_KERNEL_GATE);
 	idt_set_gate(30, (unsigned long) exception30, 0x08, IDT_KERNEL_GATE);
 	idt_set_gate(31, (unsigned long) exception31, 0x08, IDT_KERNEL_GATE);
+#ifndef __x86_64__
 	idt_set_gate(128, (unsigned long) exception128, 0x08, IDT_USER_GATE);		/* system call exception */
+#endif
 
 	/* setup irqs */
 	idt_set_gate(32, (unsigned long) irq0, 0x08, IDT_KERNEL_GATE);
@@ -88,5 +93,5 @@ void init_idt()
 	idt_set_gate(47, (unsigned long) irq15, 0x08, IDT_KERNEL_GATE);
 
 	/* flush idt entries */
-	idt_flush((uint32_t) &idt_ptr);
+	idt_flush((unsigned long) &idt_ptr);
 }

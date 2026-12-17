@@ -12,6 +12,15 @@
 
 #define MXCSR_DEFAULT		0x1F80			/* all SSE exceptions masked */
 
+/* save/restore 64 bits instruction and operand pointers on x86_64 */
+#ifdef __x86_64__
+#define FXSAVE			"fxsave64"
+#define FXRSTOR			"fxrstor64"
+#else
+#define FXSAVE			"fxsave"
+#define FXRSTOR			"fxrstor"
+#endif
+
 /* FXSAVE/FXRSTOR supported ? */
 static int has_fxsr = 0;
 
@@ -24,7 +33,7 @@ static union fpu_state init_fpu_state;
 void fpu_save(union fpu_state *state)
 {
 	if (has_fxsr)
-		__asm__ __volatile__("fxsave %0" : "=m" (state->fxsave));
+		__asm__ __volatile__(FXSAVE " %0" : "=m" (state->fxsave));
 	else
 		__asm__ __volatile__("fnsave %0; fwait; frstor %0" : "+m" (state->fsave));
 }
@@ -35,7 +44,7 @@ void fpu_save(union fpu_state *state)
 void fpu_restore(union fpu_state *state)
 {
 	if (has_fxsr)
-		__asm__ __volatile__("fxrstor %0" :: "m" (state->fxsave));
+		__asm__ __volatile__(FXRSTOR " %0" :: "m" (state->fxsave));
 	else
 		__asm__ __volatile__("frstor %0" :: "m" (state->fsave));
 }
