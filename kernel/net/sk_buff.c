@@ -55,6 +55,7 @@ struct sk_buff *skb_clone(struct sk_buff *skb)
 	skb_new->prev = NULL;
 	skb_new->list = NULL;
 	skb_new->sk = NULL;
+	skb_new->destructor = NULL;
 
 	return skb_new;
 }
@@ -92,6 +93,10 @@ void skb_freemem(struct sk_buff *skb)
  */
 void skb_free(struct sk_buff *skb)
 {
+	/* release protocol data */
+	if (skb->destructor)
+		skb->destructor(skb);
+
 	/* decrease allocated memory */
 	if (skb->sk && skb->sk->wmem_alloc > 0) {
 		if (skb->sk->wmem_alloc > skb->size)

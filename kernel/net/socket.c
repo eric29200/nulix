@@ -187,7 +187,7 @@ static int sock_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
 		return -EINVAL;
 
 	/* prepare cookie */
-	ret = scm_send(&scm);
+	ret = scm_send(msg, &scm);
 	if (ret < 0)
 		return ret;
 
@@ -195,6 +195,9 @@ static int sock_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
 	start_bh_atomic();
 	ret = sock->ops->sendmsg(sock, msg, len, &scm);
 	end_bh_atomic();
+
+	/* release files */
+	scm_destroy(&scm);
 
 	return ret;
 }
@@ -204,8 +207,8 @@ static int sock_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
  */
 static int sock_recvmsg(struct socket *sock, struct msghdr *msg, size_t len)
 {
+	int ret, flags = msg->msg_flags;
 	struct scm_cookie scm = { 0 };
-	int ret;
 
 	/* receive message not implemented */
 	if (!sock->ops || !sock->ops->recvmsg)
@@ -215,6 +218,9 @@ static int sock_recvmsg(struct socket *sock, struct msghdr *msg, size_t len)
 	start_bh_atomic();
 	ret =  sock->ops->recvmsg(sock, msg, len, &scm);
 	end_bh_atomic();
+
+	/* give received files to current process */
+	scm_recv(msg, &scm, flags);
 
 	return ret;
 }
@@ -927,7 +933,7 @@ long sys_recvmsg(int sockfd, struct msghdr *msg, int flags)
 
 	/* update user message */
 	msg->msg_flags = msg_sys.msg_flags & (MSG_TRUNC | MSG_CTRUNC);
-	msg->msg_controllen = 0;
+	msg->msg_controllen = msg_sys.msg_controllen;
 out_free:
 	if (iov != iovstack)
 		kfree(iov);

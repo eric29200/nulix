@@ -11,6 +11,7 @@ typedef struct sock unix_socket_t;
 struct unix_skb_parms {
 	uint32_t		attr;
 	struct ucred		creds;
+	struct scm_fp_list *	fp;
 };
 
 #define UNIXCB(skb) 		(*(struct unix_skb_parms *) &((skb)->cb))

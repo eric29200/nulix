@@ -29,6 +29,7 @@
 #define MSG_WAITALL		0x100
 #define MSG_SYN			0x400
 #define MSG_NOSIGNAL		0x4000
+#define MSG_CMSG_CLOEXEC	0x40000000
 
 /* flags for shutdown */
 #define RCV_SHUTDOWN		1

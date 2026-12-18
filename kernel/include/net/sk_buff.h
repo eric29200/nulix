@@ -45,6 +45,7 @@ struct sk_buff {
 	uint8_t *				data;
 	uint8_t *				tail;
 	uint8_t *				end;
+	void					(*destructor)(struct sk_buff *);
 	char					cb[48];
 };
 

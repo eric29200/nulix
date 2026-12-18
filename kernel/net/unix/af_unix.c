@@ -341,6 +341,38 @@ static int unix_poll(struct socket *sock, struct poll_table *wait)
 }
 
 /*
+ * Socket buffer destructor : release files which were not received.
+ */
+static void unix_destruct_fds(struct sk_buff *skb)
+{
+	scm_fp_free(UNIXCB(skb).fp);
+	UNIXCB(skb).fp = NULL;
+}
+
+/*
+ * Attach files of a cookie to a socket buffer.
+ */
+static void unix_attach_fds(struct scm_cookie *scm, struct sk_buff *skb)
+{
+	UNIXCB(skb).fp = scm->fp;
+	skb->destructor = unix_destruct_fds;
+	scm->fp = NULL;
+}
+
+/*
+ * Get files of a socket buffer (if message is just peeked, files stay in the socket buffer).
+ */
+static void unix_detach_fds(struct scm_cookie *scm, struct sk_buff *skb, int peek)
+{
+	if (peek) {
+		scm->fp = scm_fp_dup(UNIXCB(skb).fp);
+	} else {
+		scm->fp = UNIXCB(skb).fp;
+		UNIXCB(skb).fp = NULL;
+	}
+}
+
+/*
  * Receive a message.
  */
 static int unix_dgram_recvmsg(struct socket *sock, struct msghdr *msg, size_t size, struct scm_cookie *scm)
@@ -381,8 +413,9 @@ static int unix_dgram_recvmsg(struct socket *sock, struct msghdr *msg, size_t si
 	/* copy data */
 	skb_copy_datagram_iovec(skb, 0, msg->msg_iov, size);
 
-	/* get creds */
+	/* get creds and files */
 	scm->creds = *UNIXCREDS(skb);
+	unix_detach_fds(scm, skb, msg->msg_flags & MSG_PEEK);
 
 	/* free packet */
 	if (!(msg->msg_flags & MSG_PEEK))
@@ -479,6 +512,9 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t s
 		scm->creds = *UNIXCREDS(skb);
 		check_creds = 1;
 
+		/* get files */
+		unix_detach_fds(scm, skb, msg->msg_flags & MSG_PEEK);
+
 		/* free message or requeue it */
 		if (!(msg->msg_flags & MSG_PEEK)) {
 			skb_pull(skb, chunk);
@@ -491,6 +527,10 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, size_t s
 
 			/* free socket buffer */
 			skb_free(skb);
+
+			/* do not mix files of several messages */
+			if (scm->fp)
+				break;
 		} else {
 			skb_queue_head(&sk->receive_queue, skb);
 			break;
@@ -542,6 +582,7 @@ static int unix_dgram_sendmsg(struct socket *sock, const struct msghdr *msg, siz
 	/* set creds */
 	memcpy(UNIXCREDS(skb), &scm->creds, sizeof(struct ucred));
 	UNIXCB(skb).attr = msg->msg_flags;
+	unix_attach_fds(scm, skb);
 
 	/* copy data to socket buffer */
 	skb->h.raw = skb->data;
@@ -672,6 +713,7 @@ static int unix_stream_sendmsg(struct socket *sock, const struct msghdr *msg, si
 		/* set creds */
 		memcpy(UNIXCREDS(skb), &scm->creds, sizeof(struct ucred));
 		UNIXCB(skb).attr = msg->msg_flags;
+		unix_attach_fds(scm, skb);
 
 		/* copy data to socket buffer */
 		memcpy_fromiovec(skb_put(skb, size), msg->msg_iov, size);
