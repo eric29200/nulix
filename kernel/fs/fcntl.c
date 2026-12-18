@@ -62,7 +62,7 @@ long sys_dup2(int oldfd, int newfd)
 
 	/* close previous file */
 	if (filp)
-		close_fp(filp);
+		close_fp(filp, current->files);
 
 	return newfd;
 }
@@ -121,6 +121,16 @@ long sys_fcntl(int fd, int cmd, unsigned long arg)
 			filp->f_owner.euid = current->euid;
 			if (S_ISSOCK(filp->f_dentry->d_inode->i_mode))
 				ret = sock_fcntl(filp, F_SETOWN, arg);
+			break;
+		case F_GETLK:
+		case F_SETLK:
+		case F_SETLKW:
+			ret = fcntl_lock(fd, filp, cmd, (struct flock *) arg);
+			break;
+		case F_GETLK64:
+		case F_SETLK64:
+		case F_SETLKW64:
+			ret = fcntl_lock64(fd, filp, cmd, (struct flock64 *) arg);
 			break;
 		default:
 			printk("unknown fcntl command %d\n", cmd);

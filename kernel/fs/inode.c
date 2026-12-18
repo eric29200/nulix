@@ -269,6 +269,7 @@ found:
 	inode->i_dev = sb ? sb->s_dev : 0;
 	inode->i_count = 1;
 	inode->i_mmap = NULL;
+	inode->i_flock = NULL;
 	init_semaphore(&inode->i_sem, 1);
 	init_waitqueue_head(&inode->i_wait);
 	INIT_LIST_HEAD(&inode->i_pages);

@@ -84,7 +84,7 @@ struct file *sock_get_file(struct socket *sock)
 	/* allocate a dentry */
 	dentry = d_alloc_root(inode);
 	if (!dentry) {
-		close_fp(filp);
+		close_fp(filp, NULL);
 		return ERR_PTR(-ENOMEM);
 	}
 

@@ -70,6 +70,9 @@
 #define IS_ERR(ptr)			((unsigned long) (ptr) > (unsigned long) (-1000))
 
 struct super_block;
+struct files_struct;
+struct flock;
+struct flock64;
 
 /*
  * Buffer structure.
@@ -156,6 +159,7 @@ struct inode {
 	struct list_head		i_dentry;
 	struct list_head		i_list;
 	struct vm_area *		i_mmap;
+	struct file_lock *		i_flock;
 	struct inode *			i_next_hash;
 	struct inode *			i_prev_hash;
 	union {
@@ -449,12 +453,17 @@ extern struct file_operations connecting_fifo_fops;
 void init_fifo(struct inode *inode);
 void pipe_free_buffer(struct inode *inode);
 
+/* locks operations */
+int fcntl_lock(int fd, struct file *filp, int cmd, struct flock *uflock);
+int fcntl_lock64(int fd, struct file *filp, int cmd, struct flock64 *uflock);
+void remove_locks(struct file *filp, struct files_struct *owner);
+
 /* filemap operations */
 int generic_file_mmap(struct file *filp, struct vm_area *vma);
 
 /* generic operations */
 int do_mount_root(dev_t dev, const char *dev_name, int flags);
-int close_fp(struct file *filp);
+int close_fp(struct file *filp, struct files_struct *files);
 int do_truncate(struct inode *inode, off_t length);
 struct dentry *do_mknod(int dirfd, const char *pathname, mode_t mode, dev_t dev);
 

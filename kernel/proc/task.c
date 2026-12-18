@@ -482,7 +482,7 @@ void task_exit_files(struct task *task)
 
 				if (filp) {
 					files->filp[i] = NULL;
-					close_fp(filp);
+					close_fp(filp, files);
 				}
 			}
 

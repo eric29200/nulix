@@ -44,6 +44,7 @@
 #define	ENOMSG		42	/* No message of desired type */
 #define	EIDRM		43	/* Identifier removed */
 #define	ENOSR		63	/* Out of streams resources */
+#define EOVERFLOW	75	/* Value too large for defined data type */
 #define	ENOTSOCK	88	/* Socket operation on non-socket */
 #define	EMSGSIZE	90	/* Message too long */
 #define	EPROTOTYPE	91	/* Protocol wrong type for socket */

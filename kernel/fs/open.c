@@ -153,13 +153,17 @@ out:
 /*
  * Close a file.
  */
-int close_fp(struct file *filp)
+int close_fp(struct file *filp, struct files_struct *files)
 {
 	/* check file */
 	if (filp->f_count == 0) {
 		printk("VFS: Close: file count is 0\n");
 		return 0;
 	}
+
+	/* remove locks of this process */
+	if (files)
+		remove_locks(filp, files);
 
 	fput(filp);
 	return 0;
@@ -179,7 +183,7 @@ long sys_close(int fd)
 	/* close file */
 	FD_CLR(fd, &current->files->close_on_exec);
 	current->files->filp[fd] = NULL;
-	return close_fp(filp);
+	return close_fp(filp, current->files);
 }
 
 /*

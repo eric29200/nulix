@@ -1,6 +1,8 @@
 #ifndef _FCNTL_H_
 #define _FCNTL_H_
 
+#include <stddef.h>
+
 #define S_IFMT			0170000
 #define S_IFREG			0100000
 #define S_IFLNK			0120000
@@ -73,6 +75,9 @@
 #define F_GETOWN		9
 #define F_SETSIG		10
 #define F_GETSIG		11
+#define F_GETLK64		12
+#define F_SETLK64		13
+#define F_SETLKW64		14
 #define F_DUPFD_CLOEXEC		1030
 
 #define AT_FDCWD		-100			/* openat should use the current working dir */
@@ -85,5 +90,32 @@
 
 #define FMODE_READ		1
 #define FMODE_WRITE		2
+
+/* types of locks */
+#define F_RDLCK			0
+#define F_WRLCK			1
+#define F_UNLCK			2
+
+/*
+ * Record lock.
+ */
+struct flock {
+	short			l_type;
+	short			l_whence;
+	long			l_start;
+	long			l_len;
+	int			l_pid;
+};
+
+/*
+ * Record lock, with 64 bits offsets.
+ */
+struct flock64 {
+	short			l_type;
+	short			l_whence;
+	int64_t			l_start;
+	int64_t			l_len;
+	int			l_pid;
+};
 
 #endif
