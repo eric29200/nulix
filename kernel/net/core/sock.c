@@ -99,7 +99,7 @@ void sock_def_readable(struct sock *sk, size_t len)
 	UNUSED(len);
 
 	if (!sk->dead)
-		wake_up(sk->sleep);
+		sock_wake_up(sk);
 }
 
 /*

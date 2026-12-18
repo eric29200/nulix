@@ -37,7 +37,7 @@ struct sk_buff *skb_recv_datagram(struct sock *sk, int flags, int noblock, int *
 
 		/* non blocking or timeout */
 		ret = -EAGAIN;
-		if (noblock)
+		if (!timeo)
 			goto no_packet;
 
 		/* wait for a message */
