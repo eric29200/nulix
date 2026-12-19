@@ -358,12 +358,12 @@ static void __init_zone(int priority)
 		INIT_LIST_HEAD(&zone->nodes[order].free_pages);
 	}
 
-	/* kernel pages from 0 to PAGE_OFFSET */
+	/* kernel pages, then high memory */
 	if (priority == GFP_KERNEL) {
 		start = 0;
-		end = __pa(KPAGE_END);
+		end = KZONE_END;
 	} else if (priority == GFP_HIGHUSER) {
-		start = __pa(KPAGE_END);
+		start = KZONE_END;
 		end = nr_pages * PAGE_SIZE;
 	}
 
@@ -426,8 +426,8 @@ int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end)
 	__init_zone(GFP_HIGHUSER);
 
 	/* set first high mem page */
-	if (nr_pages > __pa(KPAGE_END) / PAGE_SIZE)
-		highmem_start_page = &page_array[__pa(KPAGE_END) / PAGE_SIZE];
+	if (nr_pages > KZONE_END / PAGE_SIZE)
+		highmem_start_page = &page_array[KZONE_END / PAGE_SIZE];
 	else
 		highmem_start_page = &page_array[nr_pages];
 

@@ -139,7 +139,7 @@ static void parse_command_line(char *line)
 /*
  * Parse multiboot header.
  */
-static int parse_mboot(uint32_t mbi_magic, unsigned long mbi_addr, unsigned long *mem_upper)
+static int parse_mboot(uint32_t mbi_magic, unsigned long mbi_addr, unsigned long *mem_end)
 {
 	char command_line[COMMAND_LINE_SIZE] = { 0 };
 	struct multiboot_tag *tag;
@@ -179,7 +179,7 @@ static int parse_mboot(uint32_t mbi_magic, unsigned long mbi_addr, unsigned long
 					((struct multiboot_tag_basic_meminfo *) tag)->mem_upper);
 				break;
 			case MULTIBOOT_TAG_TYPE_MMAP:
-				init_bios_map((struct multiboot_tag_mmap *) tag, mem_upper);
+				init_bios_map((struct multiboot_tag_mmap *) tag, mem_end);
 				break;
 			case MULTIBOOT_TAG_TYPE_BOOTDEV:
 				printk("Boot device 0x%x,%u,%u\n",
@@ -343,7 +343,7 @@ static void kinit(struct task *task)
  */
 int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 {
-	unsigned long mem_upper;
+	unsigned long mem_end;
 	int ret;
 
 	/* disable interrupts */
@@ -353,7 +353,7 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 	init_serial_console();
 
 	/* parse multiboot header */
-	ret = parse_mboot(mbi_magic, mbi_addr, &mem_upper);
+	ret = parse_mboot(mbi_magic, mbi_addr, &mem_end);
 	if (ret)
 		return ret;
 
@@ -375,7 +375,7 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 
 	/* init memory */
 	printk("Memory Init\n");
-	init_mem(__pa_symbol(&kernel_start), __pa_symbol(&kernel_end), mem_upper);
+	init_mem(__pa_symbol(&kernel_start), __pa_symbol(&kernel_end), mem_end);
 
 	/* init cpu */
 	printk("CPU Init\n");

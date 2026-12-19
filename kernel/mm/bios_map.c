@@ -1,4 +1,5 @@
 #include <grub/multiboot2.h>
+#include <x86/pgtable.h>
 #include <string.h>
 #include <stdio.h>
 #include <stderr.h>
@@ -56,49 +57,45 @@ int bios_map_add_entry(unsigned long start, unsigned long end, int type)
 }
 
 /*
- * Init bios map.
+ * Init bios map and get the end of available memory.
  */
-void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_upper)
+void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_end)
 {
-	uint32_t start_low, start_high, end_low, end_high;
 	struct multiboot_mmap_entry *entry;
-	uint8_t *ptr, *end;
+	uint64_t start, end, ignored = 0;
+	uint8_t *ptr, *ptr_end;
 
 	/* reset bios map */
-	*mem_upper = 0;
+	*mem_end = 0;
 	memset(bios_map, 0, sizeof(struct bios_map) * NR_BIOS_MAP_ENTRIES);
 
 	/* for each entry */
 	ptr = (uint8_t *) mbi_mmap->entries;
-	end = (uint8_t *) mbi_mmap + mbi_mmap->size;
-	while ((size_t) (end - ptr) >= mbi_mmap->entry_size) {
+	ptr_end = (uint8_t *) mbi_mmap + mbi_mmap->size;
+	for (; (size_t) (ptr_end - ptr) >= mbi_mmap->entry_size; ptr += mbi_mmap->entry_size) {
 		entry = (struct multiboot_mmap_entry *) ptr;
+		start = entry->addr;
+		end = entry->addr + entry->len;
 
-		/* compute start address */
-		start_low = entry->addr & 0xFFFFFFFF;
-		start_high = entry->addr >> 32;
-
-		/* compute end address */
-		end_low = (entry->addr + entry->len) & 0xFFFFFFFF;
-		end_high = (entry->addr + entry->len) >> 32;
+		/* limit to usable physical addresses */
+		if (end > PHYS_MEM_MAX) {
+			if (entry->type == MULTIBOOT_MEMORY_AVAILABLE)
+				ignored += end - (start > PHYS_MEM_MAX ? start : PHYS_MEM_MAX);
+			end = PHYS_MEM_MAX;
+		}
+		if (start >= end)
+			continue;
 
 		/* add mapping */
-		if (!start_high && !end_high && nr_entries < NR_BIOS_MAP_ENTRIES) {
-			bios_map[nr_entries].start = start_low;
-			bios_map[nr_entries].end = end_low;
-			bios_map[nr_entries].type = entry->type;
-			nr_entries++;
-		}
+		if (bios_map_add_entry(start, end, entry->type))
+			continue;
 
-		/* update total memory size */
-		if (entry->type == MULTIBOOT_MEMORY_AVAILABLE) {
-			if (UINT_MAX - *mem_upper < entry->len)
-				*mem_upper = UINT_MAX;
-			else
-				*mem_upper += entry->len;
-		}
-
-		/* go to next entry */
-		ptr += mbi_mmap->entry_size;
+		/* update end of memory */
+		if (entry->type == MULTIBOOT_MEMORY_AVAILABLE && end > *mem_end)
+			*mem_end = end;
 	}
+
+	/* print ignored memory */
+	if (ignored)
+		printk("Memory : %uMB ignored, above physical address limit\n", (uint32_t) (ignored >> 20));
 }

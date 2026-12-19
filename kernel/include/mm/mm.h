@@ -40,10 +40,10 @@ struct vm_operations {
 	int (*swapout)(struct vm_area *, struct page *);
 };
 
-void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_upper);
+void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_end);
 int bios_map_address_available(unsigned long addr);
 int bios_map_add_entry(unsigned long start, unsigned long end, int type);
-void init_mem(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_upper);
+void init_mem(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end);
 void *kmalloc(size_t size);
 void kfree(void *p);
 void kheap_init();

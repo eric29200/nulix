@@ -25,6 +25,8 @@ typedef unsigned long pte_t;
 #define UMAP_END			(PAGE_OFFSET)
 #define KPAGE_START			(PAGE_OFFSET)				/* kernel pages : from 3 GB to 4 GB */
 #define KPAGE_END			0xF0000000
+#define KZONE_END			__pa(KPAGE_END)				/* end of kernel pages : next ones are high memory */
+#define PHYS_MEM_MAX			0xFFFFF000UL				/* no PAE : physical addresses have 32 bits */
 #define USER_START			(KCODE_END)				/* user code, data and heap : from 4 MB */
 #define USTACK_START			0xF8000000				/* user stack */
 #define PKMAP_BASE			0xFF800000				/* high memory temporary mappings */

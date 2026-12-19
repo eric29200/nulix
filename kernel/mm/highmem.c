@@ -98,7 +98,7 @@ void *kmap(struct page *page)
 	unsigned long vaddr;
 
 	/* not a highmem page */
-	if (page < highmem_start_page)
+	if (page < highmem_start_page || HIGHMEM_MAPPED)
 		return page_address(page);
 
 	/* page already mapped */
@@ -122,7 +122,7 @@ void kunmap(struct page *page)
 	unsigned long vaddr;
 
 	/* not a highmem page */
-	if (page < highmem_start_page)
+	if (page < highmem_start_page || HIGHMEM_MAPPED)
 		return;
 
 	/* page not mapped */
@@ -190,6 +190,12 @@ static void copy_from_high_bh(struct buffer_head *to, struct buffer_head *from)
 static void copy_to_high_bh(struct buffer_head *to, struct buffer_head *from)
 {
 	unsigned long flags, vaddr = PKMAP_ADDR(PKMAP_ATOMIC);
+
+	/* page is always mapped */
+	if (HIGHMEM_MAPPED) {
+		memcpy(page_address(to->b_page) + bh_offset(to), from->b_data, to->b_size);
+		return;
+	}
 
 	/* this can be called at the end of i/o, from an interrupt : use a dedicated entry */
 	irq_save(flags);

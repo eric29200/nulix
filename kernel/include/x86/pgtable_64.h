@@ -27,7 +27,9 @@ typedef unsigned long pte_t;
 #define PAGE_OFFSET			0xFFFF888000000000UL			/* all physical memory */
 #define KPAGE_START			(PAGE_OFFSET)
 #define KPAGE_END			0xFFFFC88000000000UL
-#define PKMAP_BASE			0xFFFFFE0000000000UL			/* not used : there is no high memory */
+#define KZONE_END			0x0000000100000000UL			/* end of kernel pages = 4 GB : devices only have 32 bits DMA addresses */
+#define PHYS_MEM_MAX			0x0000000800000000UL			/* 32 GB : pages array must fit in the first GBs */
+#define PKMAP_BASE			0xFFFFFE0000000000UL			/* not used : high memory is always mapped */
 #define KERNEL_BASE			0xFFFFFFFF80000000UL			/* kernel code and data (see link_64.ld) */
 
 /* device memory is mapped with physical memory */

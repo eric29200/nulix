@@ -4,6 +4,13 @@
 #include <mm/paging.h>
 #include <string.h>
 
+/* on x86_64, all physical memory is mapped in kernel space : high pages are just out of reach of devices */
+#ifdef __x86_64__
+#define HIGHMEM_MAPPED		1
+#else
+#define HIGHMEM_MAPPED		0
+#endif
+
 #define LAST_PKMAP		1024
 #define LAST_PKMAP_MASK		(LAST_PKMAP - 1)
 
