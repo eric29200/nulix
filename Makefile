@@ -45,7 +45,7 @@ bochs: kernel_compile
 	@:
 
 toolchain:
-	./scripts/build_musl.sh
+	./scripts/build_toolchain.sh
 
 port:
 	./ports/install.sh $(call args)
