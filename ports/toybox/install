@@ -11,5 +11,5 @@ function build_port() {
 }
 
 function install_port() {
-	cp toybox-i386-elf $SYSROOT"/usr/bin/toybox"
+	cp toybox-$TARGET $SYSROOT"/usr/bin/toybox"
 }

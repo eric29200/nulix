@@ -6,6 +6,17 @@ if [[ `basename $PWD` != "nulix" ]]; then
 	exit 1
 fi
 
+# target architecture : i386 (default) or x86_64
+ARCH=${ARCH:-i386}
+if [[ $ARCH != "i386" && $ARCH != "x86_64" ]]; then
+	echo "Unknown architecture \"$ARCH\""
+	exit 1
+fi
+
+# sources have their own ARCH variable : don't give them ours
+export -n ARCH
+unset MAKEFLAGS MFLAGS MAKELEVEL
+
 #################################
 ######### print an error ########
 #################################
@@ -19,17 +30,18 @@ function die() {
 ################################
 function install_musl() {
 	# check toolchain before removing the installed one
-	if [[ ! -x "../musl/musl-build/output/bin/i386-linux-musl-gcc" ]]; then
-		die "musl toolchain not found in musl/musl-build/output, run scripts/build_musl.sh first"
+	if [[ ! -x "../musl/musl-build/$ARCH/output/bin/$ARCH-linux-musl-gcc" ]]; then
+		die "musl toolchain not found in musl/musl-build/$ARCH/output, run \"make toolchain ARCH=$ARCH\" first"
 	fi
 
 	# create musl install directory
-	rm -rf ../musl/musl-install
-	cp -R ../musl/musl-build/output ../musl/musl-install || die "cannot install musl toolchain"
-	ln -svf libc.so ../musl/musl-install/i386-linux-musl/lib/ld-musl-i386.so.1
+	rm -rf ../musl/musl-install/$ARCH
+	mkdir -p ../musl/musl-install
+	cp -R ../musl/musl-build/$ARCH/output ../musl/musl-install/$ARCH || die "cannot install musl toolchain"
+	ln -svf libc.so ../musl/musl-install/$ARCH/$ARCH-linux-musl/lib/ld-musl-$ARCH.so.1
 
 	# create base directories
-	mkdir -p ../musl/musl-install/i386-linux-musl/usr/{bin,include,lib,share}
+	mkdir -p ../musl/musl-install/$ARCH/$ARCH-linux-musl/usr/{bin,include,lib,share}
 }
 
 ##############################################
@@ -137,9 +149,9 @@ function download_file() {
 ###############################
 function download_port() {
 	if [[ $URL_GIT == 1 ]]; then
-		rm -rf $BASE_DIR/build/$PORT
-		mkdir -p $BASE_DIR/build/$PORT
-		cd $BASE_DIR/build/$PORT
+		rm -rf $BUILD_DIR/$PORT
+		mkdir -p $BUILD_DIR/$PORT
+		cd $BUILD_DIR/$PORT
 		git clone $URL $SRC_FILENAME
 		git -C $SRC_FILENAME checkout $GIT_COMMIT
 		SRC_DIR=$SRC_FILENAME
@@ -154,19 +166,19 @@ function download_port() {
 function extract_port() {
 	# git URL
 	if [[ $URL_GIT == 1 ]]; then
-		cd $BASE_DIR/build/$PORT
+		cd $BUILD_DIR/$PORT
 		return
 	fi
 
 	# create build directory
-	rm -rf $BASE_DIR/build/$PORT
-	mkdir -p $BASE_DIR/build/$PORT
-	cd $BASE_DIR/build/$PORT
+	rm -rf $BUILD_DIR/$PORT
+	mkdir -p $BUILD_DIR/$PORT
+	cd $BUILD_DIR/$PORT
 
 	# extract sources
 	case $SRC_FILENAME in
 		*.tar.gz|*.tgz|*.tar.bz2|*.tar.xz)
-			tar -xf "../src/"$SRC_FILENAME
+			tar -xf $BASE_DIR/build/src/$SRC_FILENAME
 			;;
 		*)
 			die "cannot extract file $SRC_FILENAME"
@@ -184,7 +196,7 @@ function extract_port() {
 ############## Patch a port ##############
 ##########################################
 function patch_port() {
-	for PATCH in `find ../../../$PORT -name "*.patch" | LC_ALL=C sort`; do
+	for PATCH in `find $BASE_DIR/$PORT -name "*.patch" | LC_ALL=C sort`; do
 		patch -p1 < $PATCH
 	done
 }
@@ -238,28 +250,29 @@ fi
 # go to ports directory
 cd `dirname $0`
 BASE_DIR=`pwd`
+BUILD_DIR=$BASE_DIR/build/$ARCH
 
 # install musl directory
-if [[ ! -d "../musl/musl-install" ]]; then
+if [[ ! -d "../musl/musl-install/$ARCH" ]]; then
 	install_musl
 fi
 
 # installed ports (removed with musl installation directory)
 ARGS=$*
-STAMPS_DIR=`realpath ../musl/musl-install`"/ports"
+STAMPS_DIR=`realpath ../musl/musl-install/$ARCH`"/ports"
 
 # global environ
-export TARGET=i386-elf
-export HOST=i386-linux-musl
+export TARGET=$ARCH-elf
+export HOST=$ARCH-linux-musl
 export NJOBS=`nproc`
-export SYSROOT=`realpath ../musl/musl-install/i386-linux-musl`
-export CC=`realpath ../musl/musl-install/bin/i386-linux-musl-gcc`
-export CXX=`realpath ../musl/musl-install/bin/i386-linux-musl-g++`
-export LD=`realpath ../musl/musl-install/bin/i386-linux-musl-ld`
-export AR=`realpath ../musl/musl-install/bin/i386-linux-musl-ar`
-export AS=`realpath ../musl/musl-install/bin/i386-linux-musl-as`
-export RANLIB=`realpath ../musl/musl-install/bin/i386-linux-musl-ranlib`
-export READELF=`realpath ../musl/musl-install/bin/i386-linux-musl-readelf`
+export SYSROOT=`realpath ../musl/musl-install/$ARCH/$HOST`
+export CC=`realpath ../musl/musl-install/$ARCH/bin/$HOST-gcc`
+export CXX=`realpath ../musl/musl-install/$ARCH/bin/$HOST-g++`
+export LD=`realpath ../musl/musl-install/$ARCH/bin/$HOST-ld`
+export AR=`realpath ../musl/musl-install/$ARCH/bin/$HOST-ar`
+export AS=`realpath ../musl/musl-install/$ARCH/bin/$HOST-as`
+export RANLIB=`realpath ../musl/musl-install/$ARCH/bin/$HOST-ranlib`
+export READELF=`realpath ../musl/musl-install/$ARCH/bin/$HOST-readelf`
 export PKG_CONFIG=$SYSROOT"/bin/pkgconf"
 export PKG_CONFIG_PATH=$SYSROOT"/lib/pkgconfig:"$SYSROOT"/usr/lib/pkgconfig:"$SYSROOT"/usr/X11/lib/pkgconfig:"$SYSROOT"/usr/X11/share/pkgconfig"
 export PKG_CONFIG_LIBDIR=$SYSROOT"/lib/pkgconfig:"$SYSROOT"/usr/lib/pkgconfig:"$SYSROOT"/usr/X11/lib"
@@ -282,7 +295,7 @@ else
 fi
 
 # create logs directory
-mkdir -p build/log
+mkdir -p $BUILD_DIR/log
 
 # for each port
 for PORT in ${PORTS[@]}; do
@@ -300,9 +313,9 @@ for PORT in ${PORTS[@]}; do
 		set -e
 		cd $BASE_DIR
 		make_port
-	) 2>&1 | tee build/log/$PORT.log
+	) 2>&1 | tee $BUILD_DIR/log/$PORT.log
 
 	if [[ ${PIPESTATUS[0]} != 0 ]]; then
-		die "port $PORT failed (see ports/build/log/$PORT.log)"
+		die "port $PORT failed (see ports/build/$ARCH/log/$PORT.log)"
 	fi
 done

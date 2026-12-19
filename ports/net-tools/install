@@ -3,7 +3,7 @@ SRC_FILENAME="net-tools-"$VERSION".tar.xz"
 URL="https://downloads.sourceforge.net/project/net-tools/"$SRC_FILENAME
 
 function configure_port() {
-	cp ../../../../ports/net-tools/config.h .
+	cp $BASE_DIR/net-tools/config.h .
 }
 
 function build_port() {

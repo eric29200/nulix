@@ -6,8 +6,19 @@ if [[ `basename $PWD` != "nulix" ]]; then
 	exit 1
 fi
 
+# target architecture : i386 (default) or x86_64
+ARCH=${ARCH:-i386}
+if [[ $ARCH != "i386" && $ARCH != "x86_64" ]]; then
+	echo "Unknown architecture \"$ARCH\""
+	exit 1
+fi
+
+# sources have their own ARCH variable : don't give them ours
+export -n ARCH
+unset MAKEFLAGS MFLAGS MAKELEVEL
+
 NJOBS=`nproc`
-TARGET=i386-linux-musl
+TARGET=$ARCH-linux-musl
 BINUTILS=binutils-2.33.1
 GCC=gcc-9.4.0
 GMP=gmp-6.1.2
@@ -17,8 +28,8 @@ MUSL=musl-1.2.5
 LINUX=linux-headers-4.19.88-1
 
 PATCHES_DIR=$PWD/musl/patches
-BUILD_DIR=$PWD/musl/musl-build
-SOURCES_DIR=$BUILD_DIR/sources
+BUILD_DIR=$PWD/musl/musl-build/$ARCH
+SOURCES_DIR=$PWD/musl/musl-build/sources
 SYSROOT_DIR=$BUILD_DIR/obj_sysroot
 OUTPUT_DIR=$BUILD_DIR/output
 
@@ -64,9 +75,9 @@ function get_sources() {
 ############################ Sources ############################
 #################################################################
 
-# clean build directory, but keep downloaded archives
-mkdir -p $SOURCES_DIR
-find $BUILD_DIR -mindepth 1 -maxdepth 1 ! -name sources -exec rm -rf {} +
+# clean build directory (downloaded archives are shared by all architectures)
+rm -rf $BUILD_DIR
+mkdir -p $BUILD_DIR $SOURCES_DIR
 
 GNU=https://ftp.gnu.org/gnu
 GNU_MIRROR=https://ftpmirror.gnu.org/gnu

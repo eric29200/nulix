@@ -1,7 +1,5 @@
 #!/bin/bash
 
-DISK=hda.img
-DISK_TMP=hda.new.img
 DISK_SIZE=2500
 ROOT_START=1
 SWAP_START=2048
@@ -10,6 +8,17 @@ if [[ `basename $PWD` != "nulix" ]]; then
 	echo "This script must be run from main/root directory"
 	exit 1
 fi
+
+# target architecture : i386 (default) or x86_64
+ARCH=${ARCH:-i386}
+if [[ $ARCH != "i386" && $ARCH != "x86_64" ]]; then
+	echo "Unknown architecture \"$ARCH\""
+	exit 1
+fi
+
+DISK=hda-$ARCH.img
+DISK_TMP=hda-$ARCH.new.img
+MUSL_DIR=musl/musl-install/$ARCH/$ARCH-linux-musl
 
 # sfdisk, mke2fs and mkswap are not always in user's path
 export PATH=$PATH:/sbin:/usr/sbin
@@ -47,19 +56,19 @@ mkdir -p $ROOT/srv/ftp
 ln -s /run $ROOT/var/run
 
 # populate disk
-cp -R musl/musl-install/i386-linux-musl/lib $ROOT/
-cp -R musl/musl-install/i386-linux-musl/share $ROOT/
-cp -R musl/musl-install/i386-linux-musl/usr $ROOT/
-cp -R musl/musl-install/i386-linux-musl/include $ROOT/usr/
+cp -R $MUSL_DIR/lib $ROOT/
+cp -R $MUSL_DIR/share $ROOT/
+cp -R $MUSL_DIR/usr $ROOT/
+cp -R $MUSL_DIR/include $ROOT/usr/
 rm -rf $ROOT/usr/include/c++
-cp -R musl/musl-install/i386-linux-musl/etc $ROOT/
-cp -R musl/musl-install/i386-linux-musl/bin $ROOT/
-cp -R musl/musl-install/i386-linux-musl/sbin $ROOT/
+cp -R $MUSL_DIR/etc $ROOT/
+cp -R $MUSL_DIR/bin $ROOT/
+cp -R $MUSL_DIR/sbin $ROOT/
 cp -R rootbase/etc/* $ROOT/etc/
 cp -R rootbase/root $ROOT/
 cp -R rootbase/home $ROOT/
 
-# remove x86_64 binaries
+# remove host binaries
 rm -f $ROOT/bin/pkgconf $ROOT/bin/ar $ROOT/bin/as $ROOT/bin/ld $ROOT/bin/ld.bfd $ROOT/bin/objdump
 rm -f $ROOT/bin/objcopy $ROOT/bin/ranlib $ROOT/bin/nm $ROOT/bin/readelf $ROOT/bin/strip
 

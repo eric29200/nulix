@@ -3,7 +3,8 @@ SRC_FILENAME="ncurses-"$VERSION".tar.gz"
 URL="https://ftp.gnu.org/gnu/ncurses/"$SRC_FILENAME
 
 function configure_port() {
-	./configure						\
+	# static libraries are linked in shared libraries of other ports
+	CFLAGS="-g -O2 -fPIC" ./configure			\
 		--host=$HOST					\
 		--with-termlib					\
 		--enable-sigwinch				\

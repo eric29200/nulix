@@ -3,10 +3,14 @@ KERNEL		= kernel/build/$(ARCH)/kernel.bin
 ISO		= nulix.iso
 NJOBS		= $(shell nproc)
 MEM_SIZE	= 3G
-DISK1		= hda.img
+DISK1		= hda-$(ARCH).img
 QEMU		= kvm
 BOCHS_CONF	= bochs.conf
 args		= `arg="$(filter-out $@,$(MAKECMDGOALS))" && echo $${arg:-${1}}`
+
+export ARCH
+
+.PHONY: all kernel_compile run bochs toolchain port clean
 
 all: run
 
@@ -35,10 +39,13 @@ run: kernel_compile
 		-machine pcspk-audiodev=audio0
 
 bochs: kernel_compile
-	bochs -q -f $(BOCHS_CONF)
+	bochs -q -f $(BOCHS_CONF) 'ata0-master: type=disk, path="$(DISK1)", mode=flat'
 
 %:
 	@:
+
+toolchain:
+	./scripts/build_musl.sh
 
 port:
 	./ports/install.sh $(call args)
