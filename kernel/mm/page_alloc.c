@@ -3,7 +3,7 @@
 #include <mm/swap.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <x86/interrupt.h>
+#include <asm/interrupt.h>
 #include <drivers/block/blk_dev.h>
 #include <stdio.h>
 #include <string.h>

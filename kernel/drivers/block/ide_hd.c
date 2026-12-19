@@ -1,5 +1,5 @@
 #include <drivers/block/ide.h>
-#include <x86/io.h>
+#include <asm/io.h>
 #include <stderr.h>
 #include <stdio.h>
 

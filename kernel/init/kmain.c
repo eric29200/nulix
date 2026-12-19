@@ -1,9 +1,9 @@
-#include <x86/gdt.h>
-#include <x86/idt.h>
-#include <x86/interrupt.h>
-#include <x86/io.h>
-#include <x86/cpu.h>
-#include <x86/time.h>
+#include <asm/gdt.h>
+#include <asm/idt.h>
+#include <asm/interrupt.h>
+#include <asm/io.h>
+#include <asm/cpu.h>
+#include <asm/time.h>
 #include <mm/mm.h>
 #include <grub/multiboot2.h>
 #include <drivers/char/mem.h>

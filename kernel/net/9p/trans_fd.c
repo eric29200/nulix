@@ -3,7 +3,7 @@
 #include <net/inet/ip.h>
 #include <net/inet/in.h>
 #include <net/inet/net.h>
-#include <x86/endian.h>
+#include <asm/endian.h>
 #include <proc/sched.h>
 #include <proc/tqueue.h>
 #include <fs/fs.h>

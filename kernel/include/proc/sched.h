@@ -1,7 +1,7 @@
 #ifndef _SCHED_H_
 #define _SCHED_H_
 
-#include <x86/process.h>
+#include <asm/process.h>
 #include <proc/task.h>
 #include <proc/wait.h>
 

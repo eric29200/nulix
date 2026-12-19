@@ -1,6 +1,6 @@
 #include <mm/paging.h>
 #include <mm/mm.h>
-#include <x86/interrupt.h>
+#include <asm/interrupt.h>
 #include <stdio.h>
 #include <stderr.h>
 

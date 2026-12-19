@@ -1,9 +1,9 @@
-#include <x86/interrupt.h>
-#include <x86/process.h>
-#include <x86/gdt.h>
-#include <x86/ldt.h>
-#include <x86/uaccess.h>
-#include <x86/tls.h>
+#include <asm/interrupt.h>
+#include <asm/process.h>
+#include <asm/gdt.h>
+#include <asm/ldt.h>
+#include <asm/uaccess.h>
+#include <asm/tls.h>
 #include <mm/paging.h>
 #include <proc/task.h>
 #include <proc/sched.h>

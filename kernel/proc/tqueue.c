@@ -1,7 +1,7 @@
 #include <proc/tqueue.h>
 #include <proc/softirq.h>
-#include <x86/interrupt.h>
-#include <x86/bitops.h>
+#include <asm/interrupt.h>
+#include <asm/bitops.h>
 
 /* predefined task queues */
 DECLARE_TASK_QUEUE(tq_timer);

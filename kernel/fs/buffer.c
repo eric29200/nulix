@@ -4,8 +4,8 @@
 #include <drivers/block/blk_dev.h>
 #include <mm/mm.h>
 #include <mm/highmem.h>
-#include <x86/bitops.h>
-#include <x86/interrupt.h>
+#include <asm/bitops.h>
+#include <asm/interrupt.h>
 #include <string.h>
 #include <stderr.h>
 #include <stdio.h>

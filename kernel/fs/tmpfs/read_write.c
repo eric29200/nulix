@@ -1,6 +1,6 @@
 #include <fs/tmp_fs.h>
 #include <mm/highmem.h>
-#include <x86/uaccess.h>
+#include <asm/uaccess.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stderr.h>

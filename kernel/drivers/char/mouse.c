@@ -1,6 +1,6 @@
 #include <drivers/char/mouse.h>
-#include <x86/interrupt.h>
-#include <x86/io.h>
+#include <asm/interrupt.h>
+#include <asm/io.h>
 #include <proc/sched.h>
 #include <sys/syscall.h>
 #include <fs/fs.h>

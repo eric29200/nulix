@@ -1,6 +1,6 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
-#include <x86/uaccess.h>
+#include <asm/uaccess.h>
 #include <fcntl.h>
 #include <stdio.h>
 

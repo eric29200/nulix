@@ -4,7 +4,7 @@
 #include <lib/console.h>
 #include <proc/sched.h>
 #include <sys/syscall.h>
-#include <x86/io.h>
+#include <asm/io.h>
 #include <mm/mm.h>
 #include <stdio.h>
 #include <string.h>

@@ -6,8 +6,8 @@
 #include <fs/fs.h>
 #include <sys/syscall.h>
 #include <drivers/char/mem.h>
-#include <x86/process.h>
-#include <x86/cpu.h>
+#include <asm/process.h>
+#include <asm/cpu.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>

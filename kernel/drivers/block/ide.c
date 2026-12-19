@@ -2,8 +2,8 @@
 #include <drivers/block/blk_dev.h>
 #include <drivers/pci/pci.h>
 #include <mm/highmem.h>
-#include <x86/interrupt.h>
-#include <x86/io.h>
+#include <asm/interrupt.h>
+#include <asm/io.h>
 #include <mm/mm.h>
 #include <stderr.h>
 #include <stdio.h>

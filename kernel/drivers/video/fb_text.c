@@ -1,5 +1,5 @@
 #include <drivers/video/fb.h>
-#include <x86/io.h>
+#include <asm/io.h>
 #include <string.h>
 
 /*

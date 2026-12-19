@@ -2,7 +2,7 @@
 #define _SK_BUFF_H_
 
 #include <net/socket.h>
-#include <x86/interrupt.h>
+#include <asm/interrupt.h>
 #include <lib/list.h>
 #include <uio.h>
 #include <stddef.h>

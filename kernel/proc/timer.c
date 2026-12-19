@@ -1,8 +1,8 @@
 #include <proc/timer.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <x86/interrupt.h>
-#include <x86/uaccess.h>
+#include <asm/interrupt.h>
+#include <asm/uaccess.h>
 #include <sys/sys.h>
 #include <stderr.h>
 #include <stdio.h>

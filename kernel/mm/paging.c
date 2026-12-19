@@ -5,8 +5,8 @@
 #include <mm/highmem.h>
 #include <mm/swap.h>
 #include <sys/syscall.h>
-#include <x86/uaccess.h>
-#include <x86/interrupt.h>
+#include <asm/uaccess.h>
+#include <asm/interrupt.h>
 #include <proc/softirq.h>
 #include <stdio.h>
 #include <string.h>

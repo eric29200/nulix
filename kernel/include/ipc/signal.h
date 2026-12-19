@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <string.h>
 #include <time.h>
-#include <x86/system.h>
-#include <x86/sigcontext.h>
+#include <asm/system.h>
+#include <asm/sigcontext.h>
 
 #define _NSIG		64
 #define _NSIG_BPW	((int) (8 * sizeof(unsigned long)))
@@ -373,7 +373,7 @@ int do_signal(struct registers *regs);
 int on_sig_stack(unsigned long sp);
 int sas_ss_flags(unsigned long sp);
 
-/* defined in x86/signal.c */
+/* defined by the architecture */
 int setup_signal_frame(int sig, struct sigaction *act, siginfo_t *info, sigset_t *oldset, struct registers *regs);
 
 long sys_rt_sigprocmask(int how, const sigset_t *uset, sigset_t *uoldset, size_t sigsetsize);

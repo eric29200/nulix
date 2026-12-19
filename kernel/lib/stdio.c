@@ -3,7 +3,7 @@
 #include <stderr.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <x86/interrupt.h>
+#include <asm/interrupt.h>
 #include <lib/console.h>
 
 #define LOG_BUF_LEN			16384

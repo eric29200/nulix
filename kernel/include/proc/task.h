@@ -8,9 +8,9 @@
 #include <ipc/signal.h>
 #include <ipc/sem.h>
 #include <lib/list.h>
-#include <x86/tls.h>
-#include <x86/segment.h>
-#include <x86/fpu.h>
+#include <asm/tls.h>
+#include <asm/segment.h>
+#include <asm/fpu.h>
 #include <resource.h>
 #include <stddef.h>
 

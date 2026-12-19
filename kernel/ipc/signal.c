@@ -1,8 +1,8 @@
 #include <proc/sched.h>
 #include <ipc/signal.h>
 #include <proc/ptrace.h>
-#include <x86/uaccess.h>
-#include <x86/interrupt.h>
+#include <asm/uaccess.h>
+#include <asm/interrupt.h>
 #include <stdio.h>
 #include <stderr.h>
 

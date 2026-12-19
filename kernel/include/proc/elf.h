@@ -1,7 +1,7 @@
 #ifndef _ELF_H_
 #define _ELF_H_
 
-#include <x86/elf.h>
+#include <asm/elf.h>
 #include <stddef.h>
 
 /* e_ident */

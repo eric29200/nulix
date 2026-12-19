@@ -2,8 +2,8 @@
 #include <drivers/block/blk_dev.h>
 #include <mm/highmem.h>
 #include <mm/paging.h>
-#include <x86/cmos.h>
-#include <x86/io.h>
+#include <asm/cmos.h>
+#include <asm/io.h>
 #include <string.h>
 #include <stderr.h>
 #include <stdio.h>

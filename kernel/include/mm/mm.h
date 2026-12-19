@@ -3,7 +3,7 @@
 
 #include <lib/list.h>
 #include <grub/multiboot2.h>
-#include <x86/pgtable.h>
+#include <asm/pgtable.h>
 #include <sys/sys.h>
 #include <stddef.h>
 

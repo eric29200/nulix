@@ -1,7 +1,7 @@
 #include <fs/fs.h>
 #include <proc/sched.h>
 #include <mm/mm.h>
-#include <x86/uaccess.h>
+#include <asm/uaccess.h>
 #include <stderr.h>
 #include <fcntl.h>
 

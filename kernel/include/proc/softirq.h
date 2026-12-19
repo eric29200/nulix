@@ -1,8 +1,8 @@
 #ifndef _SOFTIRQ_H_
 #define _SOFTIRQ_H_
 
-#include <x86/interrupt.h>
-#include <x86/bitops.h>
+#include <asm/interrupt.h>
+#include <asm/bitops.h>
 #include <stddef.h>
 
 #define NR_BHS		32

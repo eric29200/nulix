@@ -1,6 +1,6 @@
 #include <drivers/pci/pci.h>
 #include <mm/mm.h>
-#include <x86/io.h>
+#include <asm/io.h>
 #include <string.h>
 #include <stderr.h>
 #include <stdio.h>

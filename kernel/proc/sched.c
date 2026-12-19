@@ -1,7 +1,7 @@
-#include <x86/system.h>
-#include <x86/interrupt.h>
-#include <x86/process.h>
-#include <x86/time.h>
+#include <asm/system.h>
+#include <asm/interrupt.h>
+#include <asm/process.h>
+#include <asm/time.h>
 #include <kernel_stat.h>
 #include <proc/sched.h>
 #include <proc/task.h>

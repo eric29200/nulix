@@ -3,8 +3,8 @@
 #include <stderr.h>
 #include <string.h>
 #include <mm/mm.h>
-#include <x86/endian.h>
-#include <x86/uaccess.h>
+#include <asm/endian.h>
+#include <asm/uaccess.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
 #define max(x, y)		((x) >= (y) ? (x) : (y))

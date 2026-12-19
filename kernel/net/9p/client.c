@@ -3,8 +3,8 @@
 #include <lib/parser.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <x86/interrupt.h>
-#include <x86/uaccess.h>
+#include <asm/interrupt.h>
+#include <asm/uaccess.h>
 #include <stderr.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))

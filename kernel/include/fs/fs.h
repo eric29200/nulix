@@ -13,7 +13,7 @@
 #include <fs/iso_i.h>
 #include <fs/proc_i.h>
 #include <ipc/signal.h>
-#include <x86/bitops.h>
+#include <asm/bitops.h>
 #include <net/socket.h>
 #include <mm/paging.h>
 #include <uio.h>

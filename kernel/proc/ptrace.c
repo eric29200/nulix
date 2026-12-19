@@ -1,6 +1,6 @@
 #include <proc/ptrace.h>
 #include <proc/sched.h>
-#include <x86/ptrace.h>
+#include <asm/ptrace.h>
 #include <stdio.h>
 #include <stderr.h>
 

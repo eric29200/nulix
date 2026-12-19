@@ -4,7 +4,7 @@
 #include <drivers/pci/pci.h>
 #include <lib/scatterlist.h>
 #include <stddef.h>
-#include <x86/io.h>
+#include <asm/io.h>
 
 #define VIRTIO_PCI_HOST_FEATURES	0
 #define VIRTIO_PCI_GUEST_FEATURES	4

@@ -1,6 +1,6 @@
 #include <drivers/char/serial.h>
 #include <lib/console.h>
-#include <x86/io.h>
+#include <asm/io.h>
 
 /*
  * Serial table.

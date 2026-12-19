@@ -4,9 +4,9 @@
 #include <proc/sched.h>
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
-#include <x86/io.h>
-#include <x86/uaccess.h>
-#include <x86/elf.h>
+#include <asm/io.h>
+#include <asm/uaccess.h>
+#include <asm/elf.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <resource.h>

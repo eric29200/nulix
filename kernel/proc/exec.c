@@ -2,9 +2,9 @@
 #include <proc/binfmt.h>
 #include <proc/ptrace.h>
 #include <proc/elf.h>
-#include <x86/ldt.h>
-#include <x86/uaccess.h>
-#include <x86/fpu.h>
+#include <asm/ldt.h>
+#include <asm/uaccess.h>
+#include <asm/fpu.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>

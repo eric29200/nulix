@@ -1,7 +1,7 @@
 #include <drivers/virtio/virtio.h>
 #include <drivers/virtio/virtio_rng.h>
 #include <mm/paging.h>
-#include <x86/interrupt.h>
+#include <asm/interrupt.h>
 #include <fs/fs.h>
 #include <string.h>
 #include <stdio.h>

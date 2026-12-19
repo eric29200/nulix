@@ -3,7 +3,7 @@
 #include <proc/sched.h>
 #include <sys/sys.h>
 #include <sys/syscall.h>
-#include <x86/cpu.h>
+#include <asm/cpu.h>
 #include <kernel_stat.h>
 #include <mm/swap.h>
 #include <string.h>
