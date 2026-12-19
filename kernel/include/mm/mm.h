@@ -2,10 +2,13 @@
 #define _MM_H_
 
 #include <lib/list.h>
-#include <grub/multiboot2.h>
 #include <asm/pgtable.h>
 #include <sys/sys.h>
 #include <stddef.h>
+
+/* memory map entries types */
+#define MEMORY_AVAILABLE		1
+#define MEMORY_RESERVED			2
 
 #define USTACK_LIMIT			(8 * 1024 * 1024)			/* user stack limit = 8 MB */
 
@@ -40,9 +43,9 @@ struct vm_operations {
 	int (*swapout)(struct vm_area *, struct page *);
 };
 
-void init_bios_map(struct multiboot_tag_mmap *mbi_mmap, unsigned long *mem_end);
-int bios_map_address_available(unsigned long addr);
-int bios_map_add_entry(unsigned long start, unsigned long end, int type);
+int memory_map_address_available(unsigned long addr);
+int memory_map_add_entry(uint64_t start, uint64_t end, int type);
+unsigned long memory_map_end();
 void init_mem(unsigned long kernel_start, unsigned long kernel_end, unsigned long mem_end);
 void *kmalloc(size_t size);
 void kfree(void *p);

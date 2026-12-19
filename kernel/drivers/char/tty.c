@@ -846,7 +846,7 @@ static struct file_operations tty_fops = {
 /*
  * Init TTYs.
  */
-int init_tty(struct multiboot_tag_framebuffer *tag_fb)
+int init_tty(struct boot_framebuffer *boot_fb)
 {
 	int ret;
 
@@ -869,7 +869,7 @@ int init_tty(struct multiboot_tag_framebuffer *tag_fb)
 		return ret;
 
 	/* init consoles */
-	ret = init_console(tag_fb);
+	ret = init_console(boot_fb);
 	if (ret)
 		return ret;
 

@@ -374,7 +374,7 @@ static void __init_zone(int priority)
 		init_waitqueue_head(&page_array[i].wait);
 
 		/* page not available */
-		if (!bios_map_address_available(addr)) {
+		if (!memory_map_address_available(addr)) {
 			page_array[i].count = 1;
 			page_array[i].flags |= (1 << PG_reserved);
 
@@ -412,12 +412,12 @@ int init_page_alloc(unsigned long kernel_start, unsigned long kernel_end)
 	memset(page_array, 0, sizeof(struct page) * nr_pages);
 
 	/* reserve first page */
-	ret = bios_map_add_entry(0, PAGE_SIZE, MULTIBOOT_MEMORY_RESERVED);
+	ret = memory_map_add_entry(0, PAGE_SIZE, MEMORY_RESERVED);
 	if (ret)
 		return ret;
 
 	/* reserve memory for kernel code */
-	ret = bios_map_add_entry(kernel_start, kernel_end, MULTIBOOT_MEMORY_RESERVED);
+	ret = memory_map_add_entry(kernel_start, kernel_end, MEMORY_RESERVED);
 	if (ret)
 		return ret;
 

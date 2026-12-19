@@ -3,7 +3,7 @@
  */
 .global loader
 .global kernel_stack
-.extern kmain
+.extern start_x86
 
 #define KSTACK_SIZE	 	0x100000	/* size of kernel stack = 1 MB */
 #define MB_HEADER_MAGIC		0xe85250d6
@@ -68,8 +68,8 @@ boot_pmd:					/* 4 directories of 2 MB pages */
 .code32
 loader:
 	cld
-	mov %eax, %edi				/* kmain first argument = multiboot magic */
-	mov %ebx, %esi				/* kmain second argument = multiboot header pointer */
+	mov %eax, %edi				/* start_x86 first argument = multiboot magic */
+	mov %ebx, %esi				/* start_x86 second argument = multiboot header pointer */
 
 	mov $0x80000000, %eax			/* check if this cpu has long mode */
 	cpuid
@@ -139,7 +139,7 @@ loader_64:
 	mov $kernel_stack, %rsp			/* point rsp to the start of the stack (end of memory area) */
 	xor %ebp, %ebp
 
-	mov $kmain, %rax			/* call main C function */
+	mov $start_x86, %rax		/* call main C function */
 	call *%rax
 
 .loop:

@@ -1,7 +1,6 @@
 #ifndef _FB_H_
 #define _FB_H_
 
-#include <grub/multiboot2.h>
 #include <proc/timer.h>
 #include <fs/fs.h>
 #include <stddef.h>
@@ -112,6 +111,23 @@ struct fb_var_screeninfo {
 	uint32_t		reserved[4];		/* Reserved for future compatibility */
 };
 
+struct framebuffer_ops;
+
+/*
+ * Framebuffer set by the boot loader.
+ */
+struct boot_framebuffer {
+	unsigned long			phys_addr;		/* physical address */
+	uint32_t			pitch;			/* length of a line in bytes */
+	uint32_t			width;			/* width (pixels, or characters in text mode) */
+	uint32_t			height;			/* height (pixels, or characters in text mode) */
+	uint8_t				bpp;			/* bits per pixel */
+	struct fb_bitfield		red;			/* colors */
+	struct fb_bitfield		green;
+	struct fb_bitfield		blue;
+	struct framebuffer_ops *	ops;			/* operations (NULL = no framebuffer) */
+};
+
 /*
  * Frame buffer operations.
  */
@@ -134,7 +150,6 @@ struct framebuffer_ops {
 struct framebuffer {
 	unsigned long				phys_addr;
 	unsigned long				addr;
-	uint16_t				type;
 	uint32_t				pitch;
 	uint32_t				width;
 	uint32_t				height;
@@ -149,12 +164,15 @@ struct framebuffer {
 	int					cursor_y;
 	uint16_t *				buf;
 	int					active;
-	struct multiboot_tag_framebuffer *	tag_fb;
+	struct boot_framebuffer *		boot_fb;
 	struct framebuffer_ops *		ops;
 };
 
-int init_framebuffer(struct framebuffer *fb, struct multiboot_tag_framebuffer *tag_fb, uint16_t erase_char, int direct, int cursor_on);
-int init_framebuffer_device(struct multiboot_tag_framebuffer *tag_fb);
+int init_framebuffer(struct framebuffer *fb, struct boot_framebuffer *boot_fb, uint16_t erase_char, int direct, int cursor_on);
+int init_framebuffer_device(struct boot_framebuffer *boot_fb);
+
+/* framebuffer set by the boot loader (filled by the architecture) */
+extern struct boot_framebuffer boot_framebuffer;
 
 /* frame buffers */
 extern struct framebuffer_ops fb_text_ops;

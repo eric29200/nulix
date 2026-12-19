@@ -1,6 +1,6 @@
 .global loader
 .global kernel_stack
-.extern kmain
+.extern start_x86
 
 #define KSTACK_SIZE	 	0x100000	/* size of kernel stack = 1 MB */
 #define MB_HEADER_MAGIC		0xe85250d6
@@ -42,10 +42,10 @@ kernel_stack:
 loader:
 	mov $kernel_stack, %esp			/* point esp to the start of the stack (end of memory area) */
 
-call_kmain:
+call_start:
 	pushl %ebx				/* push multiboot header pointer */
 	pushl %eax				/* push multiboot magic */
-	call kmain				/* call main C function */
+	call start_x86			/* call main C function */
 
 .loop:
 	hlt					/* loop forever */

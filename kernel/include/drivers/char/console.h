@@ -102,7 +102,7 @@ struct vc {
 extern struct vc console_table[NR_CONSOLES];
 extern uint16_t console_translations[][256];
 
-int init_console(struct multiboot_tag_framebuffer *tag_fb);
+int init_console(struct boot_framebuffer *boot_fb);
 void console_change(int n);
 
 #endif

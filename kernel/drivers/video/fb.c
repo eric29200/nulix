@@ -13,38 +13,33 @@
 /* direct frame buffer */
 static struct framebuffer direct_fb;
 
+/* framebuffer set by the boot loader */
+struct boot_framebuffer boot_framebuffer;
+
 /*
  * Init the framebuffer.
  */
-int init_framebuffer(struct framebuffer *fb, struct multiboot_tag_framebuffer *tag_fb, uint16_t erase_char, int direct, int cursor_on)
+int init_framebuffer(struct framebuffer *fb, struct boot_framebuffer *boot_fb, uint16_t erase_char, int direct, int cursor_on)
 {
 	int ret;
 
 	/* set frame buffer */
-	fb->phys_addr = tag_fb->common.framebuffer_addr;
+	fb->phys_addr = boot_fb->phys_addr;
 	fb->addr = IOREMAP_ADDR(fb->phys_addr);
-	fb->type = tag_fb->common.framebuffer_type;
-	fb->pitch = tag_fb->common.framebuffer_pitch;
-	fb->real_width = tag_fb->common.framebuffer_width;
-	fb->real_height = tag_fb->common.framebuffer_height;
-	fb->bpp = tag_fb->common.framebuffer_bpp;
-	fb->tag_fb = tag_fb;
+	fb->pitch = boot_fb->pitch;
+	fb->real_width = boot_fb->width;
+	fb->real_height = boot_fb->height;
+	fb->bpp = boot_fb->bpp;
+	fb->ops = boot_fb->ops;
+	fb->boot_fb = boot_fb;
 	fb->x = fb->cursor_x = 0;
 	fb->y = fb->cursor_y = 0;
 	fb->cursor_on = cursor_on;
 	fb->active = 0;
 
-	/* init frame buffer */
-	switch (fb->type) {
-		case MULTIBOOT_FRAMEBUFFER_TYPE_EGA_TEXT:
-			fb->ops = &fb_text_ops;
-			break;
-		case MULTIBOOT_FRAMEBUFFER_TYPE_RGB:
-			fb->ops = &fb_rgb_ops;
-			break;
-		default:
-			return -EINVAL;
-	}
+	/* no framebuffer */
+	if (!fb->ops)
+		return -EINVAL;
 
 	/* init framebuffer */
 	ret = fb->ops->init(fb);
@@ -187,13 +182,13 @@ static struct file_operations fb_fops = {
 /*
  * Init framebuffer.
  */
-int init_framebuffer_device(struct multiboot_tag_framebuffer *tag_fb)
+int init_framebuffer_device(struct boot_framebuffer *boot_fb)
 {
 	int ret;
 
 	/* identity map frame buffer */
-	ret = ioremap(tag_fb->common.framebuffer_addr,
-		tag_fb->common.framebuffer_height * tag_fb->common.framebuffer_pitch,
+	ret = ioremap(boot_fb->phys_addr,
+		boot_fb->height * boot_fb->pitch,
 		PAGE_KERNEL);
 	if (ret)
 		return ret;
@@ -204,5 +199,5 @@ int init_framebuffer_device(struct multiboot_tag_framebuffer *tag_fb)
 		return ret;
 
 	/* init direct framebuffer */
-	return init_framebuffer(&direct_fb, tag_fb, 0, 1, 0);
+	return init_framebuffer(&direct_fb, boot_fb, 0, 1, 0);
 }

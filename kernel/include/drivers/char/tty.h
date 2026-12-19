@@ -103,7 +103,7 @@ int tty_queue_getc(struct tty_queue *queue);
 int tty_queue_putc(struct tty_queue *queue, uint8_t c);
 
 /* tty functions */
-int init_tty(struct multiboot_tag_framebuffer *tag_fb);
+int init_tty(struct boot_framebuffer *boot_fb);
 void tty_init_dev(struct tty *tty, dev_t device, struct tty_driver *driver);
 void tty_do_cook(struct tty *tty);
 void tty_change(int n);

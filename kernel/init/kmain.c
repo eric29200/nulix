@@ -1,11 +1,7 @@
-#include <asm/gdt.h>
-#include <asm/idt.h>
 #include <interrupt.h>
-#include <asm/io.h>
 #include <asm/cpu.h>
 #include <time.h>
 #include <mm/mm.h>
-#include <grub/multiboot2.h>
 #include <drivers/char/mem.h>
 #include <drivers/char/misc.h>
 #include <drivers/char/serial.h>
@@ -40,6 +36,7 @@
 #include <stderr.h>
 #include <fcntl.h>
 #include <dev.h>
+#include <kernel.h>
 
 #define COMMAND_LINE_SIZE	512
 #define ROOT_DEV_NAME_SIZE	32
@@ -49,16 +46,11 @@ static dev_t root_dev;
 static char root_dev_name[ROOT_DEV_NAME_SIZE] = { 0 };
 static int root_mountflags = MS_RDONLY;
 
-extern unsigned long loader;
-extern unsigned long kernel_stack;
 extern unsigned long kernel_start;
 extern unsigned long kernel_end;
 
 /* command line */
 char saved_command_line[COMMAND_LINE_SIZE] = { 0 };
-
-/* grub framebuffer */
-static struct multiboot_tag_framebuffer tag_fb;
 
 /*
  * Devices names.
@@ -104,11 +96,16 @@ void parse_root_dev(char *line)
 }
 
 /*
- * Parse command line.
+ * Set kernel command line (called by the architecture).
  */
-static void parse_command_line(char *line)
+void set_command_line(const char *command_line)
 {
-	char *next;
+	char buf[COMMAND_LINE_SIZE] = { 0 }, *line = buf, *next;
+
+	/* save command line */
+	strncpy(saved_command_line, command_line, COMMAND_LINE_SIZE - 1);
+	strncpy(buf, command_line, COMMAND_LINE_SIZE - 1);
+	printk("Command line = %s\n", saved_command_line);
 
 	for (next = line; next; line = next) {
 		/* end option */
@@ -134,66 +131,6 @@ static void parse_command_line(char *line)
 			continue;
 		}
 	}
-}
-
-/*
- * Parse multiboot header.
- */
-static int parse_mboot(uint32_t mbi_magic, unsigned long mbi_addr, unsigned long *mem_end)
-{
-	char command_line[COMMAND_LINE_SIZE] = { 0 };
-	struct multiboot_tag *tag;
-
-	/* check magic number */
-	if (mbi_magic != MULTIBOOT2_BOOTLOADER_MAGIC)
-		return -EINVAL;
-
-	/* check alignement */
-	if (mbi_addr & 7)
-		return -EINVAL;
-
-	/* parse all multi boot tags */
-	for (tag = (struct multiboot_tag *) (mbi_addr + 8);
-			 tag->type != MULTIBOOT_TAG_TYPE_END;
-			 tag = (struct multiboot_tag *) ((multiboot_uint8_t *) tag + ((tag->size + 7) & ~7))) {
-
-		switch (tag->type) {
-			case MULTIBOOT_TAG_TYPE_CMDLINE:
-				strncpy(saved_command_line, ((struct multiboot_tag_string *) tag)->string, COMMAND_LINE_SIZE - 1);
-				strncpy(command_line, ((struct multiboot_tag_string *) tag)->string, COMMAND_LINE_SIZE - 1);
-				printk("Command line = %s\n", saved_command_line);
-				parse_command_line(command_line);
-				break;
-			case MULTIBOOT_TAG_TYPE_BOOT_LOADER_NAME:
-				printk("Boot loader name = %s\n", ((struct multiboot_tag_string *) tag)->string);
-				break;
-			case MULTIBOOT_TAG_TYPE_MODULE:
-				printk("Module at 0x%x-0x%x. Command line %s\n",
-					((struct multiboot_tag_module *) tag)->mod_start,
-					((struct multiboot_tag_module *) tag)->mod_end,
-					((struct multiboot_tag_module *) tag)->cmdline);
-				break;
-			case MULTIBOOT_TAG_TYPE_BASIC_MEMINFO:
-				printk("mem_lower = %uKB, mem_upper = %uKB\n",
-					((struct multiboot_tag_basic_meminfo *) tag)->mem_lower,
-					((struct multiboot_tag_basic_meminfo *) tag)->mem_upper);
-				break;
-			case MULTIBOOT_TAG_TYPE_MMAP:
-				init_bios_map((struct multiboot_tag_mmap *) tag, mem_end);
-				break;
-			case MULTIBOOT_TAG_TYPE_BOOTDEV:
-				printk("Boot device 0x%x,%u,%u\n",
-					((struct multiboot_tag_bootdev *) tag)->biosdev,
-					((struct multiboot_tag_bootdev *) tag)->slice,
-					((struct multiboot_tag_bootdev *) tag)->part);
-				break;
-			case MULTIBOOT_TAG_TYPE_FRAMEBUFFER:
-				memcpy(&tag_fb, (struct multiboot_tag_framebuffer *) tag, tag->size);
-				break;
-		}
-	}
-
-	return 0;
 }
 
 /*
@@ -277,12 +214,12 @@ static void kinit(struct task *task)
 
 	/* init frame buffer */
 	printk("Frame buffer Init\n");
-	if (init_framebuffer_device(&tag_fb))
+	if (init_framebuffer_device(&boot_framebuffer))
 		panic("Cannot init frame buffer");
 
 	/* init ttys */
 	printk("Ttys Init\n");
-	if (init_tty(&tag_fb))
+	if (init_tty(&boot_framebuffer))
 		panic("Cannot init ttys");
 
 	/* init virtio */
@@ -340,31 +277,15 @@ static void kinit(struct task *task)
 
 /*
  * Main nulix function.
+ *
+ * Called by the architecture with interrupts disabled, when it has :
+ *   - registered a console for boot messages
+ *   - filled the memory map (memory_map_add_entry()), the command line (set_command_line())
+ *     and boot_framebuffer
  */
-int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
+void kmain()
 {
-	unsigned long mem_end;
-	int ret;
-
-	/* disable interrupts */
-	irq_disable();
-
-	/* init serial console */
-	init_serial_console();
-
-	/* parse multiboot header */
-	ret = parse_mboot(mbi_magic, mbi_addr, &mem_end);
-	if (ret)
-		return ret;
-
-	/* print grub informations */
-	printk("Loading at linear address = 0x%x\n", loader);
-
-	/* init gdt */
-	printk("Global Descriptor Table Init\n");
-	init_gdt();
-
-	/* init idt */
+	/* init interrupts */
 	printk("Interrupts Init\n");
 	init_irq();
 
@@ -375,7 +296,7 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 
 	/* init memory */
 	printk("Memory Init\n");
-	init_mem(__pa_symbol(&kernel_start), __pa_symbol(&kernel_end), mem_end);
+	init_mem(__pa_symbol(&kernel_start), __pa_symbol(&kernel_end), memory_map_end());
 
 	/* init cpu */
 	printk("CPU Init\n");
@@ -409,6 +330,4 @@ int kmain(uint32_t mbi_magic, unsigned long mbi_addr)
 	printk("Processes Init\n");
 	if (init_scheduler(kinit))
 		panic("Cannot init processes\n");
-
-	return 0;
 }

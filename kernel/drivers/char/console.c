@@ -1360,7 +1360,7 @@ static struct console vt_console_driver = {
 /*
  * Init consoles.
  */
-int init_console(struct multiboot_tag_framebuffer *tag_fb)
+int init_console(struct boot_framebuffer *boot_fb)
 {
 	struct tty *tty;
 	struct vc *vc;
@@ -1396,7 +1396,7 @@ int init_console(struct multiboot_tag_framebuffer *tag_fb)
 		reset_vc(vc);
 
 		/* init frame buffer */
-		ret = init_framebuffer(&vc->fb, tag_fb, vc->vc_erase_char, 0, vc->vc_deccm);
+		ret = init_framebuffer(&vc->fb, boot_fb, vc->vc_erase_char, 0, vc->vc_deccm);
 		if (ret)
 			return ret;
 
