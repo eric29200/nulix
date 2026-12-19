@@ -11,7 +11,7 @@
 #include <sys/sys.h>
 #include <stdio.h>
 #include <stderr.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/process.h>
 #include <mm/uaccess.h>
 #include <asm/gdt.h>

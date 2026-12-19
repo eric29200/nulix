@@ -3,7 +3,7 @@
 #define _SEMAPHORE_H_
 
 #include <proc/wait.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 
 /*
  * Semaphore structure.

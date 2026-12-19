@@ -1,7 +1,7 @@
 #include <proc/timer.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <mm/uaccess.h>
 #include <sys/sys.h>
 #include <stderr.h>

@@ -1,7 +1,7 @@
 #include <drivers/block/blk_dev.h>
 #include <proc/sched.h>
 #include <mm/highmem.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <stderr.h>
 #include <stdio.h>
 

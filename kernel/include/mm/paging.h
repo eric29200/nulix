@@ -1,7 +1,7 @@
 #ifndef _MM_PAGING_H_
 #define _MM_PAGING_H_
 
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/pgtable.h>
 #include <proc/wait.h>
 #include <mm/mm.h>

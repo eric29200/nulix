@@ -3,7 +3,7 @@
 #include <lib/parser.h>
 #include <proc/sched.h>
 #include <proc/softirq.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <mm/uaccess.h>
 #include <stderr.h>
 

@@ -14,6 +14,7 @@
 #include <fs/proc_i.h>
 #include <ipc/signal.h>
 #include <asm/bitops.h>
+#include <asm/atomic.h>
 #include <net/socket.h>
 #include <mm/paging.h>
 #include <uio.h>
@@ -334,7 +335,7 @@ int get_vfs_mount_list(char *buf, int count);
  */
 static inline void get_bh(struct buffer_head *bh)
 {
-	__asm__ __volatile__("incl %0" : "+m" (bh->b_count) : : "cc");
+	atomic_inc(&bh->b_count);
 }
 
 /*
@@ -342,7 +343,7 @@ static inline void get_bh(struct buffer_head *bh)
  */
 static inline void put_bh(struct buffer_head *bh)
 {
-	__asm__ __volatile__("decl %0" : "+m" (bh->b_count) : : "cc");
+	atomic_dec(&bh->b_count);
 }
 
 void set_bh_page(struct buffer_head *bh, struct page *page, int offset);

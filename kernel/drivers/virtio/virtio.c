@@ -1,7 +1,8 @@
 #include <drivers/virtio/virtio.h>
 #include <drivers/virtio/virtio_rng.h>
 #include <mm/paging.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
+#include <asm/barrier.h>
 #include <fs/fs.h>
 #include <string.h>
 #include <stdio.h>
@@ -141,10 +142,10 @@ void virtqueue_kick(struct virtqueue *vq)
 
 	/* descriptors and available array need to be set before we expose the new available array entries */
 	irq_save(flags);
-	__asm__ volatile("" ::: "memory");
+	wmb();
 	vr->avail->idx += vq->num_added;
 	vq->num_added = 0;
-	__asm__ volatile("" ::: "memory");
+	wmb();
 	irq_restore(flags);
 
 	/* kick queue */

@@ -1,6 +1,6 @@
 #include <drivers/char/keyboard.h>
 #include <drivers/char/tty.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
 #include <proc/softirq.h>
 #include <ipc/signal.h>

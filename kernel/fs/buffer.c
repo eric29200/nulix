@@ -5,7 +5,7 @@
 #include <mm/mm.h>
 #include <mm/highmem.h>
 #include <asm/bitops.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <string.h>
 #include <stderr.h>
 #include <stdio.h>

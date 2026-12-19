@@ -1,6 +1,6 @@
 #include <proc/tqueue.h>
 #include <proc/softirq.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/bitops.h>
 
 /* predefined task queues */

@@ -1,4 +1,4 @@
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <mm/paging.h>
 #include <proc/sched.h>
 

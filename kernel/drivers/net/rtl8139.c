@@ -1,7 +1,7 @@
 #include <drivers/net/rtl8139.h>
 #include <drivers/pci/pci.h>
 #include <proc/sched.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
 #include <net/inet/net.h>
 #include <net/inet/ethernet.h>

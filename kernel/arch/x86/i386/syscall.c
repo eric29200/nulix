@@ -7,7 +7,7 @@
 #include <ipc/ipc.h>
 #include <sys/sys.h>
 #include <stdio.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/tls.h>
 #include <asm/ldt.h>
 

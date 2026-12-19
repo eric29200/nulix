@@ -1,8 +1,9 @@
 #ifndef _SOFTIRQ_H_
 #define _SOFTIRQ_H_
 
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/bitops.h>
+#include <asm/barrier.h>
 #include <stddef.h>
 
 #define NR_BHS		32
@@ -63,7 +64,7 @@ static inline int bh_pending()
 static inline void start_bh_atomic()
 {
 	local_bh_count++;
-	__asm__ __volatile__("": : :"memory");
+	barrier();
 }
 
 #endif

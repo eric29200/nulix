@@ -1,5 +1,5 @@
 #include <asm/process.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/gdt.h>
 #include <asm/ldt.h>
 #include <asm/tls.h>

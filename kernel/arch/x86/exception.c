@@ -1,4 +1,4 @@
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
 #include <sys/syscall.h>
 #include <proc/sched.h>
@@ -50,7 +50,7 @@ void register_exception_handler(uint32_t n, void *handler)
 void exception_handler(struct registers *regs)
 {
 	/* exception from user mode : this is not a system call */
-	if ((regs->cs & 3) == 3 && regs->int_no != 0x80)
+	if (user_mode(regs) && regs->int_no != 0x80)
 		regs->orig_ax = -1;
 
 	/* handle exception */
@@ -73,6 +73,6 @@ out:
 	irq_disable();
 
 	/* run bottom halves (only if the faulting code had interrupts enabled) */
-	if ((regs->flags & EFLAGS_IF) && bh_pending())
+	if (interrupts_enabled(regs) && bh_pending())
 		do_bottom_half();
 }

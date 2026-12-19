@@ -2,7 +2,7 @@
 #include <ipc/signal.h>
 #include <proc/ptrace.h>
 #include <mm/uaccess.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <stdio.h>
 #include <stderr.h>
 

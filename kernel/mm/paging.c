@@ -6,7 +6,7 @@
 #include <mm/swap.h>
 #include <sys/syscall.h>
 #include <mm/uaccess.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <proc/softirq.h>
 #include <stdio.h>
 #include <string.h>

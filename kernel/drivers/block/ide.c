@@ -2,7 +2,7 @@
 #include <drivers/block/blk_dev.h>
 #include <drivers/pci/pci.h>
 #include <mm/highmem.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
 #include <mm/mm.h>
 #include <stderr.h>

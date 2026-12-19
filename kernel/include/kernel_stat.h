@@ -1,7 +1,7 @@
 #ifndef _KSTAT_H_
 #define _KSTAT_H_
 
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <stddef.h>
 
 /*

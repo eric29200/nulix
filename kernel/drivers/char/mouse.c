@@ -1,5 +1,5 @@
 #include <drivers/char/mouse.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
 #include <proc/sched.h>
 #include <sys/syscall.h>

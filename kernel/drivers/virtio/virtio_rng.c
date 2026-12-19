@@ -4,7 +4,7 @@
 #include <drivers/char/misc.h>
 #include <lib/scatterlist.h>
 #include <proc/sched.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <mm/paging.h>
 #include <string.h>
 #include <stderr.h>

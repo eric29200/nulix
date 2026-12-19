@@ -76,13 +76,13 @@ void end_bh_atomic()
 {
 	unsigned long flags;
 
-	__asm__ __volatile__("": : :"memory");
+	barrier();
 	local_bh_count--;
 
 	/* run pending bottom halves now (only if the caller has interrupts enabled) */
 	if (!local_bh_count && !local_irq_count && bh_pending()) {
 		__save_flags(flags);
-		if (flags & EFLAGS_IF) {
+		if (irqs_enabled_flags(flags)) {
 			irq_disable();
 			do_bottom_half();
 			irq_enable();

@@ -1,7 +1,7 @@
 #include <asm/system.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/process.h>
-#include <asm/time.h>
+#include <time.h>
 #include <kernel_stat.h>
 #include <proc/sched.h>
 #include <proc/task.h>
@@ -319,7 +319,7 @@ repeat:
 	}
 
 	/* run pending bottom halves (only if the caller had interrupts enabled) */
-	if ((flags & EFLAGS_IF) && bh_pending())
+	if (irqs_enabled_flags(flags) && bh_pending())
 		do_bottom_half();
 
 	/* restore interrupts */

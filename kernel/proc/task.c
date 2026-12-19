@@ -1,4 +1,4 @@
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/process.h>
 #include <mm/uaccess.h>
 #include <mm/paging.h>

@@ -12,6 +12,10 @@
 
 #define EFER_SCE		0x00000001	/* enable syscall instruction */
 
+/* read the Time Stamp Counter */
+#define	rdtsc(low, high)		__asm__ __volatile__("rdtsc" : "=a" (low), "=d" (high))
+#define	rdtscl(low)			__asm__ __volatile__("rdtsc" : "=a" (low) : : "edx")
+
 /*
  * Read a Model Specific Register.
  */

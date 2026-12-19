@@ -26,9 +26,6 @@ extern struct kernel_timeval xtimes;
 #define ITIMER_VIRTUAL			1
 #define ITIMER_PROF			2
 
-#define	rdtsc(low, high)		__asm__ __volatile__("rdtsc" : "=a" (low), "=d" (high))
-#define	rdtscl(low)			__asm__ __volatile__("rdtsc" : "=a" (low) : : "edx")
-
 /*
  * Kernel time value structure.
  */
@@ -91,6 +88,11 @@ struct itimerval {
 
 time_t mktime(uint32_t year, uint32_t month, int32_t day, uint32_t hour, uint32_t min, uint32_t sec);
 void get_xtimes(struct kernel_timeval *tv);
+void update_times();
+
+/* defined by the architecture */
+void init_time();
+uint32_t get_tick_duration();
 
 /*
  * Convert ms to jiffies.

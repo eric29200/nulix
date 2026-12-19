@@ -1,7 +1,6 @@
-#include <asm/time.h>
-#include <asm/interrupt.h>
+#include <interrupt.h>
 #include <asm/io.h>
-#include <asm/system.h>
+#include <asm/msr.h>
 #include <asm/cmos.h>
 #include <mm/mm.h>
 #include <proc/sched.h>
@@ -14,12 +13,7 @@
 #define CALIBRATE_LATCH		(5 * LATCH)
 #define CALIBRATE_TIME		(5 * 1000020 / HZ)
 
-/* current jiffies */
-volatile time_t jiffies = 0;
-struct kernel_timeval xtimes = { 0, 0 };
-
 /* Time Stamp Counter variables */
-time_t startup_time = 0;
 uint32_t cpu_khz;
 static uint32_t tsc_quotient;
 static uint32_t last_tsc_low;
@@ -110,41 +104,23 @@ static uint32_t calibrate_tsc()
  */
 static void pit_handler(struct registers *regs)
 {
-	do_timer_interrupt((regs->cs & 3) == 3);
+	do_timer_interrupt(user_mode(regs));
 }
 
 /*
- * Update system times.
+ * Get the time elapsed since last timer interrupt, in microseconds (called at each timer interrupt).
  */
-void update_times()
+uint32_t get_tick_duration()
 {
 	uint32_t time_offset;
 
 	/* get time offset since last interrupt */
 	time_offset = do_gettimeoffset();
 
-	/* update xtimes */
-	xtimes.tv_nsec += time_offset * 1000L;
-	xtimes.tv_sec += xtimes.tv_nsec / 1000000000L;
-	xtimes.tv_nsec %= 1000000000L;
-
 	/* save last Time Stamp Counter */
 	rdtscl(last_tsc_low);
 
-	/* update jiffies */
-	jiffies++;
-}
-
-/*
- * Get a consistent copy of xtimes (updated by the timer interrupt).
- */
-void get_xtimes(struct kernel_timeval *tv)
-{
-	unsigned long flags;
-
-	irq_save(flags);
-	*tv = xtimes;
-	irq_restore(flags);
+	return time_offset;
 }
 
 /*
