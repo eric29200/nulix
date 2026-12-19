@@ -8,9 +8,9 @@
 #include <ipc/signal.h>
 #include <ipc/sem.h>
 #include <lib/list.h>
-#include <asm/tls.h>
-#include <asm/segment.h>
-#include <asm/fpu.h>
+#include <asm/registers.h>
+#include <asm/thread.h>
+#include <asm/mm_context.h>
 #include <resource.h>
 #include <stddef.h>
 
@@ -22,7 +22,6 @@
 #define TASK_ZOMBIE		4
 
 #define TASK_NAME_LEN		32
-#define TASK_INITIAL_EFLAGS	0x00000202	/* interrupts enabled (bit 1 is reserved and always set) */
 
 #define NR_OPEN			64
 #define MAX_PATH_LEN		1024
@@ -45,8 +44,7 @@ struct mm_struct {
 	unsigned long			env_start;			/* start environ */
 	unsigned long			env_end;			/* end environ */
 	unsigned long			rss;				/* resident memory */
-	struct desc_struct *		ldt;				/* Local Descriptor Table */
-	size_t				ldt_size;			/* Local Descriptor Table size */
+	struct mm_context		context;			/* architecture specific state */
 	unsigned long			swap_address;			/* swap address */
 	uint32_t			swap_cnt;			/* swap counter */
 	struct vm_area *		mmap;				/* virtual memory areas sorted list */
@@ -64,14 +62,8 @@ struct thread_struct {
 	unsigned long			addr_limit;				/* highest address accessible through user pointers */
 	unsigned long			kernel_stack;				/* kernel stack */
 	unsigned long			sp;					/* kernel stack pointer */
-#ifdef __x86_64__
-	unsigned long			fs_base;				/* fs segment base address (Thread Local Storage) */
-	unsigned long			gs_base;				/* gs segment base address */
-#else
- 	struct desc_struct		tls;					/* Thread Local Storage address */
-#endif
+	struct arch_thread		arch;					/* architecture specific state (fpu registers, thread local storage...) */
 	struct registers		regs;					/* saved registers at syscall entry */
-	union fpu_state			fpu;					/* saved fpu/sse registers */
 	int				(*kthread_func)(void *);		/* kernel threads : function ro run */
 	void *				kthread_arg;				/* kernel threads : function argument */
 };

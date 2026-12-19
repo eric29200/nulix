@@ -1,7 +1,7 @@
 #ifndef _SYSTEM_H_
 #define _SYSTEM_H_
 
-#include <asm/registers_arch.h>
+#include <asm/registers.h>
 #include <stddef.h>
 
 /*

@@ -57,8 +57,8 @@ void init_thread_stack(struct task *task, void (*entry)(struct task *))
  */
 static void load_tls_base(struct task *task)
 {
-	wrmsr(MSR_FS_BASE, task->thread.fs_base);
-	wrmsr(MSR_GS_BASE, task->thread.gs_base);
+	wrmsr(MSR_FS_BASE, task->thread.arch.fs_base);
+	wrmsr(MSR_GS_BASE, task->thread.arch.gs_base);
 }
 
 /*
@@ -82,18 +82,39 @@ void start_thread(struct registers *regs, unsigned long ip, unsigned long sp)
 	regs->orig_ax = -1;
 
 	/* reset Thread Local Storage */
-	current->thread.fs_base = 0;
-	current->thread.gs_base = 0;
+	current->thread.arch.fs_base = 0;
+	current->thread.arch.gs_base = 0;
 	load_tls_base(current);
+
+	/* clean FPU registers */
+	fpu_reset();
 }
 
 /*
- * Copy Thread Local Storage.
+ * Copy architecture specific state of a task (parent = NULL for the first task).
  */
-void copy_thread_tls(struct task *task, struct task *parent)
+void copy_arch_thread(struct task *task, struct task *parent)
 {
-	task->thread.fs_base = parent ? parent->thread.fs_base : 0;
-	task->thread.gs_base = parent ? parent->thread.gs_base : 0;
+	/* fpu registers */
+	if (!parent)
+		fpu_init_state(&task->thread.arch.fpu);
+	else if (parent == current)
+		fpu_save(&task->thread.arch.fpu);
+	else
+		memcpy(&task->thread.arch.fpu, &parent->thread.arch.fpu, sizeof(union fpu_state));
+
+	/* Thread Local Storage */
+	task->thread.arch.fs_base = parent ? parent->thread.arch.fs_base : 0;
+	task->thread.arch.gs_base = parent ? parent->thread.arch.gs_base : 0;
+}
+
+/*
+ * Go to user mode, with the saved registers of current task.
+ */
+void enter_user_mode(struct task *task)
+{
+	load_tss(task->thread.kernel_stack);
+	return_user_mode(&task->thread.regs);
 }
 
 /*
@@ -109,8 +130,8 @@ void switch_to(struct task *prev, struct task *next)
 
 	/* switch fpu/sse registers */
 	if (prev)
-		fpu_save(&prev->thread.fpu);
-	fpu_restore(&next->thread.fpu);
+		fpu_save(&prev->thread.arch.fpu);
+	fpu_restore(&next->thread.arch.fpu);
 
 	/* load current task */
 	load_tss(next->thread.kernel_stack);
@@ -130,19 +151,19 @@ long sys_arch_prctl(int code, unsigned long addr)
 		case ARCH_SET_FS:
 			if (addr >= USTACK_START)
 				return -EPERM;
-			current->thread.fs_base = addr;
+			current->thread.arch.fs_base = addr;
 			wrmsr(MSR_FS_BASE, addr);
 			return 0;
 		case ARCH_SET_GS:
 			if (addr >= USTACK_START)
 				return -EPERM;
-			current->thread.gs_base = addr;
+			current->thread.arch.gs_base = addr;
 			wrmsr(MSR_GS_BASE, addr);
 			return 0;
 		case ARCH_GET_FS:
-			return put_user(current->thread.fs_base, (unsigned long *) addr);
+			return put_user(current->thread.arch.fs_base, (unsigned long *) addr);
 		case ARCH_GET_GS:
-			return put_user(current->thread.gs_base, (unsigned long *) addr);
+			return put_user(current->thread.arch.gs_base, (unsigned long *) addr);
 		default:
 			return -EINVAL;
 	}

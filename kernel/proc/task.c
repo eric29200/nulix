@@ -1,9 +1,6 @@
 #include <asm/interrupt.h>
 #include <asm/process.h>
-#include <asm/gdt.h>
-#include <asm/ldt.h>
 #include <asm/uaccess.h>
-#include <asm/tls.h>
 #include <mm/paging.h>
 #include <proc/task.h>
 #include <proc/sched.h>
@@ -15,16 +12,6 @@
 #include <string.h>
 #include <stderr.h>
 #include <fcntl.h>
-
-/*
- * User task entry.
- */
-static void task_user_entry(struct task *task)
-{
-	/* return to user mode */
-	load_tss(task->thread.kernel_stack);
-	return_user_mode(&task->thread.regs);
-}
 
 /*
  * Kernel thread entry.
@@ -63,7 +50,7 @@ static void init_entry(struct task *task)
 	set_fs(USER_DS);
 
 	/* enter user mode */
-	task_user_entry(task);
+	enter_user_mode(task);
 	return;
 err:
 	panic("cannot load init process");
@@ -208,12 +195,10 @@ struct mm_struct *task_dup_mm(struct mm_struct *mm)
 	if (!mm_new->pgd)
 		goto err;
 
-	/* clone LDT */
-	if (mm->ldt_size) {
-		ret = clone_ldt(mm, mm_new);
-		if (ret)
-			goto err;
-	}
+	/* copy architecture specific state */
+	ret = copy_mm_context(mm, mm_new);
+	if (ret)
+		goto err;
 
 	/* copy code/data/brk start/end */
 	mm_new->start_code = mm->start_code;
@@ -402,27 +387,20 @@ static int task_copy_thread(struct task *task, struct task *parent, unsigned lon
 	if (parent) {
 		/* duplicate user registers */
 		memcpy(&task->thread.regs, &parent->thread.regs, sizeof(struct registers));
-		task->thread.regs.ax = 0;
+		set_syscall_return_value(&task->thread.regs, 0);
 
 		/* duplicate address limit */
 		task->thread.addr_limit = parent->thread.addr_limit;
-
-		/* duplicate fpu registers */
-		if (parent == current)
-			fpu_save(&task->thread.fpu);
-		else
-			memcpy(&task->thread.fpu, &parent->thread.fpu, sizeof(union fpu_state));
 	} else {
-		fpu_init_state(&task->thread.fpu);
 		task->thread.addr_limit = KERNEL_DS;
 	}
 
-	/* copy thread local storage */
-	copy_thread_tls(task, parent);
+	/* copy architecture specific state (fpu registers, thread local storage...) */
+	copy_arch_thread(task, parent);
 
 	/* set user stack */
 	if (user_sp)
-		task->thread.regs.sp = user_sp;
+		set_user_stack_pointer(&task->thread.regs, user_sp);
 
 	return ret;
 }
@@ -550,9 +528,8 @@ void mmput(struct mm_struct *mm)
 	if (mm->pgd && mm->pgd != pgd_kernel)
 		free_pgd(mm->pgd);
 
-	/* free LDT */
-	if (mm->ldt)
-		kfree(mm->ldt);
+	/* free architecture specific state */
+	destroy_mm_context(mm);
 
 	kfree(mm);
 }
@@ -715,7 +692,7 @@ int do_fork(unsigned long clone_flags, unsigned long user_sp)
 	struct task *task;
 
 	/* create task */
-	task = create_task(current, clone_flags, user_sp, task_user_entry);
+	task = create_task(current, clone_flags, user_sp, enter_user_mode);
 	if (!task)
 		return -EINVAL;
 

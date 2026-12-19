@@ -9,19 +9,19 @@
  */
 void syscall_handler(struct registers *regs)
 {
-	unsigned long syscall_nr = regs->ax;
+	unsigned long syscall_nr;
 	long ret;
 
 	/* save system call number */
-	regs->orig_ax = syscall_nr;
+	syscall_nr = syscall_enter(regs);
 
-	/* system calls are interruptible (exception_handler() disables interrupts again on return) */
+	/* system calls are interruptible (the architecture disables interrupts again on return) */
 	irq_enable();
 
 	/* system call not handled */
 	if (syscall_nr >= nr_syscalls || syscalls[syscall_nr] == NULL) {
-		regs->ax = -ENOSYS;
-		printk("Unknown system call : %d (process %d @ 0x%x)\n", syscall_nr, current->pid, regs->ip);
+		set_syscall_return_value(regs, -ENOSYS);
+		printk("Unknown system call : %d (process %d @ 0x%x)\n", syscall_nr, current->pid, instruction_pointer(regs));
 		return;
 	}
 
@@ -37,5 +37,5 @@ void syscall_handler(struct registers *regs)
 
 	/* restore registers and set return value */
 	memcpy(regs, &current->thread.regs, sizeof(struct registers));
-	regs->ax = ret;
+	set_syscall_return_value(regs, ret);
 }

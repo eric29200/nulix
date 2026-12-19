@@ -33,7 +33,7 @@ static void set_ldt(void *addr, uint32_t entries)
  */
 static void load_ldt(struct task *task)
 {
-	set_ldt(task->mm->ldt, task->mm->ldt_size);
+	set_ldt(task->mm->context.ldt, task->mm->context.ldt_size);
 }
 
 /*
@@ -41,25 +41,40 @@ static void load_ldt(struct task *task)
  */
 void switch_ldt(struct task *prev, struct task *next)
 {
-	if ((prev && prev->mm && prev->mm->ldt) || next->mm->ldt)
+	if ((prev && prev->mm && prev->mm->context.ldt) || next->mm->context.ldt)
 		load_ldt(next);
 }
 
 /*
- * Clone a Local Descriptor Table.
+ * Copy the context of a memory structure (= Local Descriptor Table).
  */
-int clone_ldt(struct mm_struct *src, struct mm_struct *dst)
+int copy_mm_context(struct mm_struct *src, struct mm_struct *dst)
 {
+	size_t size = sizeof(struct desc_struct) * src->context.ldt_size;
+
+	/* no LDT */
+	if (!size)
+		return 0;
+
 	/* allocate a new LDT */
-	dst->ldt = (struct desc_struct *) kmalloc(sizeof(struct desc_struct) * src->ldt_size);
-	if (!dst->ldt)
+	dst->context.ldt = (struct desc_struct *) kmalloc(size);
+	if (!dst->context.ldt)
 		return -ENOMEM;
 
 	/* copy LDT */
-	memcpy(dst->ldt, src->ldt, sizeof(struct desc_struct) * src->ldt_size);
-	dst->ldt_size = src->ldt_size;
+	memcpy(dst->context.ldt, src->context.ldt, size);
+	dst->context.ldt_size = src->context.ldt_size;
 
 	return 0;
+}
+
+/*
+ * Destroy the context of a memory structure.
+ */
+void destroy_mm_context(struct mm_struct *mm)
+{
+	if (mm->context.ldt)
+		kfree(mm->context.ldt);
 }
 
 /*
@@ -70,7 +85,7 @@ static int alloc_ldt(size_t min_count)
 	void *new_ldt, *old_ldt;
 	size_t old_size;
 
-	old_size = current->mm->ldt_size;
+	old_size = current->mm->context.ldt_size;
 	if (min_count <= old_size)
 		return 0;
 
@@ -80,7 +95,7 @@ static int alloc_ldt(size_t min_count)
 		return -ENOMEM;
 
 	/* LDT may haven been modified by another thread while we slept */
-	old_size = current->mm->ldt_size;
+	old_size = current->mm->context.ldt_size;
 	if (min_count <= old_size) {
 		kfree(new_ldt);
 		return 0;
@@ -88,15 +103,15 @@ static int alloc_ldt(size_t min_count)
 
 	/* copy old LDT */
 	if (old_size)
-		memcpy(new_ldt, current->mm->ldt, old_size * LDT_ENTRY_SIZE);
+		memcpy(new_ldt, current->mm->context.ldt, old_size * LDT_ENTRY_SIZE);
 
 	/* clear new LDTs */
-	old_ldt = current->mm->ldt;
+	old_ldt = current->mm->context.ldt;
 	memset(new_ldt + old_size * LDT_ENTRY_SIZE, 0, (min_count - old_size) * LDT_ENTRY_SIZE);
 
 	/* load new LDT */
-	current->mm->ldt = new_ldt;
-	current->mm->ldt_size = min_count;
+	current->mm->context.ldt = new_ldt;
+	current->mm->context.ldt_size = min_count;
 	load_ldt(current);
 
 	/* free old LDT */
@@ -132,7 +147,7 @@ static int write_ldt(void *ptr, uint32_t bytecount, int old_mode)
 	}
 
 	/* allocate a new LDT if needed */
-	if (ldt_info->entry_number >= current->mm->ldt_size) {
+	if (ldt_info->entry_number >= current->mm->context.ldt_size) {
 		ret = alloc_ldt(ldt_info->entry_number + 1);
 		if (ret < 0)
 			return ret;
@@ -153,7 +168,7 @@ static int write_ldt(void *ptr, uint32_t bytecount, int old_mode)
 
 	/* finally install LDT */
 install:
-	memcpy(&current->mm->ldt[ldt_info->entry_number], &ldt, 8);
+	memcpy(&current->mm->context.ldt[ldt_info->entry_number], &ldt, 8);
 	return 0;
 }
 
@@ -174,7 +189,7 @@ static int read_ldt(void *ptr, uint32_t bytecount)
 	size_t entries_size;
 
 	/* no LDT */
-	if (!current->mm->ldt)
+	if (!current->mm->context.ldt)
 		return 0;
 
 	/* limit bytecount */
@@ -182,12 +197,12 @@ static int read_ldt(void *ptr, uint32_t bytecount)
 		bytecount = LDT_ENTRY_SIZE * LDT_ENTRIES;
 
 	/* number of entries to read */
-	entries_size = current->mm->ldt_size * LDT_ENTRY_SIZE;
+	entries_size = current->mm->context.ldt_size * LDT_ENTRY_SIZE;
 	if (entries_size > bytecount)
 		entries_size = bytecount;
 
 	/* copy entries */
-	memcpy(ptr, current->mm->ldt, entries_size);
+	memcpy(ptr, current->mm->context.ldt, entries_size);
 
 	/* zero fill remaining buffer */
 	if (entries_size != bytecount)

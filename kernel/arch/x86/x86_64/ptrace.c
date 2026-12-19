@@ -55,9 +55,9 @@ unsigned long getreg(struct task *child, unsigned long offset)
 		case REG(ss):
 			return regs->ss;
 		case REG(fs_base):
-			return child->thread.fs_base;
+			return child->thread.arch.fs_base;
 		case REG(gs_base):
-			return child->thread.gs_base;
+			return child->thread.arch.gs_base;
 		default:
 			/* ds, es, fs and gs selectors are not used */
 			return 0;

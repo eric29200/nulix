@@ -9,7 +9,7 @@
  */
 void load_tls(struct task *task)
 {
-	gdt_write_entry(GDT_ENTRY_TLS, &task->thread.tls);
+	gdt_write_entry(GDT_ENTRY_TLS, &task->thread.arch.tls);
 }
 
 /*
@@ -17,7 +17,7 @@ void load_tls(struct task *task)
  */
 static void set_tls_desc(struct task *task, struct user_desc *u_info)
 {
-	struct desc_struct *desc = &task->thread.tls;
+	struct desc_struct *desc = &task->thread.arch.tls;
 
 	if (LDT_empty(u_info) || LDT_zero(u_info))
 		memset(desc, 0, sizeof(*desc));
@@ -54,7 +54,7 @@ long sys_get_thread_area(struct user_desc *u_info)
 		return -EINVAL;
 
 	/* copy TLS */
-	fill_user_desc(u_info, idx, &current->thread.tls);
+	fill_user_desc(u_info, idx, &current->thread.arch.tls);
 
 	return 0;
 }

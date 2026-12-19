@@ -68,17 +68,38 @@ void start_thread(struct registers *regs, unsigned long ip, unsigned long sp)
 	regs->ip = ip;
 	regs->sp = sp;
 	regs->flags = TASK_INITIAL_EFLAGS;
+
+	/* clean FPU registers */
+	fpu_reset();
 }
 
 /*
- * Copy Thread Local Storage.
+ * Copy architecture specific state of a task (parent = NULL for the first task).
  */
-void copy_thread_tls(struct task *task, struct task *parent)
+void copy_arch_thread(struct task *task, struct task *parent)
 {
-	if (parent)
-		task->thread.tls = parent->thread.tls;
+	/* fpu registers */
+	if (!parent)
+		fpu_init_state(&task->thread.arch.fpu);
+	else if (parent == current)
+		fpu_save(&task->thread.arch.fpu);
 	else
-		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.tls);
+		memcpy(&task->thread.arch.fpu, &parent->thread.arch.fpu, sizeof(union fpu_state));
+
+	/* Thread Local Storage */
+	if (parent)
+		task->thread.arch.tls = parent->thread.arch.tls;
+	else
+		gdt_read_entry(GDT_ENTRY_TLS, &task->thread.arch.tls);
+}
+
+/*
+ * Go to user mode, with the saved registers of current task.
+ */
+void enter_user_mode(struct task *task)
+{
+	load_tss(task->thread.kernel_stack);
+	return_user_mode(&task->thread.regs);
 }
 
 /*
@@ -94,8 +115,8 @@ void switch_to(struct task *prev, struct task *next)
 
 	/* switch fpu/sse registers */
 	if (prev)
-		fpu_save(&prev->thread.fpu);
-	fpu_restore(&next->thread.fpu);
+		fpu_save(&prev->thread.arch.fpu);
+	fpu_restore(&next->thread.arch.fpu);
 
 	/* load current task */
 	switch_ldt(prev, next);

@@ -280,7 +280,7 @@ int sas_ss_flags(unsigned long sp)
  */
 long sys_sigaltstack(const stack_t *uss, stack_t *uoss)
 {
-	unsigned long sp = current->thread.regs.sp;
+	unsigned long sp = user_stack_pointer(&current->thread.regs);
 	stack_t ss, oss;
 
 	/* get current stack */
@@ -328,20 +328,19 @@ static void handle_signal(struct registers *regs, int sig, siginfo_t *info, stru
 	int ret;
 
 	/* interrupted system call : return -EINTR or restart it after the handler (SA_RESTART) */
-	if ((int) regs->orig_ax >= 0) {
-		switch ((int) regs->ax) {
+	if (syscall_number(regs) >= 0) {
+		switch (syscall_return_value(regs)) {
 			case -ERESTARTNOHAND:
-				regs->ax = -EINTR;
+				set_syscall_return_value(regs, -EINTR);
 				break;
 			case -ERESTARTSYS:
 				if (!(act->sa_flags & SA_RESTART)) {
-					regs->ax = -EINTR;
+					set_syscall_return_value(regs, -EINTR);
 					break;
 				}
 				/* fall through */
 			case -ERESTARTNOINTR:
-				regs->ax = regs->orig_ax;
-				regs->ip -= 2;
+				syscall_restart(regs);
 				break;
 		}
 	}
@@ -358,7 +357,7 @@ static void handle_signal(struct registers *regs, int sig, siginfo_t *info, stru
 
 	/* can't write on user stack : kill process */
 	if (ret) {
-		printk("Process %d (%s) : can't deliver signal %d (bad stack 0x%x)\n", current->pid, current->name, sig, regs->sp);
+		printk("Process %d (%s) : can't deliver signal %d (bad stack 0x%x)\n", current->pid, current->name, sig, user_stack_pointer(regs));
 		do_exit(SIGSEGV);
 	}
 
@@ -534,6 +533,7 @@ int do_signal(struct registers *regs)
 {
 	struct sigaction *act;
 	siginfo_t info;
+	long ret;
 	int sig;
 
 	for (;;) {
@@ -595,10 +595,9 @@ int do_signal(struct registers *regs)
 	}
 
 	/* interrupted system call, no handler : redo it */
-	if ((int) regs->orig_ax >= 0 && ((int) regs->ax == -ERESTARTSYS || (int) regs->ax == -ERESTARTNOHAND || (int) regs->ax == -ERESTARTNOINTR)) {
- 		regs->ax = regs->orig_ax;
- 		regs->ip -= 2;
- 	}
+	ret = syscall_return_value(regs);
+	if (syscall_number(regs) >= 0 && (ret == -ERESTARTSYS || ret == -ERESTARTNOHAND || ret == -ERESTARTNOINTR))
+		syscall_restart(regs);
 
 	return 0;
 }
@@ -626,7 +625,7 @@ long sys_rt_sigsuspend(sigset_t *unewset, size_t sigsetsize)
 	memcpy(regs, &current->thread.regs, sizeof(struct registers));
 
 	/* wait for signal */
-	regs->ax = -EINTR;
+	set_syscall_return_value(regs, -EINTR);
 	for (;;) {
 		/* set new sigmask (an ignored signal restores the old one) */
 		current->saved_sigmask = oldset;

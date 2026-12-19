@@ -8,7 +8,6 @@
 #define NR_EXCEPTIONS		129
 #define NR_IRQS			224
 #define SA_SHIRQ		0x04000000
-#define EFLAGS_IF		0x00000200
 
 #define __save_flags(x)		__asm__ __volatile__("pushf ; pop %0":"=r" (x): :"memory")
 #define __restore_flags(x)	__asm__ __volatile__("push %0 ; popf": :"r" (x):"memory", "cc")

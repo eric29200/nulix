@@ -2,9 +2,7 @@
 #include <proc/binfmt.h>
 #include <proc/ptrace.h>
 #include <proc/elf.h>
-#include <asm/ldt.h>
 #include <asm/uaccess.h>
-#include <asm/fpu.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>
@@ -336,8 +334,8 @@ static int exec_mmap()
 	if (!mm_new)
 		return -ENOMEM;
 
-	/* copy segments */
-	ret = clone_ldt(current->mm, mm_new);
+	/* copy architecture specific state */
+	ret = copy_mm_context(current->mm, mm_new);
 	if (ret)
 		goto err;
 
@@ -360,8 +358,7 @@ static int exec_mmap()
 
 	return 0;
 err:
-	if (mm_new->ldt)
-		kfree(mm_new->ldt);
+	destroy_mm_context(mm_new);
 	kfree(mm_new);
 	return ret;
 }
@@ -522,7 +519,6 @@ long sys_execve(const char *upath, char *const argv[], char *const envp[])
 
 	/* handle success */
 	if (ret >= 0) {
-		fpu_reset();
 		current->dumpable = bprm.dumpable;
 		dput(bprm.dentry);
 		putname(kpath);

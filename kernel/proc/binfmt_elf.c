@@ -7,7 +7,6 @@
 #include <sys/syscall.h>
 #include <drivers/char/mem.h>
 #include <asm/process.h>
-#include <asm/cpu.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>
@@ -112,7 +111,7 @@ static unsigned long elf_create_tables(struct binprm *bprm, struct elf_header *e
 	sp -= 2 * DLINFO_ITEMS * sizeof(unsigned long);
 	sp -= (1 + (bprm->argc + 1) + (bprm->envc + 1)) * sizeof(unsigned long);
 
-	/* i386 and x86_64 ABI : stack must be 16 bytes aligned at program entry */
+	/* ABI : stack must be 16 bytes aligned at program entry */
 	sp &= ~15UL;
 
 	/* map initial stack */
@@ -166,7 +165,7 @@ static unsigned long elf_create_tables(struct binprm *bprm, struct elf_header *e
 	AUX_ENT(AT_EGID, current->egid);
 	AUX_ENT(AT_SECURE, current->uid != current->euid || current->gid != current->egid);
 	AUX_ENT(AT_CLKTCK, USER_HZ);
-	AUX_ENT(AT_HWCAP, cpu_get_features());
+	AUX_ENT(AT_HWCAP, ELF_HWCAP);
 	AUX_ENT(AT_RANDOM, random_addr);
 	AUX_ENT(AT_NULL, 0);
 #undef AUX_ENT
