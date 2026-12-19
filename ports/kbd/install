@@ -1,6 +1,6 @@
 VERSION="2.5.1"
 SRC_FILENAME="kbd-"$VERSION".tar.xz"
-URL="https://mirrors.edge.kernel.org/pub/linux/utils/kbd/"$SRC_FILENAME
+URL="https://www.kernel.org/pub/linux/utils/kbd/"$SRC_FILENAME
 
 function configure_port() {
 	./configure								\
