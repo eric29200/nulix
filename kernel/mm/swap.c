@@ -499,7 +499,7 @@ static struct page *read_swap_cache(unsigned long entry)
 		goto out_free_swap;
 
 	/* get a new page */
-	new_page = __get_free_page(GFP_KERNEL);
+	new_page = __get_free_page(GFP_HIGHUSER);
 	if (!new_page)
 		goto out_free_swap;
 
@@ -620,7 +620,7 @@ int swap_in(struct vm_area *vma, pte_t *pte, unsigned long entry, int write_acce
 /*
  * Try to swap out a page.
  */
-static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pte)
+static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pte, int zone)
 {
 	unsigned long entry;
 	struct page *page;
@@ -636,6 +636,10 @@ static int try_to_swap_out(struct vm_area *vma, unsigned long address, pte_t *pt
 
 	/* skip reserved and locked pages */
 	if (PageReserved(page) || PageLocked(page))
+		return 0;
+
+	/* high pages are useless if kernel pages are needed */
+	if (zone == GFP_KERNEL && page->priority != GFP_KERNEL)
 		return 0;
 
 	/* page already in swap cache */
@@ -700,7 +704,7 @@ drop_pte:
 /*
  * Try to swap out a page table.
  */
-static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, unsigned long end)
+static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, unsigned long end, int zone)
 {
 	unsigned long pmd_end;
 	pte_t *pte;
@@ -718,7 +722,7 @@ static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, 
 	do {
 		vma->vm_mm->swap_address = address + PAGE_SIZE;
 
-		ret = try_to_swap_out(vma, address, pte);
+		ret = try_to_swap_out(vma, address, pte, zone);
 		if (ret)
 			return ret;
 
@@ -732,7 +736,7 @@ static int swap_out_pmd(struct vm_area *vma, pmd_t *pmd, unsigned long address, 
 /*
  * Try to swap out a page middle directory.
  */
-static int swap_out_pud(struct vm_area *vma, pud_t *pud, unsigned long address, unsigned long end)
+static int swap_out_pud(struct vm_area *vma, pud_t *pud, unsigned long address, unsigned long end, int zone)
 {
 	unsigned long next;
 	pmd_t *pmd;
@@ -743,7 +747,7 @@ static int swap_out_pud(struct vm_area *vma, pud_t *pud, unsigned long address, 
 
 	for (pmd = pmd_offset(pud, address); address < end; address = next, pmd++) {
 		next = pmd_addr_end(address, end);
-		ret = swap_out_pmd(vma, pmd, address, next);
+		ret = swap_out_pmd(vma, pmd, address, next, zone);
 		if (ret)
 			return ret;
 	}
@@ -754,7 +758,7 @@ static int swap_out_pud(struct vm_area *vma, pud_t *pud, unsigned long address, 
 /*
  * Try to swap out a page upper directory.
  */
-static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, unsigned long end)
+static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, unsigned long end, int zone)
 {
 	unsigned long next;
 	pud_t *pud;
@@ -765,7 +769,7 @@ static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, 
 
 	for (pud = pud_offset(pgd, address); address < end; address = next, pud++) {
 		next = pud_addr_end(address, end);
-		ret = swap_out_pud(vma, pud, address, next);
+		ret = swap_out_pud(vma, pud, address, next, zone);
 		if (ret)
 			return ret;
 	}
@@ -776,7 +780,7 @@ static int swap_out_pgd(struct vm_area *vma, pgd_t *pgd, unsigned long address, 
 /*
  * Try to swap out a memory region.
  */
-static int swap_out_vma(struct vm_area *vma, unsigned long address)
+static int swap_out_vma(struct vm_area *vma, unsigned long address, int zone)
 {
 	unsigned long end, next;
 	pgd_t *pgd;
@@ -790,7 +794,7 @@ static int swap_out_vma(struct vm_area *vma, unsigned long address)
 
 	for (end = vma->vm_end; address < end; address = next, pgd++) {
 		next = pgd_addr_end(address, end);
-		ret = swap_out_pgd(vma, pgd, address, next);
+		ret = swap_out_pgd(vma, pgd, address, next, zone);
 		if (ret)
 			return ret;
 	}
@@ -801,7 +805,7 @@ static int swap_out_vma(struct vm_area *vma, unsigned long address)
 /*
  * Try to swap out a process.
  */
-static int swap_out_process(struct task *task)
+static int swap_out_process(struct task *task, int zone)
 {
 	unsigned long address;
 	struct vm_area *vma;
@@ -820,7 +824,7 @@ static int swap_out_process(struct task *task)
 
 	for (;;) {
 		/* try to swap out memory region */
-		ret = swap_out_vma(vma, address);
+		ret = swap_out_vma(vma, address, zone);
 		if (ret)
 			return ret;
 
@@ -871,7 +875,7 @@ static struct task *__find_best_task_to_swap_out(int assign)
 /*
  * Try to swap out some process.
  */
-int swap_out(int priority)
+int swap_out(int priority, int zone)
 {
 	struct task *task;
 	int count, ret;
@@ -892,7 +896,7 @@ int swap_out(int priority)
 		}
 
 		/* try to swap out process */
-		ret = swap_out_process(task);
+		ret = swap_out_process(task, zone);
 		if (ret)
 			return ret;
 	}

@@ -11,6 +11,7 @@
 #define NR_NODES		8
 #define NR_FREE_PAGES_LOW	64	/* start to reclaim memory */
 #define NR_FREE_PAGES_MIN	32	/* reserved for interrupts and memory reclaim */
+#define NR_FREE_PAGES_HIGHUSER	4096	/* kernel pages that user can't take, if there is high memory */
 #define MAX_RECLAIM_RETRIES	50
 
 /*
@@ -172,7 +173,7 @@ static int try_to_free_pages(int zone)
 			sync_buffers(0);
 
 		/* try to swap out */
-		while (swap_out(priority))
+		while (swap_out(priority, zone))
 			if (!--count)
 				goto done;
 	} while (--priority > 0);
@@ -195,6 +196,14 @@ static int zone_available(int zone, unsigned long order)
 		return 1;
 
 	return zones[zone].nr_free_pages >= NR_FREE_PAGES_MIN + (1UL << order);
+}
+
+static int kernel_zone_available_for_user(unsigned long order)
+{
+	if (highmem_start_page < &page_array[nr_pages] && zones[GFP_KERNEL].nr_free_pages < NR_FREE_PAGES_HIGHUSER)
+		return 0;
+
+	return zone_available(GFP_KERNEL, order);
 }
 
 /*
@@ -226,7 +235,7 @@ struct page *__get_free_pages(int priority, unsigned long order)
 		}
 
 		/* try to use kernel pages */
-		if (priority != GFP_KERNEL && zone_available(GFP_KERNEL, order)) {
+		if (priority != GFP_KERNEL && kernel_zone_available_for_user(order)) {
 			node = __find_free_node(GFP_KERNEL, order);
 			if (node)
 				goto found;
