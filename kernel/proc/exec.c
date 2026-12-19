@@ -2,7 +2,7 @@
 #include <proc/binfmt.h>
 #include <proc/ptrace.h>
 #include <proc/elf.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <fcntl.h>

@@ -2,7 +2,7 @@
 #include <asm/gdt.h>
 #include <asm/fpu.h>
 #include <asm/msr.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <mm/paging.h>
 #include <proc/sched.h>
 #include <string.h>

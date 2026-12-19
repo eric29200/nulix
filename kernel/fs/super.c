@@ -5,7 +5,7 @@
 #include <proc/sched.h>
 #include <drivers/block/blk_dev.h>
 #include <mm/mm.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <string.h>

@@ -15,6 +15,7 @@ typedef unsigned long pte_t;
 #define PTRS_PER_PUD			512
 #define PTRS_PER_PMD			512
 #define PTRS_PER_PTE			512
+#define PGD_ORDER			0					/* a page directory uses 2^PGD_ORDER pages */
 #define PGDIR_SHIFT			39
 #define PUD_SHIFT			30
 #define PMD_SHIFT			21
@@ -31,6 +32,9 @@ typedef unsigned long pte_t;
 #define PHYS_MEM_MAX			0x0000000800000000UL			/* 32 GB : pages array must fit in the first GBs */
 #define PKMAP_BASE			0xFFFFFE0000000000UL			/* not used : high memory is always mapped */
 #define KERNEL_BASE			0xFFFFFFFF80000000UL			/* kernel code and data (see link.ld) */
+
+/* all physical memory is mapped in kernel space : high pages are just out of reach of devices */
+#define HIGHMEM_MAPPED			1
 
 /* device memory is mapped with physical memory */
 #define IOREMAP_ADDR(phys)		((unsigned long) __va(phys))

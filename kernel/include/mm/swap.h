@@ -7,10 +7,6 @@
 #define SWP_USED			1
 #define SWP_WRITEOK			3
 
-#define SWP_TYPE(entry)			(((entry) >> 1) & 0x3F)
-#define SWP_OFFSET(entry)		((entry) >> 8)
-#define SWP_ENTRY(type, offset)		(((type) << 1) | ((offset) << 8))
-
 #define SWAP_FLAG_PREFER		0x8000
 #define SWAP_FLAG_PRIO_MASK		0x7FFF
 #define SWAP_FLAG_PRIO_SHIFT		0

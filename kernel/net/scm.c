@@ -2,7 +2,7 @@
 #include <net/sock.h>
 #include <fs/fs.h>
 #include <mm/mm.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stderr.h>
 #include <string.h>
 #include <stdio.h>

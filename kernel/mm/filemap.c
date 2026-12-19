@@ -4,7 +4,7 @@
 #include <mm/swap.h>
 #include <drivers/block/blk_dev.h>
 #include <proc/sched.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <fcntl.h>
 #include <stderr.h>
 #include <stdio.h>

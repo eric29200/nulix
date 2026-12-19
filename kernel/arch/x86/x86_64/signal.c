@@ -1,4 +1,4 @@
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <asm/segment.h>
 #include <asm/fpu.h>
 #include <proc/sched.h>

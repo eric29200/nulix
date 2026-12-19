@@ -231,4 +231,7 @@ void init_irq()
 
 	/* init idt */
 	init_idt();
+
+	/* register page fault handler */
+	register_exception_handler(14, page_fault_handler);
 }

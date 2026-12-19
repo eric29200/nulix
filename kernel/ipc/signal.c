@@ -1,7 +1,7 @@
 #include <proc/sched.h>
 #include <ipc/signal.h>
 #include <proc/ptrace.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <asm/interrupt.h>
 #include <stdio.h>
 #include <stderr.h>

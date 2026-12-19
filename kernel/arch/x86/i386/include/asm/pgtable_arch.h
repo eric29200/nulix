@@ -13,6 +13,7 @@ typedef unsigned long pte_t;
 #define PTRS_PER_PUD			1
 #define PTRS_PER_PMD			1
 #define PTRS_PER_PTE			1024
+#define PGD_ORDER			0					/* a page directory uses 2^PGD_ORDER pages */
 #define PGDIR_SHIFT			22
 #define PUD_SHIFT			22
 #define PMD_SHIFT			22
@@ -30,6 +31,8 @@ typedef unsigned long pte_t;
 #define USER_START			(KCODE_END)				/* user code, data and heap : from 4 MB */
 #define USTACK_START			0xF8000000				/* user stack */
 #define PKMAP_BASE			0xFF800000				/* high memory temporary mappings */
+
+#define HIGHMEM_MAPPED			0
 
 #define IOREMAP_ADDR(phys)		((unsigned long) (phys))
 

@@ -1,7 +1,7 @@
 #include <mm/mmap.h>
 #include <mm/mm.h>
 #include <proc/sched.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <ipc/shm.h>
 #include <stdio.h>
 #include <stderr.h>

@@ -1,6 +1,6 @@
 #include <asm/interrupt.h>
 #include <asm/process.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <mm/paging.h>
 #include <proc/task.h>
 #include <proc/sched.h>

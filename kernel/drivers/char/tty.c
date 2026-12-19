@@ -5,7 +5,7 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <ipc/signal.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <ctype.h>

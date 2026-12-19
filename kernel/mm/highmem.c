@@ -200,7 +200,7 @@ static void copy_to_high_bh(struct buffer_head *to, struct buffer_head *from)
 	/* this can be called at the end of i/o, from an interrupt : use a dedicated entry */
 	irq_save(flags);
 	pkmap_page_table[PKMAP_ATOMIC] = mk_pte(to->b_page, PAGE_KERNEL);
-	__asm__ __volatile__("invlpg (%0)" :: "r" (vaddr) : "memory");
+	__flush_tlb_page(vaddr);
 	memcpy((char *) vaddr + bh_offset(to), from->b_data, to->b_size);
 	irq_restore(flags);
 }

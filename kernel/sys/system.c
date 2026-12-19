@@ -5,7 +5,7 @@
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
 #include <asm/io.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <asm/elf.h>
 #include <stdio.h>
 #include <stderr.h>

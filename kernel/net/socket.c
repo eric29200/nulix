@@ -3,7 +3,7 @@
 #include <proc/sched.h>
 #include <net/inet/net.h>
 #include <sys/syscall.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <proc/softirq.h>
 #include <stdio.h>
 #include <stderr.h>

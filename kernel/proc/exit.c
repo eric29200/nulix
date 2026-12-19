@@ -1,7 +1,7 @@
 #include <proc/sched.h>
 #include <proc/ptrace.h>
 #include <drivers/char/tty.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <resource.h>
 #include <stderr.h>
 #include <string.h>

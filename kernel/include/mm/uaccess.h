@@ -17,7 +17,10 @@
 #define set_fs(limit)		(current->thread.addr_limit = (limit))
 #define segment_eq(a, b)	((a) == (b))
 
-/* defined in setup.S */
+/*
+ * Copy from/to user space, defined by the architecture. Returns 0, or n if the copy failed.
+ * On a bad address, page fault handler jumps to __copy_user_fault (which must follow __copy_user).
+ */
 extern char __copy_user_fault[];
 unsigned long __copy_user(void *to, const void *from, unsigned long n);
 

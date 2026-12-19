@@ -13,7 +13,7 @@
 #include <stderr.h>
 #include <asm/interrupt.h>
 #include <asm/process.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <asm/gdt.h>
 #include <asm/msr.h>
 

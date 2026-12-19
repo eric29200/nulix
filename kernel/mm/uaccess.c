@@ -1,4 +1,4 @@
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 
 /*
  * Check if a user memory range can be accessed.

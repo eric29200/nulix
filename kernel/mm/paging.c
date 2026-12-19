@@ -5,7 +5,7 @@
 #include <mm/highmem.h>
 #include <mm/swap.h>
 #include <sys/syscall.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <asm/interrupt.h>
 #include <proc/softirq.h>
 #include <stdio.h>
@@ -88,7 +88,7 @@ void wait_on_pages(size_t pages_count, struct page **pages)
 void flush_tlb_page(pgd_t *pgd, unsigned long address)
 {
 	if (pgd == current->mm->pgd)
-		__asm__ __volatile__("invlpg (%0)" :: "r" (address) : "memory");
+		__flush_tlb_page(address);
 }
 
 /*
@@ -120,7 +120,7 @@ pte_t *pte_alloc(pmd_t *pmd, unsigned long address)
 	memset(pte, 0, PAGE_SIZE);
 
 	/* set page table */
-	*pmd = __pa(pte) | PAGE_TABLE;
+	pmd_populate(pmd, pte);
 out:
 	return pte_offset(pmd, address);
 }
@@ -708,21 +708,13 @@ out:
 }
 
 /*
- * Page fault handler.
+ * Handle a page fault (called by the architecture, flags = FAULT_*).
  */
-void page_fault_handler(struct registers *regs)
+void do_page_fault(struct registers *regs, unsigned long fault_addr, int flags)
 {
 	int present, write_access, user, reserved, id, ret;
 	struct mm_struct *mm = current->mm;
-	unsigned long fault_addr;
 	struct vm_area *vma;
-
-	/* faulting address is stored in CR2 register */
-	__asm__ volatile("mov %%cr2, %0" : "=r" (fault_addr));
-
-	/* CR2 is saved : handle the fault with interrupts enabled, if the faulting code had them enabled */
-	if (regs->flags & EFLAGS_IF)
-		irq_enable();
 
 	/* page fault on task end : kill current task */
 	if (fault_addr == TASK_RETURN_ADDRESS) {
@@ -731,11 +723,11 @@ void page_fault_handler(struct registers *regs)
 	}
 
 	/* get fault informations */
-	present = regs->err_code & 0x1 ? 1 : 0;
-	write_access = regs->err_code & 0x2 ? 1 : 0;
-	user = regs->err_code & 0x4 ? 1 : 0;
-	reserved = regs->err_code & 0x8 ? 1 : 0;
-	id = regs->err_code & 0x10 ? 1 : 0;
+	present = flags & FAULT_PRESENT ? 1 : 0;
+	write_access = flags & FAULT_WRITE ? 1 : 0;
+	user = flags & FAULT_USER ? 1 : 0;
+	reserved = flags & FAULT_RESERVED ? 1 : 0;
+	id = flags & FAULT_EXEC ? 1 : 0;
 
 	/* kernel bug : don't try to lock memory map */
 	if (!mm || in_interrupt() || (!user && !user_range_ok(fault_addr, 1)))
@@ -784,16 +776,16 @@ bad_area:
 	up(&mm->mmap_sem);
 bad_area_nolock:
 	/* fault in a user copy : make it fail (caller may hold locks, don't kill it) */
-	if (!user && regs->ip >= (unsigned long) __copy_user
-		&& regs->ip < (unsigned long) __copy_user_fault
+	if (!user && instruction_pointer(regs) >= (unsigned long) __copy_user
+		&& instruction_pointer(regs) < (unsigned long) __copy_user_fault
 		&& user_range_ok(fault_addr, 1)) {
-		regs->ip = (unsigned long) __copy_user_fault;
+		set_instruction_pointer(regs, (unsigned long) __copy_user_fault);
 		return;
 	}
 
 	/* output message */
 	printk("Page fault at address=0x%lx | present=%d write-access=%d user-mode=%d reserved=%d instruction-fetch=%d (process %d - %s at 0x%lx)\n",
-		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, regs->ip);
+		fault_addr, present, write_access, user, reserved, id, current->pid, current->name, instruction_pointer(regs));
 
 	/* user mode : exit process */
 	if (user)
@@ -802,28 +794,12 @@ bad_area_nolock:
 	/* fault on a user address */
 	if (user_range_ok(fault_addr, 1) && current->pid > 1) {
 		printk("Process %d (%s) : bad pointer 0x%lx given to system call %d, killed\n",
-			current->pid, current->name, fault_addr, (int) current->thread.regs.orig_ax);
+			current->pid, current->name, fault_addr, syscall_number(&current->thread.regs));
 		do_exit(SIGSEGV);
 	}
 
 	/* otherwise panic */
 	panic("");
-}
-
-/*
- * Switch page directory.
- */
-void switch_pgd(pgd_t *pgd)
-{
-	unsigned long cr0;
-
-	/* switch */
-	__asm__ volatile("mov %0, %%cr3" :: "r" (__pa(pgd)));
-	__asm__ volatile("mov %%cr0, %0" : "=r" (cr0));
-
-	/* enable paging */
-	cr0 |= CR0_PG | CR0_WP;
-	__asm__ volatile("mov %0, %%cr0" :: "r" (cr0));
 }
 
 /*
@@ -834,12 +810,12 @@ pgd_t *create_page_directory()
 	pgd_t *pgd_new;
 
 	/* create a new page directory */
-	pgd_new = (pgd_t *) get_free_page();
+	pgd_new = (pgd_t *) get_free_pages(PGD_ORDER);
 	if (!pgd_new)
 		return NULL;
 
 	/* copy kernel page directory */
-	memcpy(pgd_new, pgd_kernel, PAGE_SIZE);
+	memcpy(pgd_new, pgd_kernel, PTRS_PER_PGD * sizeof(pgd_t));
 
 	return pgd_new;
 }
@@ -1071,11 +1047,11 @@ void free_pgd(pgd_t *pgd)
 
 	/* free page tables (except kernel ones) */
 	for (i = 0; i < PTRS_PER_PGD; i++)
-		if ((pgd[i] & PAGE_MASK) != (pgd_kernel[i] & PAGE_MASK))
+		if (!pgd_same(pgd[i], pgd_kernel[i]))
 			free_pud_table(&pgd[i]);
 
 	/* free page directory */
-	free_page(pgd);
+	free_pages(pgd, PGD_ORDER);
 }
 
 /*
@@ -1090,9 +1066,6 @@ int init_paging(unsigned long kernel_start, unsigned long kernel_end, unsigned l
 
 	/* create kernel page tables */
 	kernel_end = init_kernel_mapping(kernel_start, kernel_end, mem_end);
-
-	/* register page fault handler */
-	register_exception_handler(14, page_fault_handler);
 
 	/* enable paging */
 	switch_pgd(pgd_kernel);

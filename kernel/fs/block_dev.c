@@ -1,7 +1,7 @@
 #include <fs/fs.h>
 #include <drivers/block/blk_dev.h>
 #include <stderr.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stdio.h>
 #include <string.h>
 

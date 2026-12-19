@@ -4,7 +4,7 @@
 #include <string.h>
 #include <mm/mm.h>
 #include <asm/endian.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
 #define max(x, y)		((x) >= (y) ? (x) : (y))

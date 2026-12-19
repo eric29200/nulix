@@ -4,7 +4,7 @@
 #include <proc/sched.h>
 #include <proc/softirq.h>
 #include <asm/interrupt.h>
-#include <asm/uaccess.h>
+#include <mm/uaccess.h>
 #include <stderr.h>
 
 #define min(x, y)		((x) <= (y) ? (x) : (y))
