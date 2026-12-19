@@ -4,19 +4,12 @@
 #include <mm/mm.h>
 #include <drivers/char/mem.h>
 #include <drivers/char/misc.h>
-#include <drivers/char/serial.h>
 #include <drivers/char/tty.h>
 #include <drivers/char/keyboard.h>
-#include <drivers/char/mouse.h>
-#include <drivers/pci/pci.h>
 #include <drivers/block/blk_dev.h>
-#include <drivers/block/ide.h>
 #include <drivers/block/loop.h>
-#include <drivers/block/floppy.h>
 #include <drivers/video/fb.h>
-#include <drivers/net/rtl8139.h>
 #include <drivers/net/loopback.h>
-#include <drivers/virtio/virtio.h>
 #include <net/inet/net.h>
 #include <ipc/ipc.h>
 #include <proc/sched.h>
@@ -169,43 +162,21 @@ static void kinit(struct task *task)
 	if (init_misc_devices())
 		printk("Misc devices Init error\n");
 
-	/* init pci devices */
-	printk("PCI devices Init\n");
-	if (init_pci())
-		printk("PCI devices Init error\n");
-
 	/* init keyboard */
 	printk("Keyboard Init\n");
 	init_keyboard();
-
-	/* init mouse */
-	printk("Mouse Init\n");
-	if (init_mouse())
-		printk("Mouse Init error\n");
 
 	/* init loopback device */
 	printk("Loopback Init\n");
 	if (init_loopback())
 		printk("Loopback Init error\n");
 
-	/* init realtek 8139 device */
-	printk("Realtek 8139 card Init\n");
-	if (init_rtl8139())
-		printk("Realtek 8139 card Init error\n");
-
 	/* init block devices */
 	printk("Block devices Init\n");
 	init_blk_dev();
 
-	/* init ide devices */
-	printk("IDE devices Init\n");
-	if (init_ide())
-		printk("IDE devices Init error\n");
-
-	/* init floppy devices */
-	printk("Floppy devices Init\n");
-	if (init_floppy())
-		printk("Floppy devices Init error\n");
+	/* init devices of the machine */
+	init_arch_devices();
 
 	/* init loop devices */
 	printk("Loop devices Init\n");
@@ -221,11 +192,6 @@ static void kinit(struct task *task)
 	printk("Ttys Init\n");
 	if (init_tty(&boot_framebuffer))
 		panic("Cannot init ttys");
-
-	/* init virtio */
-	printk("Virtio Init\n");
-	if (init_virtio())
-		printk("Virtio Init error\n");
 
 	/* init binary formats */
 	printk("Binary formats Init\n");

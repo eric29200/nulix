@@ -1,12 +1,11 @@
 #include <drivers/char/mem.h>
-#include <drivers/char/keyboard.h>
 #include <mm/swap.h>
 #include <proc/sched.h>
 #include <sys/utsname.h>
 #include <sys/sysinfo.h>
-#include <asm/io.h>
 #include <mm/uaccess.h>
 #include <asm/elf.h>
+#include <kernel.h>
 #include <stdio.h>
 #include <stderr.h>
 #include <resource.h>
@@ -284,28 +283,6 @@ long sys_prlimit64(pid_t pid, int resource, struct rlimit64 *new_limit, struct r
 }
 
 /*
- * Restart CPU.
- */
-static int do_restart()
-{
-	uint8_t out;
-
-	/* disable interrupts */
-	irq_disable();
-
-	/* clear keyboard buffer */
-	out = 0x02;
-	while (out & 0x02)
-		out = inb(KEYBOARD_STATUS);
-
-	/* pluse CPU reset line */
-	outb(KEYBOARD_STATUS, KEYBOARD_RESET);
-	halt();
-
-	return 0;
-}
-
-/*
  * Reboot system call.
  */
 long sys_reboot(int magic1, int magic2, int cmd, void *arg)
@@ -330,7 +307,8 @@ long sys_reboot(int magic1, int magic2, int cmd, void *arg)
 		case LINUX_REBOOT_CMD_RESTART2:
 		case LINUX_REBOOT_CMD_POWER_OFF:
 		case LINUX_REBOOT_CMD_HALT:
-			return do_restart();
+			machine_restart();
+			break;
 		case LINUX_REBOOT_CMD_CAD_ON:
 			break;
 		case LINUX_REBOOT_CMD_CAD_OFF:

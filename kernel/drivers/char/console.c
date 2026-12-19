@@ -4,7 +4,6 @@
 #include <lib/console.h>
 #include <proc/sched.h>
 #include <sys/syscall.h>
-#include <asm/io.h>
 #include <mm/mm.h>
 #include <stdio.h>
 #include <string.h>
@@ -709,13 +708,18 @@ static void console_reset(struct vc *vc)
 	reset_vc(vc);
 }
 
+/* make a sound on the speaker, or stop it if hz = 0 (NULL = no speaker) */
+void (*speaker_sound)(uint32_t hz) = NULL;
+
 /*
  * Make no sound.
  */
 static void kd_nosound(void *arg)
 {
 	UNUSED(arg);
-	outb(0x61, inb(0x61) & 0xFC);
+
+	if (speaker_sound)
+		speaker_sound(0);
 }
 
 /*
@@ -724,14 +728,13 @@ static void kd_nosound(void *arg)
 static void kd_mksound(uint32_t hz, uint32_t ticks)
 {
 	static struct timer_event sound_timer = { 0, kd_nosound, NULL, { NULL, NULL } };
-	uint32_t count = 0;
 
-	/* fix hz */
-	if (hz > 20 && hz < 32767)
-		count = 1193180 / hz;
+	/* no speaker */
+	if (!speaker_sound)
+		return;
 
 	/* no sound */
-	if (!count) {
+	if (hz <= 20 || hz >= 32767) {
 		kd_nosound(NULL);
 		return;
 	}
@@ -739,15 +742,8 @@ static void kd_mksound(uint32_t hz, uint32_t ticks)
 	/* delete existing timer */
 	del_timer(&sound_timer);
 
-	/* enable counter 2 */
-	outb(0x61, inb(0x61) | 3);
-
-	/* set command for counter 2, 2 byte write */
-	outb(0x43, 0xB6);
-
-	/* select desired HZ */
-	outb(0x42, count & 0xFF);
-	outb(0x42, (count >> 8) & 0xFF);
+	/* make sound */
+	speaker_sound(hz);
 
 	/* add timer */
 	if (ticks) {

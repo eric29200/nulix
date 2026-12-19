@@ -53,6 +53,8 @@ struct p9_trans_module *v9fs_get_default_trans()
  */
 int init_p9()
 {
+#ifdef CONFIG_PCI
 	p9_trans_virtio_init();
+#endif
 	return p9_trans_fd_init();
 }

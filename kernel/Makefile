@@ -15,14 +15,21 @@ else
 $(error Unknown architecture "$(ARCH)")
 endif
 
-# defines ARCH_DIRS (directories of the architecture code), ARCH_CFLAGS, ARCH_LDFLAGS, OBJ_FORMAT and OBJ_ARCH (objcopy target)
+# drivers only built if the architecture asks for them (in ARCH_DRIVERS)
+PCI_DRIVERS	= drivers/pci/pci.c drivers/net/rtl8139.c drivers/virtio/virtio.c drivers/virtio/virtio_rng.c net/9p/trans_virtio.c	\
+		  drivers/block/ide.c drivers/block/ide_hd.c drivers/block/ide_cd.c drivers/block/ide_dma.c
+PC_DRIVERS	= drivers/block/floppy.c drivers/char/pc_keyboard.c drivers/char/pc_speaker.c drivers/char/mouse.c drivers/char/serial.c	\
+		  drivers/video/fb_text.c
+
+# defines ARCH_DIRS (directories of the architecture code), ARCH_CFLAGS, ARCH_LDFLAGS, ARCH_DRIVERS, OBJ_FORMAT and OBJ_ARCH (objcopy target)
 include arch/$(SRCARCH)/Makefile
 
 HEADER_PATH	= -Iinclude $(ARCH_DIRS:%=-I%/include)
 CFLAGS		= -nostdlib -nostdinc -fno-builtin -fno-stack-protector -nostartfiles -nodefaultlibs -Wall -Wextra $(HEADER_PATH) -D__KERNEL__ -g -O3 $(ARCH_CFLAGS)
 LDFLAGS		= -N $(ARCH_LDFLAGS)
 
-C_SOURCES 	= $(filter-out arch/%, $(wildcard */*.c */*/*.c)) $(wildcard $(ARCH_DIRS:%=%/*.c))
+SKIP_DRIVERS	= $(filter-out $(ARCH_DRIVERS), $(PCI_DRIVERS) $(PC_DRIVERS))
+C_SOURCES 	= $(filter-out arch/% $(SKIP_DRIVERS), $(wildcard */*.c */*/*.c)) $(wildcard $(ARCH_DIRS:%=%/*.c))
 AS_SOURCES 	= $(wildcard $(ARCH_DIRS:%=%/*.S))
 PSF_SOURCES 	= $(wildcard */*.psf)
 OBJS 		= $(addprefix $(BUILD_DIR)/, ${C_SOURCES:.c=.o} ${AS_SOURCES:.S=.o} ${PSF_SOURCES:.psf=.o})

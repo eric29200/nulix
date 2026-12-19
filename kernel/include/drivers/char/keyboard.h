@@ -15,11 +15,6 @@
 extern const int NR_TYPES;
 extern const int max_vals[];
 
-#define KEYBOARD_PORT			0x60
-#define KEYBOARD_ACK			0x61
-#define KEYBOARD_STATUS			0x64
-#define KEYBOARD_LED_CODE		0xED
-#define KEYBOARD_RESET			0xFE
 
 #define K(t, v)				(((t) << 8) | (v))
 #define KTYP(x)				((x) >> 8)
@@ -408,5 +403,9 @@ extern uint8_t e0_keys[128];
 extern int shift_state;
 
 void init_keyboard();
+void keyboard_queue_scancode(uint8_t scan_code);
+
+/* PC keyboard (defined in pc_keyboard.c) */
+int init_pc_keyboard();
 
 #endif

@@ -1,7 +1,6 @@
 #include <drivers/char/keyboard.h>
 #include <drivers/char/tty.h>
 #include <interrupt.h>
-#include <asm/io.h>
 #include <proc/softirq.h>
 #include <ipc/signal.h>
 
@@ -461,24 +460,6 @@ static void do_ignore(uint8_t value, char up_flag)
 }
 
 /*
- * Scan keyboard key.
- */
-static uint8_t scan_key()
-{
-	uint8_t code, value;
-
-	/* get code and value */
-	code = inb(KEYBOARD_PORT);
-	value = inb(KEYBOARD_ACK);
-
-	/* ack keyboard value */
-	outb(KEYBOARD_ACK, value | 0x80);
-	outb(KEYBOARD_ACK, value);
-
-	return code;
-}
-
-/*
  * Handle a scan code (called from KEYBOARD_BH).
  */
 static void handle_scancode(uint8_t scan_code)
@@ -599,18 +580,11 @@ static void keyboard_bh()
 }
 
 /*
- * Keyboard interrupt handler.
+ * Queue a scan code (called by keyboard drivers, in their interrupt handler).
  */
-static void keyboard_handler(struct registers *regs)
+void keyboard_queue_scancode(uint8_t scan_code)
 {
-	uint8_t scan_code;
 	uint32_t head;
-
-	/* unused registers */
-	UNUSED(regs);
-
-	/* get scan code */
-	scan_code = scan_key();
 
 	/* queue it (or drop it if queue is full) */
 	head = (scan_head + 1) & (SCAN_QUEUE_SIZE - 1);
@@ -641,7 +615,6 @@ void init_keyboard()
 	for (i = 0; i < NR_CONSOLES; i++)
 		kbd_table[i] = kbd0;
 
-	/* register interrupt handler */
+	/* register bottom half */
 	init_bh(KEYBOARD_BH, keyboard_bh);
-	request_irq(1, keyboard_handler, 0, "keyboard", NULL);
 }

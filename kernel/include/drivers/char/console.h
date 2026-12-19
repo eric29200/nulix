@@ -101,8 +101,12 @@ struct vc {
 
 extern struct vc console_table[NR_CONSOLES];
 extern uint16_t console_translations[][256];
+extern void (*speaker_sound)(uint32_t hz);
 
 int init_console(struct boot_framebuffer *boot_fb);
 void console_change(int n);
+
+/* PC speaker (defined in pc_speaker.c) */
+void init_pc_speaker();
 
 #endif
