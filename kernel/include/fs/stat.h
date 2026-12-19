@@ -1,57 +1,10 @@
 #ifndef _STAT_H_
 #define _STAT_H_
 
+#include <asm/stat.h>
 #include <stddef.h>
 
 #define STATX_BASIC_STATS	0x000007FFU
-
-/*
- * Stat64 structure.
- */
-#ifdef __x86_64__
-struct stat64 {
-	unsigned long		st_dev;
-	unsigned long		st_ino;
-	unsigned long		st_nlink;
-	unsigned int		st_mode;
-	unsigned int		st_uid;
-	unsigned int		st_gid;
-	unsigned int		__pad0;
-	unsigned long		st_rdev;
-	long			st_size;
-	long			st_blksize;
-	long			st_blocks;
-	unsigned long		st_atime;
-	unsigned long		st_atime_nsec;
-	unsigned long		st_mtime;
-	unsigned long		st_mtime_nsec;
-	unsigned long		st_ctime;
-	unsigned long		st_ctime_nsec;
-	long			__unused[3];
-};
-#else
-struct stat64 {
-	unsigned long long	st_dev;
-	unsigned char		__pad0[4];
-	unsigned long		__st_ino;
-	unsigned int		st_mode;
-	unsigned int		st_nlink;
-	unsigned long		st_uid;
-	unsigned long		st_gid;
-	unsigned long long	st_rdev;
-	unsigned char		__pad3[4];
-	long long		st_size;
-	unsigned long		st_blksize;
-	unsigned long long	st_blocks;
-	unsigned long		st_atime;
-	unsigned long		st_atime_nsec;
-	unsigned long		st_mtime;
-	unsigned int		st_mtime_nsec;
-	unsigned long		st_ctime;
-	unsigned long		st_ctime_nsec;
-	unsigned long long	st_ino;
-};
-#endif
 
 /*
  * Statx timestamp structure.

@@ -2,6 +2,7 @@
 #define _SEM_H_
 
 #include <ipc/ipc.h>
+#include <asm/ipcbuf.h>
 
 #define SEMMNI			128			/* max number of semaphore identifiers */
 #define SEMMSL			250			/* max number of semaphores per id */
@@ -47,23 +48,6 @@ struct sembuf {
 	unsigned short 		sem_num;		/* semaphore index in array */
 	short			sem_op;			/* semaphore operation */
 	short			sem_flg;		/* operation flags */
-};
-
-/*
- * Semaphores array data structure.
- */
-struct semid_ds {
-	struct ipc_perm		sem_perm;		/* permissions */
-	time_t			sem_otime;		/* last semop time */
-#ifdef __x86_64__
-	unsigned long		__unused1;
-#endif
-	time_t			sem_ctime;		/* last change time */
-#ifdef __x86_64__
-	unsigned long		__unused2;
-#endif
-	unsigned long		sem_nsems;		/* number of semaphores in array */
-	unsigned long		__unused[2];
 };
 
 /*

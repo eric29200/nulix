@@ -2,6 +2,7 @@
 #include <ipc/msg.h>
 #include <ipc/sem.h>
 #include <ipc/shm.h>
+#include <asm/ipcbuf.h>
 #include <proc/sched.h>
 #include <stdio.h>
 #include <stderr.h>
@@ -25,11 +26,11 @@ void kernel_to_ipc_perm(struct kern_ipc_perm *in, struct ipc_perm *out)
  */
 int ipc_parse_version(int *cmd)
 {
-#ifdef __x86_64__
-	/* no old version on x86_64, and IPC_64 flag is not used */
-	*cmd &= ~IPC_64;
-	return IPC_64;
-#endif
+	/* no old version, and IPC_64 flag is not used */
+	if (!IPC_HAS_OLD_VERSION) {
+		*cmd &= ~IPC_64;
+		return IPC_64;
+	}
 
 	if (*cmd & IPC_64) {
 		*cmd ^= IPC_64;
