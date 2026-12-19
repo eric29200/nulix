@@ -21,10 +21,10 @@ PCI_DRIVERS	= drivers/pci/pci.c drivers/net/rtl8139.c drivers/virtio/virtio.c dr
 PC_DRIVERS	= drivers/block/floppy.c drivers/char/pc_keyboard.c drivers/char/pc_speaker.c drivers/char/mouse.c drivers/char/serial.c	\
 		  drivers/video/fb_text.c
 
-# defines ARCH_DIRS (directories of the architecture code), ARCH_CFLAGS, ARCH_LDFLAGS, ARCH_DRIVERS, OBJ_FORMAT and OBJ_ARCH (objcopy target)
+# defines ARCH_DIRS (directories of the architecture code, headers are in the same directories of include/), ARCH_CFLAGS, ARCH_LDFLAGS, ARCH_DRIVERS, OBJ_FORMAT and OBJ_ARCH (objcopy target)
 include arch/$(SRCARCH)/Makefile
 
-HEADER_PATH	= -Iinclude $(ARCH_DIRS:%=-I%/include)
+HEADER_PATH	= -Iinclude $(ARCH_DIRS:%=-I$(BUILD_DIR)/include/%)
 CFLAGS		= -nostdlib -nostdinc -fno-builtin -fno-stack-protector -nostartfiles -nodefaultlibs -Wall -Wextra $(HEADER_PATH) -D__KERNEL__ -g -O3 $(ARCH_CFLAGS)
 LDFLAGS		= -N $(ARCH_LDFLAGS)
 
@@ -37,6 +37,14 @@ LIBGCC		= -L$(shell dirname `$(CC) $(CFLAGS) -print-libgcc-file-name`) -lgcc
 
 $(KERNEL): $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $^ $(LIBGCC)
+
+# <asm/...> = headers of the architecture : "asm" links to include/arch/... are created in build directory
+ASM_LINKS	= $(ARCH_DIRS:%=$(BUILD_DIR)/include/%/asm)
+$(OBJS): | $(ASM_LINKS)
+
+$(ASM_LINKS): $(BUILD_DIR)/include/%/asm:
+	@mkdir -p $(@D)
+	ln -sfnr include/$* $@
 
 $(BUILD_DIR)/%.o: %.psf
 	@mkdir -p $(@D)
